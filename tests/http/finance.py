@@ -1,5 +1,7 @@
 from pathlib import Path
 import re
+from email import policy
+from email.parser import BytesParser
 from html import unescape
 from urllib.request import HTTPCookieProcessor
 import runpy
@@ -124,6 +126,7 @@ print('OK: separate accounting timezone and profile display timezone over HTTP')
 request(browser(), 'notifications', 302, location='auth/login')
 request(teacher, 'notifications?category=payment', contains='Уведомления преподавателя')
 student_inbox, _ = request(student, 'notifications?category=package', contains='Занятие возвращено в пакет')
+assert 'student/finance#finance-package-' in student_inbox
 read_path = re.search(r'action="[^"]+(/notifications/[0-9]+/read)"', student_inbox)[1].lstrip('/')
 foreign_form, _ = request(other, 'notifications?category=package', contains='Мои уведомления')
 assert 'Занятие возвращено в пакет' not in foreign_form
@@ -159,6 +162,25 @@ request(visitor, 'auth/register', 200, {'crm_csrf': token, 'full_name': 'Уче�
 request(teacher, 'notifications?category=registration', contains='Новая заявка на регистрацию')
 request(student, 'notifications?category=registration', contains='Здесь пока нет уведомлений')
 print('OK: actual account registration publishes only to the assigned teacher')
+
+reset = browser()
+form, _ = request(reset, 'auth/forgot-password')
+token = re.search(r'name="crm_csrf" value="([^"]+)"', form)[1]
+request(reset, 'auth/forgot-password', 200, {'crm_csrf': token, 'email': 'other@example.test'})
+mail = BytesParser(policy=policy.default).parsebytes((scope['project_tooling'] / 'mail.eml').read_bytes())
+message = mail.get_body().get_content()
+path = re.search(r'auth/reset-password/[0-9a-f]{64}', message)[0]
+form, _ = request(reset, path)
+token = re.search(r'name="crm_csrf" value="([^"]+)"', form)[1]
+new_password = 'local-new-student-pass'
+request(reset, path, 200, {'crm_csrf': token, 'password': new_password, 'confirm_password': new_password},
+        contains='Пароль изменён')
+request(other, 'notifications', 302, location='auth/login')
+form, _ = request(reset, 'auth/login')
+submit(reset, 'auth/login', form, email='other@example.test', password=new_password)
+request(reset, 'notifications?category=security', contains='Пароль аккаунта изменён')
+request(student, 'notifications?category=security', contains='Здесь пока нет уведомлений')
+print('OK: real password reset closes the prior session and publishes only to its owner')
 
 former_session = browser()
 for cookie in next(handler.cookiejar for handler in teacher.handlers if isinstance(handler, HTTPCookieProcessor)):

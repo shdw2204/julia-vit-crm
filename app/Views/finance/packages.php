@@ -4,7 +4,7 @@
         <thead><tr><th>Пакет</th><th>Статус</th><th>Условия покупки</th><th>Остаток</th><th>Срок действия</th><?php if (isset($tab)): ?><th>Действия</th><?php endif; ?></tr></thead>
         <tbody>
         <?php foreach ($packages as $package): ?>
-            <tr>
+            <tr id="finance-package-<?= (int) $package['id'] ?>">
                 <td>№<?= (int) $package['id'] ?> · <?= esc($package['name']) ?><br>
                     <?= esc($package['full_name'] . ' · ' . $package['subject']) ?> · подготовка №<?= (int) $package['preparation_id'] ?>
                 </td>

@@ -41,6 +41,16 @@ $db->table('preparations')->insert(['id' => 10, 'student_id' => 10, 'subject_id'
     'exam_year' => 2027, 'format' => 'individual', 'created_by' => 1]);
 
 $events = new NotificationEvents($store);
+try {
+    $store->transaction(static function () use ($store): void {
+        $store->publish([2], 'rolled-back', 'security', 'Rollback', 'This event must not survive.', critical: true);
+        throw new LogicException('Rollback fixture.');
+    });
+} catch (LogicException) {
+    verify($db->table('notification_inbox')->countAllResults() === 0
+        && $db->table('notification_deliveries')->countAllResults() === 0, 'notification and delivery roll back together');
+}
+
 $store->transaction(static function () use ($events): void {
     foreach (['homework', 'results', 'feedback', 'feedback'] as $category) {
         $events->learning(10, 'one', $category, 'Тестовое событие', 'Только для участников.');

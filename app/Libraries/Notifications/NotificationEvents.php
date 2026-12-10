@@ -119,9 +119,11 @@ final class NotificationEvents
         $category = isset(self::PAYMENTS[$kind]) ? 'payment' : 'package';
         $title = self::PAYMENTS[$kind] ?? self::PACKAGES[$kind];
         $users = isset($student['student_id']) ? $this->studentUsers([(int) $student['student_id']]) : [];
-        $this->store->publish($users, "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.', 'finance');
+        $package = isset($values['package_id']) ? (int) $values['package_id'] : null;
+        $this->store->publish($users, "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
+            $package === null ? 'finance' : 'package', $package);
         $this->store->publish($this->teachers(), "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
-            $payment > 0 ? 'payment' : 'finance', $payment > 0 ? $payment : null);
+            $payment > 0 ? 'payment' : ($package === null ? 'finance' : 'package'), $payment > 0 ? $payment : $package);
     }
 
     public function remaining(int $preparation, int $ledger, int $remaining): void
