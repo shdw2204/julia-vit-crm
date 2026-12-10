@@ -26,9 +26,9 @@ if [[ -z "$container" ]]; then
 fi
 mysql_admin() {
     if [[ -n "$container" ]]; then
-        docker exec -i "$container" mysql --protocol=socket -uroot "$@"
+        docker exec -i "$container" mysql --default-character-set=utf8mb4 --protocol=socket -uroot "$@"
     else
-        "$mysql_bin" --defaults-extra-file="$cnf" "$@"
+        "$mysql_bin" --defaults-extra-file="$cnf" --default-character-set=utf8mb4 "$@"
     fi
 }
 sql() { printf '%s\n' "$1" | mysql_admin "${@:2}"; }
@@ -56,7 +56,7 @@ sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 
 user_created=1
 for suffix in calendar finance http; do
     schema="${prefix}_$suffix"
-    sql "CREATE DATABASE \`$schema\`" >> "$raw" 2>&1
+    sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
     sql "GRANT ALL ON \`$schema\`.* TO '$prefix'@'%'" >> "$raw" 2>&1
 done
@@ -136,6 +136,8 @@ if "$php_bin" scripts/deploy/preflight.php "${db_name}_wrong" >> "$raw" 2>&1; th
 fi
 echo 'OK: deployment preflight rejects the wrong schema.' >> "$raw"
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+[[ "$(sql 'SELECT HEX(full_name) FROM students WHERE id=12' -BN "$db_name")" == D098D0B3D0BED180D18C ]] ||
+    { echo 'HTTP fixture was not imported as UTF-8.' >> "$raw"; exit 1; }
 hash=$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')
 sql "UPDATE users SET password_hash='$hash'" "$db_name" >> "$raw" 2>&1
 cat > "$scratch/http/sendmail" <<'MAIL'
