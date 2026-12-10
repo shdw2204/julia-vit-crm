@@ -146,6 +146,15 @@ final class NotificationEvents
         );
     }
 
+    public function assessment(int $student, int $result, int $version): void
+    {
+        $this->store->publish(
+            $this->studentUsers([$student]), "assessment:$result:$version", 'results',
+            $version === 1 ? 'Добавлен результат проверки знаний' : 'Результат проверки знаний изменён',
+            'Подробности доступны в разделе успеваемости.', 'progress_result', $result,
+        );
+    }
+
     /** Called by a learning module after its own authorization, inside the transaction that records the event. */
     public function learning(int $studentId, string $eventId, string $category, string $title, string $message): void
     {

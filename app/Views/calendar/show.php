@@ -99,6 +99,11 @@ $type = $entry['type'] === 'lesson'
         <?php foreach ($participants as $participant): ?>
             <article class="calendar-participant">
                 <h3><a href="<?= site_url('teacher/preparations/' . (int) $participant['preparation_id']) ?>"><?= esc($participant['full_name']) ?></a></h3>
+                <?php if ($entry['status'] === 'confirmed'): ?>
+                    <p><a href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
+                        'lesson' => (int) $entry['id'], 'preparation' => (int) $participant['preparation_id'],
+                    ]), 'attr') ?>">Добавить результат занятия</a></p>
+                <?php endif; ?>
                 <?php if (! $open && $participant['charge_decision'] === 'charge'): ?>
                     <?php if ($participant['active_debit_id'] !== null): ?>
                         <p class="muted">Списание проведено · операция №<?= (int) $participant['active_debit_id'] ?></p>

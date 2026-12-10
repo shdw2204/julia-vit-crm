@@ -39,6 +39,12 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
             <?= csrf_field() ?><input type="hidden" name="version" value="<?= (int) $work['version'] ?>">
             <p><label>Комментарий <textarea name="feedback" rows="4" maxlength="8000"></textarea></label></p>
             <p><label>Оценка <input name="grade" maxlength="40"></label></p>
+            <p><label>Шкала <select name="grade_scale"><option value="">Текстовая или без шкалы</option>
+                <?php foreach (\App\Libraries\Progress\ProgressScore::SCALES as $key => $label): ?>
+                    <option value="<?= esc($key, 'attr') ?>"><?= esc($label) ?></option>
+                <?php endforeach; ?>
+            </select></label>
+            <label>Максимум для шкалы «Баллы» <input name="grade_max" inputmode="decimal" maxlength="10"></label></p>
             <button class="button" type="submit">Принять работу</button>
             <button class="button" type="submit" formaction="<?= site_url("$url/returned") ?>">Вернуть на доработку</button>
         </form>
@@ -46,7 +52,7 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
     <h3>История попыток</h3>
     <?php if ($attempts === []): ?><p>Попыток пока нет.</p><?php endif; ?>
     <?php foreach ($attempts as $attempt): ?>
-        <article class="card">
+        <article class="card" id="attempt-<?= (int) $attempt['id'] ?>">
             <h4>Попытка №<?= (int) $attempt['attempt_no'] ?></h4>
             <p><?= $attempt['submitted_at'] === null ? 'Черновик' : esc(Schedule::fromUtc($attempt['submitted_at'], $zone)->format('d.m.Y H:i')) ?>
                 <?php if ($attempt['submitted_at'] !== null && $attempt['submitted_at'] > $attempt['submitted_due_at']): ?> · Сдано после срока<?php endif; ?>
@@ -59,6 +65,9 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
             <?php endif; ?>
             <?php if ($attempt['reviewed_at'] !== null): ?>
                 <p><?= esc(HomeworkService::STATES[$attempt['decision']]) ?><?= $attempt['grade'] !== null ? ' · Оценка: ' . esc($attempt['grade']) : '' ?></p>
+                <?php if ($attempt['grade_scale'] !== null): ?>
+                    <p><?= esc(\App\Libraries\Progress\ProgressScore::SCALES[$attempt['grade_scale']]) ?> · максимум <?= esc($attempt['grade_max']) ?></p>
+                <?php endif; ?>
                 <p style="white-space: pre-wrap; overflow-wrap: anywhere"><?= esc($attempt['feedback']) ?></p>
             <?php endif; ?>
         </article>
