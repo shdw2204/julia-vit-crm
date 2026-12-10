@@ -94,6 +94,7 @@ find "$current"/{app,public,tests} -name '*.php' -print0 | xargs -0 -n1 "$php_bi
 printf 'OK: PHP lint passed for %s files\n' "$(wc -l < "$scratch/lint.log")"
 
 env_for "$current" calendar
+app spark crm:db-session-check
 app spark migrate
 assert_migration calendar 2026-01-01-000018
 DB_NAME="${prefix}_calendar" app tests/database/schema_smoke.php
@@ -165,7 +166,7 @@ echo 'OK: denied TRIGGER permission did not leave financial tables or the prefli
 env_for "$current" http
 app spark migrate
 assert_migration http 2026-01-01-000018
-mysql "${prefix}_http" < "$current/tests/http/fixture.sql"
+mysql "${prefix}_http" < "$current/tests/http/fixture.sql.example"
 mock_hash="$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')"
 mysql "${prefix}_http" -e "UPDATE users SET password_hash='$mock_hash'"
 cat > "$scratch/http/sendmail" <<'MAIL'

@@ -2,11 +2,12 @@
 
 namespace Config;
 
+use App\Database\ConnectionFactory;
 use CodeIgniter\Database\Config;
 
 /**
  * Database configuration. Credentials are read from .env.
- * The application must set each MySQL connection session to UTC.
+ * The connection factory initializes each MySQLi session in UTC.
  */
 class Database extends Config
 {
@@ -20,7 +21,7 @@ class Database extends Config
         'username'     => '',
         'password'     => '',
         'database'     => '',
-        'DBDriver'     => 'App\\Database\\MySQLi',
+        'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
         'pConnect'     => false,
         'DBDebug'      => true,
@@ -40,6 +41,13 @@ class Database extends Config
             'time'     => 'H:i:s',
         ],
     ];
+
+    protected static function ensureFactory(): void
+    {
+        if (! static::$factory instanceof ConnectionFactory) {
+            static::$factory = new ConnectionFactory();
+        }
+    }
 
     public function __construct()
     {
