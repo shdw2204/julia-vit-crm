@@ -65,6 +65,7 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
                 <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
                 <form method="post" action="<?= site_url("$path/upgrade") ?>">
                     <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
+                    <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
                     <button class="button primary" type="submit">Подтвердить обновление</button>
                 </form>
             </details>

@@ -153,6 +153,9 @@ final class LearningAssignments
                 if ($plan['archived_at'] !== null || $next === null || (int) $next['number'] <= (int) $plan['number']) {
                     throw new DomainException('Доступной новой версии пока нет.');
                 }
+                if ((int) $next['id'] !== LearningStore::number($input['target_version'] ?? null)) {
+                    throw new DomainException('После открытия формы опубликована другая версия. Проверьте её перед обновлением.');
+                }
                 if (! $this->matches($plan,$next)) {
                     throw new DomainException('Новая версия относится к другому предмету, направлению или году.');
                 }

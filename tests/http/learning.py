@@ -109,7 +109,12 @@ assert request(student,path)[0] == 'Synthetic private material.\n'
 request(browser(),path,302)
 request(other,path,404)
 request(other,other_plan + suffix + '/file/999999',404)
-request(student,sp+'/mark',404,{'status':'done','crm_csrf':field(own,'crm_csrf')})
+assert '/mark"' not in own
+pupil_form = request(student,'profile/timezone')[0]
+post(student,sp+'/mark',pupil_form,{'status':'done'},status=404)
+pupil_form = request(student,'profile/timezone')[0]
+post(student,tp+'/mark',pupil_form,{'status':'done'},status=303)
+assert 'Не начато' in request(student,sp)[0]
 page = request(teacher,tp)[0]
 request(teacher,tp+'/mark',403,{'status':'done'})
 
@@ -173,7 +178,11 @@ page = request(teacher,program)[0]
 send(teacher,program+'/publish',page,versions(page))
 assert 'Новая тема версии два' not in request(student,student_plan)[0]
 page = request(teacher,plan)[0]
-send(teacher,plan+'/upgrade',page,{'assignment_revision':field(page,'assignment_revision')})
+upgrade = {'assignment_revision':field(page,'assignment_revision'),'target_version':field(page,'target_version')}
+send(teacher,plan+'/upgrade',page,upgrade | {'target_version':'999999'})
+assert 'Новая тема версии два' not in request(student,student_plan)[0]
+page = request(teacher,plan)[0]
+send(teacher,plan+'/upgrade',page,upgrade)
 assert 'Новая тема версии два' in request(student,student_plan)[0]
 assert 'Повторная проверка завершена' in request(student,sp)[0]
 assert 'Завершено → В процессе' in request(student,sp)[0]
