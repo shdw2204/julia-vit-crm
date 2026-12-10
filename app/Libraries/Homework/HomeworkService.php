@@ -36,19 +36,29 @@ final class HomeworkService
 
     private function transaction(callable $change, array $files = []): mixed
     {
+        $commitStarted = false;
         try {
             if (! $this->db->transBegin()) {
                 throw new RuntimeException('Cannot start homework transaction.');
             }
             $result = $change();
-            if (! $this->db->transStatus() || ! $this->db->transCommit()) {
-                throw new RuntimeException('Cannot commit homework transaction.');
+            if (! $this->db->transStatus()) {
+                throw new RuntimeException('Homework transaction contains a failed write.');
+            }
+            $commitStarted = true;
+            if (! $this->db->transCommit()) {
+                throw new RuntimeException('Cannot confirm homework transaction commit.');
             }
             return $result;
         } catch (Throwable $error) {
             $this->db->transRollback();
             $this->db->resetTransStatus();
-            $this->files->discard($files);
+            if (! $commitStarted) {
+                $this->files->discard($files);
+            } elseif ($files !== []) {
+                // A disconnected client may not know whether COMMIT succeeded.
+                log_message('error', 'Homework commit outcome unknown. Retain the files for reconciliation.');
+            }
             throw $error;
         }
     }
@@ -76,10 +86,10 @@ final class HomeworkService
         ]);
     }
 
-    private function notify(array $task, array $work, string $event, string $title, bool $teacher = false): void
+    private function notify(array $task, array $work, string $event, string $title, bool $teacher = false, ?string $deadline = null): void
     {
         (new NotificationEvents(new NotificationStore($this->db)))->homework(
-            (int) $work['student_id'], (int) $task['teacher_id'], (int) $task['id'], (int) $work['id'], $event, $title, $teacher,
+            (int) $work['student_id'], (int) $task['teacher_id'], (int) $task['id'], (int) $work['id'], $event, $title, $teacher, $deadline,
         );
     }
 
@@ -442,6 +452,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
         if (! is_file($row['path']) || is_link($row['path']) || filesize($row['path']) !== (int) $row['byte_count']) {
             throw PageNotFoundException::forPageNotFound();
         }
+        $this->record((int) $row['assignment_id'], $actor, 'file_downloaded', details: ['file_id' => $file]);
         return $row;
     }
 
@@ -511,7 +522,7 @@ SQL, [$at, $until])->getResultArray();
                     || $task['due_at'] <= $at || $task['due_at'] > $until || $work['reminded_due_at'] === $task['due_at']) {
                     return 0;
                 }
-                $this->notify($task, $work, 'deadline:' . $task['due_at'], 'Приближается срок домашнего задания');
+                $this->notify($task, $work, 'deadline:' . $task['due_at'], 'Приближается срок домашнего задания', deadline: $task['due_at']);
                 $this->update('homework_recipients', (int) $work['id'], ['reminded_due_at' => $task['due_at']]);
                 return 1;
             });

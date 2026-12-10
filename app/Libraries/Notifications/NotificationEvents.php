@@ -136,12 +136,13 @@ final class NotificationEvents
     }
 
     /** Publish to the relevant side of a homework event, within its business transaction. */
-    public function homework(int $student, int $teacher, int $assignment, int $recipient, string $event, string $title, bool $toTeacher): void
+    public function homework(int $student, int $teacher, int $assignment, int $recipient, string $event, string $title, bool $toTeacher, ?string $deadline = null): void
     {
         $this->store->publish(
             $toTeacher ? [$teacher] : $this->studentUsers([$student]),
             "homework:$assignment:$recipient:$event", 'homework', $title, 'Подробности доступны в CRM.',
             $toTeacher ? 'homework_task' : 'homework_work', $toTeacher ? $assignment : $recipient,
+            reminderStart: $deadline, reminderExpires: $deadline,
         );
     }
 

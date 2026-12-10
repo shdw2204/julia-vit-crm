@@ -121,6 +121,13 @@ assert 'Анна' in page and 'Ольга' in page and 'Игорь' not in page
 work = student_path(request(student, 'student/homework')[0], title)
 other_work = student_path(request(other, 'student/homework')[0], title)
 assert work != other_work
+tokyo_due = (datetime.fromisoformat(due) + timedelta(hours=9)).strftime('%d.%m.%Y %H:%M')
+other_page, _ = request(other, other_work)
+assert 'Asia/Tokyo' in other_page and tokyo_due in other_page
+prep_page, _ = request(teacher, 'teacher/preparations/11')
+post(teacher, 'teacher/preparations/11/members/2/end', prep_page)
+assert 'Участие завершено' in request(teacher, 'teacher/preparations/11')[0]
+assert title in request(other, other_work)[0]
 assert title in request(teacher, 'teacher/homework?group=25&student=10&status=assigned')[0]
 assert 'Назначено домашнее задание' in request(student, 'notifications?category=homework')[0]
 assert request(student, material)[0] == 'Synthetic teacher material.\n'
@@ -197,3 +204,20 @@ page, _ = request(student, work)
 assert 'В архиве' in page and 'Вторая попытка' in page
 assert request(student, attachment)[0] == 'Synthetic student answer.\n'
 print('OK: private files, CSRF, exam isolation, deadline reminder, concurrent submission, return, resubmission, grade and archive')
+
+page, _ = request(other, 'student/homework')
+late = student_path(page, 'Просроченная контрольная')
+assert 'Просрочено' in page
+page, _ = request(other, late)
+post(other, late + '/submit', page, {'version': version(page), 'answer': 'Ответ после срока'})
+page, _ = request(other, late)
+assert 'Сдано после срока' in page and 'Отправлено на проверку' in page
+print('OK: overdue state is derived from UTC and late submission retains its original deadline')
+
+settings, _ = request(teacher, 'profile/timezone')
+post(teacher, 'profile/timezone', settings, {'timezone': 'Europe/Berlin'})
+page, _ = request(teacher, 'teacher/homework/create')
+post(teacher, 'teacher/homework/create', page,
+     {'title': 'DST test', 'description': 'DST', 'due': '2027-10-31T02:30', 'action': 'save'})
+assert 'Время повторяется при переводе часов' in request(teacher, 'teacher/homework/create')[0]
+print('OK: timezone conversion, ambiguous DST input and frozen membership after leaving group')

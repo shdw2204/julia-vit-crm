@@ -10,7 +10,7 @@ $teacher = true;
 $url = 'teacher/homework/' . (int) $task['id'];
 $events = ['created' => 'Черновик создан', 'edited' => 'Условия изменены', 'published' => 'Опубликовано',
     'answer_saved' => 'Черновик ответа сохранён', 'submitted' => 'Работа отправлена', 'returned' => 'Возвращено',
-    'accepted' => 'Принято', 'cancelled' => 'Отменено', 'archived' => 'В архиве', 'material_removed' => 'Материал скрыт'];
+    'accepted' => 'Принято', 'cancelled' => 'Отменено', 'archived' => 'В архиве', 'material_removed' => 'Материал скрыт', 'file_downloaded' => 'Файл выдан'];
 ?>
 <section class="panel homework-screen">
     <p><a href="<?= site_url('teacher/homework') ?>">Все задания</a></p>
