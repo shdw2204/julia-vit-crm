@@ -44,6 +44,9 @@ $type = $entry['type'] === 'lesson'
         <p class="notice error"><?= esc($entry['conflict_note']) ?></p>
     <?php endif; ?>
     <?php if ($entry['confirmed_at'] !== null): ?>
+        <?php if ((int) $entry['confirmed_by'] === (int) session('user_id')): ?>
+            <p><a href="<?= site_url('teacher/feedback') ?>?lesson=<?= (int) $entry['id'] ?>">Отзывы о занятии</a></p>
+        <?php endif; ?>
         <p>Подтверждено <?= esc(Schedule::fromUtc($entry['confirmed_at'], $zone)->format('d.m.Y H:i')) ?></p>
     <?php endif; ?>
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
