@@ -37,6 +37,7 @@ final class NotificationWorker
                 $this->store->write("UPDATE notification_deliveries SET status='uncertain' WHERE status='sending'");
             });
             (new NotificationEvents($this->store))->reminders($now);
+            (new \App\Libraries\Homework\HomeworkService($db))->remind($now);
             return $this->deliver($now);
         } finally {
             $db->query('SELECT RELEASE_LOCK(?)', [$lock]);

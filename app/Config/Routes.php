@@ -4,6 +4,12 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
+$routes->get('homework/files/(:num)', 'Homework::download/$1', ['filter'=>'auth']);
+$routes->group('student/homework', ['filter'=>'auth'], static function ($routes) {
+    $routes->get('', 'Homework::student');
+    $routes->get('(:num)', 'Homework::work/$1');
+    $routes->post('(:num)/(draft|submit)', 'Homework::answer/$1/$2');
+});
 $routes->get('student/calendar/(:num)', 'Notifications::lesson/$1', ['filter'=>'auth']);
 $routes->group('notifications', ['filter'=>'auth'], static function ($routes) {
     $routes->get('', 'Notifications::index');
@@ -28,6 +34,16 @@ $routes->post('auth/reset-password/(:segment)', 'Auth::resetPassword/$1');
 $routes->post('auth/logout', 'Auth::logout', ['filter'=>'auth']);
 
 $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
+    $routes->get('homework', 'Homework::teacher');
+    $routes->get('homework/create', 'Homework::edit');
+    $routes->post('homework/create', 'Homework::save');
+    $routes->get('homework/(:num)', 'Homework::task/$1');
+    $routes->get('homework/(:num)/edit', 'Homework::edit/$1');
+    $routes->post('homework/(:num)/edit', 'Homework::save/$1');
+    $routes->post('homework/(:num)/(cancelled|archived)', 'Homework::close/$1/$2');
+    $routes->post('homework/(:num)/materials/(:num)/remove', 'Homework::removeMaterial/$1/$2');
+    $routes->get('homework/(:num)/work/(:num)', 'Homework::reviewPage/$1/$2');
+    $routes->post('homework/(:num)/work/(:num)/(returned|accepted)', 'Homework::review/$1/$2/$3');
     $routes->post('settings/finance-timezone', 'Profile::saveFinance');
     $routes->get('students', 'Students::index');
     $routes->get('students/create', 'Students::create');
