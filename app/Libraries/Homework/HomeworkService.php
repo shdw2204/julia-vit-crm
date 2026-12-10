@@ -396,8 +396,13 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
             }
             $feedback = $this->text($input['feedback'] ?? null, 8000, $decision === 'returned');
             $grade = $this->text($input['grade'] ?? null, 40);
+            $scale = $this->text($input['grade_scale'] ?? null, 16);
+            $normalized = $scale === '' ? null :
+                \App\Libraries\Progress\ProgressScore::parse($scale, $grade, $input['grade_max'] ?? null);
             $this->update('homework_attempts', (int) $latest['id'], [
-                'feedback' => $feedback, 'grade' => $grade === '' ? null : $grade,
+                'feedback' => $feedback, 'grade' => $normalized === null ? ($grade === '' ? null : $grade) :
+                    \App\Libraries\Progress\ProgressScore::label($normalized['score']),
+                'grade_scale' => $normalized['scale'] ?? null, 'grade_max' => $normalized['max_score'] ?? null,
                 'reviewed_at' => $this->now(), 'decision' => $decision,
             ]);
             $this->update('homework_recipients', $recipient, ['status' => $decision, 'version' => (int) $work['version'] + 1]);

@@ -170,6 +170,9 @@ http_pid=''
 env_for homework 'App\Database\MySQLi'
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
+progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
+mv "$progress_migration" "$scratch/021.php"
+
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
 sql "UPDATE users SET password_hash='$hash'; UPDATE users SET timezone='UTC' WHERE id=1; UPDATE users SET timezone='Asia/Tokyo' WHERE id=3;" "$db_name" >> "$raw" 2>&1
@@ -179,6 +182,18 @@ mv "$scratch/020.php" "$homework_migration"
 migrate
 [[ "$(sql "SELECT CONCAT((SELECT COUNT(*) FROM users),':',(SELECT COUNT(*) FROM calendar_entries),':',(SELECT COUNT(*) FROM group_memberships),':',(SELECT sha2(GROUP_CONCAT(full_name ORDER BY id),256) FROM students))" -BN "$db_name")" == "$snapshot" ]]
 echo 'OK: migration 020 upgrades a populated schema at 019 without changing existing records.' >> "$raw"
+# Existing reviewed homework has no machine-readable scale. Preserve it when upgrading.
+sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+     VALUES (1,'Историческая оценка без шкалы','Тест данных 020','',JSON_ARRAY(11),JSON_ARRAY(),'published',UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP()-INTERVAL 3 DAY,UTC_TIMESTAMP());
+     INSERT INTO homework_recipients (assignment_id,student_id,sources,status) VALUES (LAST_INSERT_ID(),10,JSON_ARRAY(JSON_OBJECT('preparation_id',11,'group_id',NULL)),'accepted');
+     INSERT INTO homework_attempts (recipient_id,attempt_no,answer,submitted_at,submitted_due_at,grade,feedback,reviewed_at,decision)
+     VALUES (LAST_INSERT_ID(),1,'Архив ответа',UTC_TIMESTAMP()-INTERVAL 2 DAY,UTC_TIMESTAMP()-INTERVAL 1 DAY,'5','Комментарий к старой работе',UTC_TIMESTAMP()-INTERVAL 1 DAY,'accepted');" "$db_name" >> "$raw" 2>&1
+grade_before=$(sql "SELECT CONCAT(grade,':',feedback,':',answer) FROM homework_attempts WHERE id=1" -BN "$db_name")
+mv "$scratch/021.php" "$progress_migration"
+migrate
+[[ "$(sql "SELECT CONCAT(grade,':',feedback,':',answer) FROM homework_attempts WHERE id=1 AND grade_scale IS NULL AND grade_max IS NULL" -BN "$db_name")" == "$grade_before" ]]
+echo 'OK: migration 021 preserves reviewed homework from schema 020 without inventing a scale.' >> "$raw"
+
 sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
      VALUES (1,'Просроченная контрольная','Тест просрочки','',JSON_ARRAY(12),JSON_ARRAY(),'published',UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP(),UTC_TIMESTAMP());
      INSERT INTO homework_recipients (assignment_id,student_id,sources) VALUES (LAST_INSERT_ID(),11,JSON_ARRAY(JSON_OBJECT('preparation_id',12,'group_id',NULL)));" "$db_name" >> "$raw" 2>&1
@@ -191,7 +206,13 @@ for trial in {1..30}; do
     sleep .2
 done
 CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/homework.py >> "$raw" 2>&1
-[[ "$(sql 'SELECT COUNT(*) FROM homework_attempts WHERE submitted_at IS NOT NULL' -BN "$db_name")" == 3 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM homework_attempts WHERE submitted_at IS NOT NULL' -BN "$db_name")" == 4 ]]
 [[ "$(sql "SELECT COUNT(*) FROM homework_history WHERE action='submitted'" -BN "$db_name")" == 3 ]]
 echo 'OK: three successful submissions produced exactly three immutable attempts and three journal entries.' >> "$raw"
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/progress.py >> "$raw" 2>&1
+[[ "$(sql 'SELECT COUNT(*) FROM progress_results' -BN "$db_name")" == 3 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM progress_history' -BN "$db_name")" == 5 ]]
+[[ "$(sql "SELECT COUNT(*) FROM homework_attempts WHERE grade_scale='points' AND grade_max=25 AND grade='18'" -BN "$db_name")" == 1 ]]
+echo 'OK: exact result, history and original homework attempt counts.' >> "$raw"
+
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

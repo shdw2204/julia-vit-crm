@@ -1,0 +1,45 @@
+.progress-screen,
+.progress-note {
+    overflow-wrap: anywhere;
+}
+.progress-note {
+    white-space: pre-wrap;
+}
+.progress-form,
+.progress-filters {
+    display: grid;
+    gap: 0.75rem;
+    margin-block: 0.75rem;
+}
+.progress-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    align-items: end;
+}
+.progress-form input,
+.progress-form select,
+.progress-form textarea,
+.progress-filters input,
+.progress-filters select {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+}
+.progress-form button {
+    justify-self: start;
+}
+.progress-chart {
+    padding-inline-start: 1.4rem;
+}
+.progress-chart li {
+    margin-block: 0.5rem;
+}
+.progress-chart meter {
+    width: min(60%, 20rem);
+    vertical-align: middle;
+}
+.progress-chart li > span:first-child {
+    display: block;
+}
+.progress-screen figure {
+    margin-inline: 0;
+}

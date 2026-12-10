@@ -4,6 +4,8 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
+$routes->get('student/progress', 'Progress::student', ['filter'=>'auth']);
+$routes->get('student/progress/result/(:num)', 'Progress::studentDetail/$1', ['filter'=>'auth']);
 $routes->get('homework/files/(:num)', 'Homework::download/$1', ['filter'=>'auth']);
 $routes->group('student/homework', ['filter'=>'auth'], static function ($routes) {
     $routes->get('', 'Homework::student');
@@ -34,6 +36,13 @@ $routes->post('auth/reset-password/(:segment)', 'Auth::resetPassword/$1');
 $routes->post('auth/logout', 'Auth::logout', ['filter'=>'auth']);
 
 $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
+    $routes->get('progress', 'Progress::teacher');
+    $routes->get('progress/student/(:num)', 'Progress::teacher/$1');
+    $routes->get('progress/create', 'Progress::form');
+    $routes->post('progress/create', 'Progress::save');
+    $routes->get('progress/result/(:num)', 'Progress::detail/$1');
+    $routes->get('progress/result/(:num)/edit', 'Progress::form/$1');
+    $routes->post('progress/result/(:num)/edit', 'Progress::save/$1');
     $routes->get('homework', 'Homework::teacher');
     $routes->get('homework/create', 'Homework::edit');
     $routes->post('homework/create', 'Homework::save');

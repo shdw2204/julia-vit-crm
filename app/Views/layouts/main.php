@@ -26,7 +26,7 @@
                 <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
                 <a class="nav-link disabled" href="#" aria-disabled="true">Учебные планы</a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/homework' : 'student/homework') ?>">Домашние задания</a>
-                <a class="nav-link disabled" href="#" aria-disabled="true">Успеваемость</a>
+                <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/progress' : 'student/progress') ?>">Успеваемость</a>
                 <span class="nav-section">Управление</span>
                 <?php if (session('user_role') === 'teacher'): ?>
                     <a class="nav-link" href="<?= site_url('teacher/finance') ?>">Финансы</a>
