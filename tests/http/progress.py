@@ -127,8 +127,12 @@ review = task + '/work/' + work.rsplit('/', 1)[1]
 page, _ = request(teacher, review)
 post(teacher, review + '/accepted', page,
      {'version': version(page), 'grade': '18', 'grade_scale': 'points', 'grade_max': '25', 'feedback': 'Решение проверено'})
+graded, _ = request(student, work)
+assert 'Оценка: 18' in graded and 'Решение проверено' in graded, request(teacher, review)[0].split('<main', 1)[-1][-4000:]
+assert title in request(student, 'student/progress')[0], 'Reviewed attempt missing from unfiltered journal'
 journal, _ = request(student, 'student/progress?preparation=11')
-assert title in journal and '18 из 25' in journal and '72,0%' in journal and 'Решение проверено' in journal
+for expected in [title, '18 из 25', '72,0%', 'Решение проверено']:
+    assert expected in journal, (expected, journal.split('История результатов', 1)[-1][:3500])
 assert (root + work + '#attempt-') in journal
 assert title not in request(other, 'student/progress')[0]
 assert title not in request(foreign, 'teacher/progress')[0]
