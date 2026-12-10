@@ -57,6 +57,13 @@ cat > "$work/bin/mysql" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$*" == *'SHOW GRANTS'* ]]; then
     printf '%s\n' "${FAKE_GRANTS:-fixture: staging only}"
+elif [[ "$*" == *'SHOW DATABASES'* ]]; then
+    printf '%s\n' "${FAKE_VISIBLE_SCHEMAS:-information_schema
+performance_schema
+kozer1234_julia_crm_test}"
+elif [[ "$*" == *'SHOW TABLES FROM'*kozer1234_julia_crm* ]]; then
+    echo 'ERROR 1044 (42000): Access denied for production schema' >&2
+    exit 1
 elif [[ "$*" == *information_schema.tables* ]]; then
     printf '%s\n' "${FAKE_UNSAFE_ENGINE:-0}"
 else
