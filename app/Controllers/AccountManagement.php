@@ -1,6 +1,8 @@
 <?php
 namespace App\Controllers;
 
+use App\Libraries\Notifications\NotificationStore;
+
 class AccountManagement extends BaseController
 {
     public function index()
@@ -119,5 +121,19 @@ class AccountManagement extends BaseController
             'reason'=>$reason,
             'metadata'=>$metadata ? json_encode($metadata,JSON_UNESCAPED_UNICODE) : null,
         ]);
+        if (! $db->transStatus()) {
+            return;
+        }
+        $id = (int) $db->insertID();
+        [$category, $title, $critical] = match ($action) {
+            'approve' => ['registration', 'Аккаунт подтверждён', false],
+            'reject' => ['registration', 'Заявка на аккаунт отклонена', false],
+            'block' => ['security', 'Доступ к аккаунту заблокирован', true],
+            'unblock' => ['security', 'Доступ к аккаунту восстановлен', true],
+            'revoke_session' => ['security', 'Сеанс CRM завершён', true],
+        };
+        (new NotificationStore($db))->publish([$targetId], "account-action:$id", $category, $title,
+            'Подробности уточните у преподавателя CRM.', critical: $critical);
+
     }
 }

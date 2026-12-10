@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Libraries\Notifications;
+
+use App\Libraries\Calendar\CalendarService;
+use DateTimeImmutable;
+use DateTimeZone;
+use DomainException;
+
+final class NotificationEvents
+{
+    private const LESSON_ACTIONS = [
+        'created' => 'Запланировано занятие',
+        'rescheduled' => 'Занятие перенесено',
+        'cancelled' => 'Занятие отменено',
+        'confirmed' => 'Занятие проведено',
+        'series_superseded' => 'Занятие заменено при изменении серии',
+        'vacation_conflict' => 'Расписание занятия требует уточнения',
+    ];
+    private const PAYMENTS = [
+        'received' => 'Оплата подтверждена', 'allocated' => 'Оплата распределена',
+        'receipt_correction' => 'Оплата скорректирована', 'allocation_reversed' => 'Распределение оплаты отменено',
+    ];
+    private const PACKAGES = [
+        'package_created' => 'Пакет занятий оформлен', 'package_voided' => 'Пакет занятий отменён',
+        'freeze' => 'Пакет занятий заморожен', 'thaw' => 'Пакет занятий разморожен',
+        'extension' => 'Срок действия пакета изменён', 'expiry' => 'Срок действия пакета истёк',
+        'debit' => 'Занятие списано из пакета', 'return' => 'Занятие возвращено в пакет',
+    ];
+
+    public function __construct(private readonly NotificationStore $store)
+    {
+    }
+
+    public function teachers(): array
+    {
+        return array_column($this->store->db->table('users')->select('id')
+            ->where(['role' => 'teacher', 'status' => 'active'])->get()->getResultArray(), 'id');
+    }
+
+    private function studentUsers(array $studentIds): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+        return array_column($this->store->db->table('students s')->select('u.id')
+            ->join('users u', 'u.id=s.user_id')->where('u.role', 'student')
+            ->whereIn('s.id', array_unique($studentIds))->get()->getResultArray(), 'id');
+    }
+
+    public function lessonUsers(CalendarService $calendar, array $entry): array
+    {
+        $roster = $entry['participants'] ?? null;
+        if ($roster === null && in_array($entry['status'], ['confirmed', 'cancelled'], true)) {
+            $roster = $this->store->db->table('calendar_participants')->select('student_id')
+                ->where('entry_id', $entry['id'])->get()->getResultArray();
+        }
+        $roster ??= $calendar->roster($entry, $entry['starts_at']);
+        return $this->studentUsers(array_column($roster, 'student_id'));
+    }
+
+    public function calendar(CalendarService $calendar, int $history, string $action, array $entry, ?array $before): void
+    {
+        if (! isset(self::LESSON_ACTIONS[$action]) || ($entry['type'] ?? null) !== 'lesson'
+            || ($action === 'created' && $entry['status'] !== 'scheduled')) {
+            return;
+        }
+        $users = $this->lessonUsers($calendar, $entry);
+        if ($action === 'rescheduled' && $before !== null) {
+            $users = array_merge($users, $this->lessonUsers($calendar, $before));
+        }
+        $this->store->publish(array_merge($users, $this->teachers()), "calendar:$history", 'lesson',
+            self::LESSON_ACTIONS[$action], 'Откройте CRM, чтобы проверить расписание.', 'lesson', (int) $entry['id']);
+    }
+
+    public function reminders(int $now): int
+    {
+        $zone = new DateTimeZone('UTC');
+        $calendar = new CalendarService($this->store->db, $zone, new DateTimeImmutable('@' . $now));
+        $count = 0;
+        foreach ([86400 => '24 часа', 10800 => '3 часа', 3600 => '1 час', 900 => '15 минут'] as $offset => $label) {
+            $rows = $this->store->db->table('calendar_entries')
+                ->where(['type' => 'lesson', 'status' => 'scheduled'])
+                ->where('starts_at >', NotificationStore::utc($now + $offset - 600))
+                ->where('starts_at <=', NotificationStore::utc($now + $offset))
+                ->orderBy('id')->get()->getResultArray();
+            foreach ($rows as $entry) {
+                $count += $this->store->transaction(function () use ($entry, $calendar, $offset, $label): int {
+                    $locked = $this->store->db->query('SELECT * FROM calendar_entries WHERE id=? FOR UPDATE', [$entry['id']])->getRowArray();
+                    if ($locked === null || $locked['status'] !== 'scheduled' || $locked['starts_at'] !== $entry['starts_at']) {
+                        return 0;
+                    }
+                    $start = (new DateTimeImmutable($entry['starts_at'], new DateTimeZone('UTC')))->getTimestamp();
+                    $this->store->publish(
+                        array_merge($this->lessonUsers($calendar, $locked), $this->teachers()),
+                        "reminder:{$entry['id']}:{$entry['starts_at']}:$offset", 'lesson', 'Напоминание о занятии',
+                        "До занятия около $label. Актуальное время указано в CRM.",
+                        'lesson', (int) $entry['id'], false, $entry['starts_at'], NotificationStore::utc($start - $offset + 600),
+                    );
+                    return 1;
+                });
+            }
+        }
+        return $count;
+    }
+
+    public function finance(int $ledger, string $kind, array $values): void
+    {
+        if (! isset(self::PAYMENTS[$kind]) && ! isset(self::PACKAGES[$kind])) {
+            return;
+        }
+        $preparation = (int) ($values['preparation_id'] ?? 0);
+        $payment = (int) ($values['payment_id'] ?? 0);
+        $student = $preparation > 0
+            ? $this->store->db->table('preparations')->select('student_id')->where('id', $preparation)->get()->getRowArray()
+            : ($payment > 0 ? $this->store->db->table('finance_payments')->select('student_id')->where('id', $payment)->get()->getRowArray() : null);
+        $category = isset(self::PAYMENTS[$kind]) ? 'payment' : 'package';
+        $title = self::PAYMENTS[$kind] ?? self::PACKAGES[$kind];
+        $users = isset($student['student_id']) ? $this->studentUsers([(int) $student['student_id']]) : [];
+        $package = isset($values['package_id']) ? (int) $values['package_id'] : null;
+        $this->store->publish($users, "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
+            $package === null ? 'finance' : 'package', $package);
+        $this->store->publish($this->teachers(), "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
+            $payment > 0 ? 'payment' : ($package === null ? 'finance' : 'package'), $payment > 0 ? $payment : $package);
+    }
+
+    public function remaining(int $preparation, int $ledger, int $remaining): void
+    {
+        $student = $this->store->db->table('preparations')->select('student_id')->where('id', $preparation)->get()->getRowArray();
+        if ($student !== null) {
+            $this->store->publish($this->studentUsers([(int) $student['student_id']]), "remaining:$ledger", 'package',
+                'Остаток занятий изменился', "Доступно занятий: $remaining.", 'finance');
+        }
+    }
+
+    /** Called by a learning module after its own authorization, inside the transaction that records the event. */
+    public function learning(int $studentId, string $eventId, string $category, string $title, string $message): void
+    {
+        if (! in_array($category, ['homework', 'results', 'feedback'], true) || $eventId === '') {
+            throw new DomainException('Invalid learning notification.');
+        }
+        $this->store->publish(array_merge($this->studentUsers([$studentId]), $this->teachers()),
+            "learning:$category:$studentId:$eventId", $category, $title, $message);
+    }
+}

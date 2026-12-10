@@ -696,6 +696,11 @@ final class CalendarService
             'before_state' => $before === null ? null : json_encode($before, $flags),
             'after_state' => json_encode($after, $flags),
         ]);
+        if ($entity === 'entry') {
+            $history = (int) $this->db->insertID();
+            (new \App\Libraries\Notifications\NotificationEvents(new \App\Libraries\Notifications\NotificationStore($this->db)))
+                ->calendar($this, $history, $action, $after, $before);
+        }
     }
 
     private function timestamp(): string
