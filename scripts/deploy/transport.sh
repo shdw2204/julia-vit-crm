@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 mode=${1:?mode required}
 sha=${2:?commit required}
-target=${3:-production}
+target=${3:?target required}
 [[ "$target" =~ ^(production|staging)$ ]]
 [[ "$mode" =~ ^(dry-run|prepare-migration|release)$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
 [[ "$(git rev-parse HEAD)" == "$sha" ]]
@@ -23,7 +23,7 @@ unset CRM_SSH_KEY CRM_SSH_KNOWN_HOSTS
 ssh_cmd=(ssh -T -F /dev/null -p "$port" -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes
     -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$tmp/known_hosts"
     -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "$CRM_SSH_USER@$CRM_SSH_HOST")
-paths=(app public resources spark composer.json composer.lock scripts/deploy/preflight.php)
+paths=(app public resources spark composer.json composer.lock scripts/deploy/{preflight,staging-grants}.php)
 # A release must contain regular tracked source only.
 git ls-tree -r "$sha" -- "${paths[@]}" | awk '$1 != "100644" && $1 != "100755" { invalid=1 } END { exit invalid }'
 git archive --format=tar "$sha" -- "${paths[@]}" | gzip -n > "$tmp/bundle.tar.gz"
@@ -39,7 +39,7 @@ rc=${PIPESTATUS[*]}
 set -e
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
-        printf '### Sprinthost deployment\n\n- Mode: `%s`\n- Commit: `%s`\n\n' "$mode" "$sha"
+        printf '### Sprinthost deployment\n\n- Target: `%s`\n- Mode: `%s`\n- Commit: `%s`\n\n' "$target" "$mode" "$sha"
         printf '\x60\x60\x60text\n'
         cat "$tmp/result"
         printf '\x60\x60\x60\n'

@@ -10,15 +10,17 @@
 
 ## Настройка выпуска
 
-В Settings → Environments создайте `production`, разрешите только `main`, включите Required reviewers, Prevent self-review и запретите административный обход защиты. Нужен отдельный пользователь или команда для подтверждения. Поддержка Required reviewers в приватном репозитории зависит от плана GitHub. Если правило недоступно или GitHub API его не возвращает, выпуск остаётся заблокированным. [Правила GitHub Environments](https://docs.github.com/actions/deployment/targeting-different-environments/managing-environments-for-deployment)
+В Settings → Environments создайте отдельные окружения `staging` и `production`. Для каждого разрешите только `main`, включите Required reviewers, Prevent self-review и запретите административный обход. Workflow сверяет правила выбранного окружения и подтверждение независимого reviewer для этого же окружения. Если правило недоступно на тарифе приватного репозитория или API его не возвращает, выбранная цель остаётся заблокированной. [Правила GitHub Environments](https://docs.github.com/actions/deployment/targeting-different-environments/managing-environments-for-deployment)
 
-| Область | Имена | Назначение |
+| Область | Staging | Production |
 |---|---|---|
-| Repository variable | `CRM_DEPLOY_ARMED` | `yes` после проверки layout и staging. Пока подготовка не завершена, оставьте переменную незаданной. |
-| Environment variables | `CRM_SSH_HOST`, `CRM_SSH_USER`, `CRM_SSH_PORT` | SSH Sprinthost. Порт по умолчанию 22. |
-| Environment secrets | `CRM_SSH_KEY`, `CRM_SSH_KNOWN_HOSTS` | Отдельный приватный SSH-ключ и строка known_hosts, сверенная с доверенным источником. |
+| Repository variable | `CRM_STAGING_DEPLOY_ARMED` | `CRM_DEPLOY_ARMED` |
+| Environment variables | `CRM_STAGING_SSH_HOST`, `CRM_STAGING_SSH_USER`, `CRM_STAGING_SSH_PORT` | `CRM_SSH_HOST`, `CRM_SSH_USER`, `CRM_SSH_PORT` |
+| Environment secrets | `CRM_STAGING_SSH_KEY`, `CRM_STAGING_SSH_KNOWN_HOSTS` | `CRM_SSH_KEY`, `CRM_SSH_KNOWN_HOSTS` |
 
-Для первого запуска используйте [инструкцию Sprinthost](SPRINTHOST_DEPLOYMENT.md), затем `Actions → Deploy Sprinthost → Run workflow`, ветку `main`, полный SHA успешного push CI и режим `dry-run`. Перед доступом к SSH GitHub должен получить отдельное подтверждение. Workflow проверяет наличие обязательных reviewers и запись о независимом approval через GitHub API. После сбоя запустите новый dispatch для нового подтверждения. Запуск от PR, push, другой ветки или без точного SHA невозможен.
+Используйте разные SSH-учётные записи и ключи. Known hosts каждого окружения сверяйте по доверенному каналу. Порт по умолчанию 22. Переменная выбранной цели должна иметь значение `yes` после её отдельной настройки. Для проверки staging достаточно настроить только staging-переменную. Workflow не подставляет production-значения при отсутствии staging-секретов.
+
+После подготовки staging по [инструкции Sprinthost](SPRINTHOST_DEPLOYMENT.md) выберите `Actions → Deploy Sprinthost → Run workflow`, ветку `main`, цель `staging`, полный SHA успешного push CI и режим `dry-run`. После проверки dry-run запросите независимое подтверждение нового запуска для `release`. После сбоя запустите новый dispatch для нового подтверждения. Список фактических проверок приведён в [отчёте staging](STAGING_TEST_REPORT.md).
 
 - Провал CI до smoke-тестов виден в логе соответствующего шага. При провале smoke скачайте очищенный артефакт.
 - Ошибка `Get an environment` означает, что workflow не может подтвердить настройку защиты. Проверьте Environment, план и доступ API.

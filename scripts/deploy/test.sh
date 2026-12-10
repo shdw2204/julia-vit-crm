@@ -27,13 +27,15 @@ CRM_WRITES_ENABLED=yes
 CRM_PHP=$work/bin/php
 CRM_COMPOSER_PHAR=$HOME/composer.phar
 CONFIG
-touch "$work/source"/{spark,composer.lock,public/index.php,scripts/deploy/preflight.php}
+touch "$work/source"/{spark,composer.lock,public/index.php,scripts/deploy/preflight.php,scripts/deploy/staging-grants.php}
 bundle="$HOME/.crm-upload.test/bundle.tar.gz"
 tar -czf "$bundle" -C "$work/source" .
 read -r digest _ < <(sha256sum "$bundle")
 cat > "$work/bin/php" <<'STUB'
 #!/usr/bin/env bash
-if [[ "$1" == scripts/deploy/preflight.php ]]; then
+if [[ "$1" == */staging-grants.php ]]; then
+    grep -Fxq 'fixture: staging only'
+elif [[ "$1" == scripts/deploy/preflight.php ]]; then
     [[ "$2" == kozer1234_julia_crm_test ]] || exit 1
     printf 'server_uuid=%s\n' "$FAKE_UUID"
     if [[ "${FAKE_PENDING:-}" == yes ]]; then
@@ -45,7 +47,9 @@ fi
 STUB
 cat > "$work/bin/mysql" <<'STUB'
 #!/usr/bin/env bash
-if [[ "$*" == *information_schema.tables* ]]; then
+if [[ "$*" == *'SHOW GRANTS'* ]]; then
+    printf '%s\n' "${FAKE_GRANTS:-fixture: staging only}"
+elif [[ "$*" == *information_schema.tables* ]]; then
     printf '%s\n' "${FAKE_UNSAFE_ENGINE:-0}"
 else
     printf 'kozer1234_julia_crm_test:%s\n' "${FAKE_BACKUP_UUID:-$FAKE_UUID}"
@@ -92,6 +96,10 @@ if run dry-run; then exit 1; fi
 grep -q 'not a verified symlink' "$work/log"
 rmdir "$FAKE_LIVE"
 mv "$FAKE_LIVE.link" "$FAKE_LIVE"
+mkdir "$HOME/domains/crm.julia-vit-repetitor.ru"
+rejected dry-run 'hosting account without production files'
+rmdir "$HOME/domains/crm.julia-vit-repetitor.ru"
+FAKE_GRANTS='fixture: global privileges' rejected dry-run 'Backup account privileges are not isolated'
 FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
 FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
 FAKE_PENDING=yes rejected release 'Pending migrations'

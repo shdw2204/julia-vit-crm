@@ -45,7 +45,8 @@ jobs:
       - name: Validate workflows and shell scripts
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          bash -n tests/audit/ci.sh
+          find tests/audit -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          python3 -m py_compile tests/audit/staging_https.py
           find scripts/deploy -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
           bash scripts/deploy/test.sh
       - name: Install locked dependencies

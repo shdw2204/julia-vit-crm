@@ -7,13 +7,18 @@ mode=${1:-}
 sha=${2:-}
 digest=${3:-}
 bundle=${4:-}
-target=${5:-production}
+target=${5:-}
 [[ "$target" =~ ^(production|staging)$ ]] || fail 'Unknown deployment target.'
 [[ "$mode" =~ ^(dry-run|prepare-migration|release)$ && "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid operation or SHA.'
 home=$(realpath -e "$HOME")
 [[ "$home" =~ ^/[a-zA-Z0-9_./-]+$ && "$bundle" == "$home"/.crm-upload.*/bundle.tar.gz
     && -f "$bundle" && "$(realpath -e "$bundle")" == "$bundle" ]] || fail 'Invalid upload location.'
 private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" =~ ^(400|600)$ ]]; }
+if [[ "$target" == staging ]]; then
+    for production_path in "$home/domains/crm.julia-vit-repetitor.ru" "$home/.crm-deploy/production" "$home/.config/julia-vit-crm/deploy.production.conf"; do
+        [[ ! -e "$production_path" && ! -L "$production_path" ]] || fail 'Staging requires a hosting account without production files.'
+    done
+fi
 config="$home/.config/julia-vit-crm/deploy.$target.conf"
 private_file "$config" || fail 'Missing private deploy.conf (mode 600 or 400).'
 # Trusted account-owned configuration. It contains paths, not passwords.
@@ -131,15 +136,23 @@ run_private 'Composer production dependencies' php_from "$candidate" "$composer"
 [[ "$(sha256sum < "$candidate/composer.lock")" == "$lock_before" ]] || fail 'Composer changed the lock file.'
 run_private 'Composer platform requirements' php_from "$candidate" "$composer" check-platform-reqs --no-dev
 run_private 'PHP lint' bash -o pipefail -c 'find "$1/app" "$1/public" "$1/scripts" -name "*.php" -print0 | xargs -0 -r -n1 "$2" -l && "$2" -l "$1/spark"' _ "$candidate" "$php_bin"
+run_private 'Read-only database and schema checks' php_from "$candidate" scripts/deploy/preflight.php "$database" "$target"
+cp "$stage/command.log" "$stage/schema"
 run_private 'CodeIgniter console and autoload' php_from "$candidate" spark list
 run_private 'MySQLi UTC session' php_from "$candidate" spark crm:db-session-check
-run_private 'Read-only database and schema checks' php_from "$candidate" scripts/deploy/preflight.php "$database"
-cp "$stage/command.log" "$stage/schema"
 uuid=$(sed -n 's/^server_uuid=//p' "$stage/schema")
 [[ "$uuid" =~ ^[0-9a-f-]{36}$ ]] || fail 'Missing database identity.'
 mysql_identity=$(backup_mysql --batch --skip-column-names --database="$database" \
     -e 'SELECT CONCAT(DATABASE(), ":", @@server_uuid)' 2>/dev/null) || fail 'Backup account cannot read the expected database.'
 [[ "$mysql_identity" == "$database:$uuid" ]] || fail 'Backup server does not match the application database.'
+if [[ "$target" == staging ]]; then
+    if ! backup_mysql --batch --raw --skip-column-names --database="$database" \
+        -e 'SHOW GRANTS FOR CURRENT_USER' 2>"$stage/backup-grants.log" |
+        "$php_bin" "$candidate/scripts/deploy/staging-grants.php" "$database"; then
+        fail 'Backup account privileges are not isolated to the staging database.'
+    fi
+    echo 'OK: staging application and backup database grants are isolated'
+fi
 non_transactional=$(backup_mysql --batch --skip-column-names --database="$database" \
     -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND COALESCE(engine,'') <> 'InnoDB'" 2>/dev/null) ||
     fail 'Backup account cannot inspect table engines.'
@@ -209,7 +222,7 @@ for attempt in 1 2 3; do
 done
 [[ "$healthy" == 1 ]] || fail 'HTTP health check failed.'
 echo 'OK: HTTP marker and login page'
-run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database"
+run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target"
 grep -qx 'schema=ready' "$stage/command.log" &&
     grep -qx "server_uuid=$uuid" "$stage/command.log" || fail 'Post-switch database state changed.'
 keep=1

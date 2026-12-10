@@ -18,15 +18,29 @@ try {
     require $paths->systemDirectory . '/Boot.php';
     Boot::bootConsole($paths);
 
+    $expectedDatabase = $argv[1] ?? '';
+    $staging = ($argv[2] ?? '') === 'staging';
+    $databaseConfig = config(Database::class)->default;
+    if ($databaseConfig['database'] !== $expectedDatabase
+        || ($staging && ($expectedDatabase !== 'kozer1234_julia_crm_test' || $databaseConfig['DSN'] !== ''))) {
+        throw new RuntimeException('Unexpected database configuration.');
+    }
     $db = Database::connect();
     $session = $db->query('SELECT DATABASE() AS db, @@session.time_zone AS tz, @@server_uuid AS uuid')->getRowArray();
-    if (! $db instanceof Connection || $session['db'] !== ($argv[1] ?? null) || $session['tz'] !== '+00:00'
+    if (! $db instanceof Connection || $session['db'] !== $expectedDatabase || $session['tz'] !== '+00:00'
         || ! preg_match('/^[0-9a-f-]{36}$/D', $session['uuid'])) {
         throw new RuntimeException('Unexpected database, driver, or timezone.');
     }
     echo "server_uuid={$session['uuid']}\n";
-    if (($argv[2] ?? '') === 'identity') {
-        exit(0);
+    if ($staging) {
+        require_once __DIR__ . '/staging-grants.php';
+        $grants = [];
+        foreach ($db->query('SHOW GRANTS FOR CURRENT_USER')->getResultArray() as $row) {
+            $grants[] = reset($row);
+        }
+        if (! stagingGrantsAreScoped($grants, $expectedDatabase)) {
+            throw new RuntimeException('Staging application grants are not isolated.');
+        }
     }
 
     $table = config(Migrations::class)->table;
