@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= esc($pageTitle ?? 'CRM преподавателя') ?></title>
+    <meta name="robots" content="noindex,nofollow">
+    <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
+    <?= $this->renderSection('styles') ?>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-mark">JV</div>
+                <div><strong>Julia Vit</strong><small>CRM преподавателя</small></div>
+            </div>
+            <nav aria-label="Основная навигация">
+                <a class="nav-link active" href="<?= site_url('/') ?>">Обзор</a>
+                <span class="nav-section">Обучение</span>
+                <a class="nav-link" href="<?= site_url('teacher/accounts') ?>">Аккаунты учеников</a>
+                <?php if (session('user_role') === 'teacher'): ?>
+                    <a class="nav-link" href="<?= site_url('teacher/calendar') ?>">Календарь</a>
+                <?php endif; ?>
+                <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
+                <a class="nav-link disabled" href="#" aria-disabled="true">Учебные планы</a>
+                <a class="nav-link disabled" href="#" aria-disabled="true">Домашние задания</a>
+                <a class="nav-link disabled" href="#" aria-disabled="true">Успеваемость</a>
+                <span class="nav-section">Управление</span>
+                <?php if (session('user_role') === 'teacher'): ?>
+                    <a class="nav-link" href="<?= site_url('teacher/finance') ?>">Финансы</a>
+                <?php elseif (session('user_role') === 'student'): ?>
+                    <a class="nav-link" href="<?= site_url('student/finance') ?>">Мои занятия и пакеты</a>
+                <?php endif; ?>
+                <a class="nav-link disabled" href="#" aria-disabled="true">Уведомления</a>
+                <a class="nav-link" href="<?= site_url('profile/timezone') ?>">Настройки</a>
+            </nav>
+            <div class="sidebar-footer">Julia Vit CRM · v0.9.1</div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">Рабочее пространство</p>
+                    <h1><?= esc($pageTitle ?? 'CRM преподавателя') ?></h1>
+                </div>
+                <div class="user-placeholder"><span class="status-dot"></span> Режим разработки</div>
+            </header>
+            <?= $this->renderSection('content') ?>
+        </main>
+    </div>
+</body>
+</html>

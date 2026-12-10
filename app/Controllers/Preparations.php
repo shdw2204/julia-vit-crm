@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Controllers;
+
+class Preparations extends BaseController
+{
+    public function index()
+    {
+        $rows = db_connect()->table('preparations p')
+            ->select('p.*,s.full_name,sub.name AS subject_name,d.name AS direction_name')
+            ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
+            ->join('directions d','d.id=p.direction_id')->orderBy('p.created_at','DESC')->get()->getResultArray();
+
+        return view('preparations/index', ['pageTitle'=>'Подготовки','preparations'=>$rows,
+            'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
+    }
+
+    public function create()
+    {
+        $db=db_connect();
+        $students=$db->table('students')->where('status','active')->orderBy('full_name')->get()->getResultArray();
+        $subjects=$db->table('subjects')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
+        $directions=$db->table('directions')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
+
+        if($this->request->getMethod()!=='POST') return view('preparations/form',[
+            'pageTitle'=>'Новая подготовка','students'=>$students,'subjects'=>$subjects,'directions'=>$directions,
+            'errors'=>[],'selectedStudent'=>(int)$this->request->getGet('student_id')]);
+
+        if(!$this->validate([
+            'student_id'=>'required|is_natural_no_zero','subject_id'=>'required|is_natural_no_zero',
+            'direction_id'=>'required|is_natural_no_zero','exam_year'=>'required|integer|greater_than_equal_to[2000]|less_than_equal_to[2200]',
+            'format'=>'required|in_list[individual,group]','started_at'=>'permit_empty|valid_date[Y-m-d]'
+        ])) return view('preparations/form',['pageTitle'=>'Новая подготовка','students'=>$students,
+            'subjects'=>$subjects,'directions'=>$directions,'errors'=>$this->validator->getErrors(),
+            'selectedStudent'=>(int)$this->request->getPost('student_id')]);
+
+        $studentId=(int)$this->request->getPost('student_id');
+        $subjectId=(int)$this->request->getPost('subject_id');
+        $directionId=(int)$this->request->getPost('direction_id');
+        $year=(int)$this->request->getPost('exam_year');
+
+        $student=$db->table('students')->where('id',$studentId)->where('status','active')->get()->getRowArray();
+        $subject=$db->table('subjects')->where('id',$subjectId)->where('status','active')->get()->getRowArray();
+        $direction=$db->table('directions')->where('id',$directionId)->where('status','active')->get()->getRowArray();
+        if(!$student||!$subject||!$direction) return redirect()->back()->withInput()->with('error','Выберите активного ученика, предмет и направление.');
+
+        $rule=$db->table('subject_direction_rules')->where('subject_id',$subjectId)->where('direction_id',$directionId)->get()->getRowArray();
+        if($rule && !(int)$rule['is_allowed']) return redirect()->back()->withInput()->with('error','Это сочетание предмета и направления запрещено.');
+        $duplicate=$db->table('preparations')->where('student_id',$studentId)->where('subject_id',$subjectId)
+            ->where('direction_id',$directionId)->where('exam_year',$year)->where('status','active')->countAllResults();
+        if($duplicate) return redirect()->back()->withInput()->with('error','У ученика уже есть активная подготовка по этому предмету, направлению и году.');
+
+        $db->table('preparations')->insert(['student_id'=>$studentId,'subject_id'=>$subjectId,'direction_id'=>$directionId,
+            'exam_year'=>$year,'format'=>$this->request->getPost('format'),'status'=>'active',
+            'started_at'=>$this->request->getPost('started_at')?:null,'created_by'=>(int)session('user_id')]);
+        return redirect()->to(site_url('teacher/preparations/'.$db->insertID()))->with('success','Подготовка создана.');
+    }
+
+    public function show(int $id)
+    {
+        $db=db_connect();
+        $prep=$db->table('preparations p')->select('p.*,s.full_name,sub.name AS subject_name,sub.color AS subject_color,d.name AS direction_name')
+            ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
+            ->join('directions d','d.id=p.direction_id')->where('p.id',$id)->get()->getRowArray();
+        if(!$prep) return redirect()->to(site_url('teacher/preparations'))->with('error','Подготовка не найдена.');
+
+        $groups=$db->table('student_groups g')
+            ->select('g.*,COUNT(CASE WHEN gm.status="active" THEN 1 END) AS members_count')
+            ->join('group_memberships gm','gm.group_id=g.id','left')
+            ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
+            ->where('g.exam_year',$prep['exam_year'])->groupBy('g.id')->orderBy('g.created_at','DESC')->get()->getResultArray();
+
+        $members=$db->table('group_memberships gm')
+            ->select('gm.*,g.name AS group_name,s.full_name,p.id AS student_preparation_id')
+            ->join('student_groups g','g.id=gm.group_id')->join('students s','s.id=gm.student_id')
+            ->join('preparations p','p.id=gm.preparation_id')
+            ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
+            ->where('g.exam_year',$prep['exam_year'])->orderBy('gm.joined_at','DESC')->get()->getResultArray();
+
+        $eligible=$db->table('preparations p')->select('p.id AS preparation_id,s.full_name')
+            ->join('students s','s.id=p.student_id')
+            ->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
+            ->where('p.exam_year',$prep['exam_year'])->where('p.format','group')->where('p.status','active')
+            ->where('s.status','active')->orderBy('s.full_name')->get()->getResultArray();
+
+        $available=array_values(array_filter($groups,static fn($g)=>in_array($g['status'],['forming','active'],true)));
+        return view('preparations/show',['pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groups,
+            'members'=>$members,'eligiblePreparations'=>$eligible,'availableGroups'=>$available,
+            'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
+    }
+
+    public function changeStatus(int $id)
+    {
+        $status=(string)$this->request->getPost('status');
+        if(!in_array($status,['active','paused','completed','archived'],true))
+            return redirect()->to(site_url('teacher/preparations/'.$id))->with('error','Недопустимый статус.');
+        $db=db_connect();
+        $db->table('preparations')->where('id',$id)->update([
+            'status'=>$status,'ended_at'=>in_array($status,['completed','archived'],true)?gmdate('Y-m-d'):null,
+            'archived_at'=>$status==='archived'?gmdate('Y-m-d H:i:s'):null]);
+        return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Статус изменён.');
+    }
+
+    public function createGroup(int $prepId)
+    {
+        $db=db_connect();
+        $prep=$db->table('preparations')->where('id',$prepId)->where('format','group')->where('status','active')->get()->getRowArray();
+        if(!$prep) return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Группу можно создать только из активной групповой подготовки.');
+        $name=trim((string)$this->request->getPost('name'));
+        $color=trim((string)$this->request->getPost('color'))?:null;
+        $raw=trim((string)$this->request->getPost('max_members'));
+        $limit=$raw===''?null:(int)$raw;
+        if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||($limit!==null&&$limit<1))
+            return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
+
+        $db->table('student_groups')->insert(['subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
+            'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
+        return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
+    }
+
+    public function addMember(int $contextPrepId,int $groupId)
+    {
+        $db=db_connect();
+        $context=$db->table('preparations')->where('id',$contextPrepId)->get()->getRowArray();
+        $group=$db->table('student_groups')->where('id',$groupId)->whereIn('status',['forming','active'])->get()->getRowArray();
+        $studentPrepId=(int)$this->request->getPost('preparation_id');
+        $studentPrep=$db->table('preparations')->where('id',$studentPrepId)->where('format','group')->where('status','active')->get()->getRowArray();
+
+        if(!$context||!$group||!$studentPrep
+            ||(int)$context['subject_id']!==(int)$group['subject_id']
+            ||(int)$context['direction_id']!==(int)$group['direction_id']
+            ||(int)$context['exam_year']!==(int)$group['exam_year']
+            ||(int)$studentPrep['subject_id']!==(int)$group['subject_id']
+            ||(int)$studentPrep['direction_id']!==(int)$group['direction_id']
+            ||(int)$studentPrep['exam_year']!==(int)$group['exam_year'])
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Подготовка ученика не соответствует предмету, направлению и году этой группы.');
+
+        $already=$db->table('group_memberships')->where('preparation_id',$studentPrepId)->where('status','active')->countAllResults();
+        if($already) return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Ученик уже состоит в группе этой подготовки.');
+        if($group['max_members']!==null && $db->table('group_memberships')->where('group_id',$groupId)->where('status','active')->countAllResults()>=(int)$group['max_members'])
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','В группе достигнут лимит участников.');
+
+        $db->table('group_memberships')->insert(['group_id'=>$groupId,'preparation_id'=>$studentPrepId,
+            'student_id'=>$studentPrep['student_id'],'status'=>'active','joined_at'=>$this->membershipTimestamp(),
+            'created_by'=>(int)session('user_id')]);
+        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик добавлен в общую группу.');
+    }
+
+    public function moveMember(int $contextPrepId,int $membershipId)
+    {
+        $db=db_connect();
+        $context=$db->table('preparations')->where('id',$contextPrepId)->get()->getRowArray();
+        $member=$db->table('group_memberships gm')->select('gm.*,g.subject_id,g.direction_id,g.exam_year')
+            ->join('student_groups g','g.id=gm.group_id')->where('gm.id',$membershipId)->where('gm.status','active')->get()->getRowArray();
+        $targetId=(int)$this->request->getPost('target_group_id');
+        $target=$db->table('student_groups')->where('id',$targetId)->whereIn('status',['forming','active'])->get()->getRowArray();
+        if(!$context||$context['format']!=='group'||$context['status']!=='active'||!$member||!$target
+            ||(int)$member['subject_id']!==(int)$context['subject_id']
+            ||(int)$member['direction_id']!==(int)$context['direction_id']
+            ||(int)$member['exam_year']!==(int)$context['exam_year']
+            ||(int)$target['subject_id']!==(int)$member['subject_id']
+            ||(int)$target['direction_id']!==(int)$member['direction_id']
+            ||(int)$target['exam_year']!==(int)$member['exam_year']
+            ||(int)$member['group_id']===$targetId)
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Перевод возможен только между группами одной подготовки.');
+        if($target['max_members']!==null && $db->table('group_memberships')->where('group_id',$targetId)->where('status','active')->countAllResults()>=(int)$target['max_members'])
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','В целевой группе нет свободных мест.');
+
+        $movedAt = $this->membershipTimestamp();
+        $db->transBegin();
+        $db->table('group_memberships')->where('id',$membershipId)->update(['status'=>'ended','left_at'=>$movedAt]);
+        $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
+            'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
+            'created_by'=>(int)session('user_id')]);
+        if(!$db->transStatus()){$db->transRollback();return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось перевести ученика.');}
+        $db->transCommit();
+        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
+    }
+
+    public function endMembership(int $contextPrepId,int $membershipId)
+    {
+        $db=db_connect();
+        $context=$db->table('preparations')->where('id',$contextPrepId)->where('format','group')->where('status','active')->get()->getRowArray();
+        $member=$db->table('group_memberships gm')->select('gm.id,g.subject_id,g.direction_id,g.exam_year')
+            ->join('student_groups g','g.id=gm.group_id')->where('gm.id',$membershipId)->where('gm.status','active')->get()->getRowArray();
+        if(!$context||!$member||(int)$context['subject_id']!==(int)$member['subject_id']
+            ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
+        $db->table('group_memberships')->where('id',$membershipId)->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
+        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Участие завершено, история сохранена.');
+    }
+
+    private function membershipTimestamp(): string
+    {
+        return (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+    }
+
+}

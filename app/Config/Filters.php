@@ -1,0 +1,41 @@
+<?php
+
+namespace Config;
+
+use CodeIgniter\Config\Filters as BaseFilters;
+use CodeIgniter\Filters\CSRF;
+use CodeIgniter\Filters\DebugToolbar;
+use CodeIgniter\Filters\ForceHTTPS;
+use CodeIgniter\Filters\Honeypot;
+use CodeIgniter\Filters\InvalidChars;
+use CodeIgniter\Filters\SecureHeaders;
+use App\Filters\AuthFilter;
+use App\Filters\TeacherFilter;
+
+class Filters extends BaseFilters
+{
+    public array $aliases = [
+        'csrf'          => CSRF::class,
+        'toolbar'       => DebugToolbar::class,
+        'forcehttps'    => ForceHTTPS::class,
+        'honeypot'      => Honeypot::class,
+        'invalidchars'  => InvalidChars::class,
+        'secureheaders' => SecureHeaders::class,
+        'auth'          => AuthFilter::class,
+        'teacher'       => TeacherFilter::class,
+    ];
+
+    public array $required = ['before' => ['forcehttps'], 'after' => []];
+
+    public array $globals = [
+        'before' => [
+            'csrf',
+        ],
+        'after' => [
+            'toolbar',
+        ],
+    ];
+
+    public array $methods = [];
+    public array $filters = [];
+}

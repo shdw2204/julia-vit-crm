@@ -1,0 +1,144 @@
+<?php
+use App\Libraries\Finance\Money;
+
+require __DIR__ . '/form_helpers.php';
+?>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/finance.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<?= $this->include('finance/navigation') ?>
+<p class="muted">Часовой пояс дат финансового учёта <?= esc($financeZone->getName()) ?></p>
+
+<?php if ($tab === 'overview'): ?>
+    <div class="finance-grid">
+        <?php foreach ([
+            'Получено средств' => Money::label($totals['received']),
+            'Заработано за занятия' => Money::label($totals['earned']),
+            'Остаток занятий' => $totals['remaining_lessons'],
+            'Из них заморожено' => $totals['frozen_lessons'],
+            'Стоимость оставшихся занятий' => Money::label($totals['remaining_cents']),
+            'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
+        ] as $label => $value): ?>
+            <article class="panel finance-tile"><span><?= esc($label) ?></span><strong><?= esc((string) $value) ?></strong></article>
+        <?php endforeach; ?>
+    </div>
+    <section class="panel finance-panel">
+        <h2>Проверка целостности</h2>
+        <?php if ($check === null): ?>
+            <p>Проверка ещё не выполнялась.</p>
+        <?php else: ?>
+            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?>
+                · <?= $check['issues'] === '[]' ? 'Расхождений нет' : 'Обнаружены расхождения' ?>
+            </p>
+            <?php if ($check['issues'] !== '[]'): ?><pre><?= esc($check['issues']) ?></pre><?php endif; ?>
+        <?php endif; ?>
+    </section>
+<?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
+    <?php if ($tab === 'payments'): ?>
+        <details class="panel finance-panel" open>
+            <summary>Зарегистрировать поступление Robokassa</summary>
+            <?php $openForm('draft', $tab); ?>
+            <div class="form-grid">
+                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
+                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
+                <label>Номер платежа Robokassa <input name="reference" maxlength="120"></label>
+                <label>Ученик
+                    <select name="student_id"><option value="">Не указан</option>
+                        <?php foreach ($students as $student): ?>
+                            <option value="<?= (int) $student['id'] ?>"><?= esc($student['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            </div>
+            <button type="submit" class="button primary">Создать черновик</button></form>
+        </details>
+    <?php endif; ?>
+    <?php $more = count($payments) > 50; if ($more) { array_pop($payments); } ?>
+    <div class="table-card finance-table">
+        <table>
+            <thead><tr><th>Оплата</th><th>Дата</th><th>Ученик</th><th>Сумма</th><th>Остаток</th></tr></thead>
+            <tbody>
+            <?php foreach ($payments as $payment): ?>
+                <tr>
+                    <td><a href="<?= site_url('teacher/finance/payment/' . (int) $payment['id']) ?>">№<?= (int) $payment['id'] ?></a>
+                        <?= $payment['confirmed_at'] === null ? ' · Черновик' : '' ?>
+                    </td>
+                    <td><?= esc($payment['received_on']) ?></td>
+                    <td><?= esc($payment['full_name'] ?? 'Не указан') ?></td>
+                    <td><?= esc(Money::label($payment['net_received'] ?? $payment['amount_cents'])) ?></td>
+                    <td><?= $payment['net_received'] === null ? '—' : esc(Money::label((int) $payment['net_received'] - (int) $payment['allocated'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <?php if ($payments === []): ?><tr><td colspan="5">Оплат пока нет.</td></tr><?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php if ($more): ?><a href="<?= site_url('teacher/finance/' . $tab) ?>?before=<?= (int) end($payments)['id'] ?>">Более ранние оплаты</a><?php endif; ?>
+
+<?php elseif (in_array($tab, ['packages', 'expired'], true)): ?>
+    <?php if ($tab === 'packages'): ?>
+        <details class="panel finance-panel" open>
+            <summary>Создать пакет</summary>
+            <?php $openForm('buy', $tab); $prepField($prepOptions, $credits); ?>
+            <label>Тариф
+                <select name="tariff_id"><option value="">Ввести условия вручную</option>
+                    <?php foreach ($tariffs as $tariff): ?>
+                        <?php if (! $tariff['superseded']): ?>
+                            <option value="<?= (int) $tariff['id'] ?>"><?= esc($tariff['name'] . ' · ' . Money::label($tariff['price_cents'])) ?></option>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <?php $termsFields(false); ?>
+            <label>Номера распределений через запятую <input name="funding_ids" maxlength="4000" placeholder="По умолчанию — из средств подготовки по дате оплаты"></label>
+            <?php $reasonField(); ?>
+            <button type="submit" class="button primary">Купить за распределённые средства</button></form>
+        </details>
+    <?php else: ?>
+        <?php $packages = array_filter($packages, static fn (array $row): bool => $row['state'] === 'expired'); ?>
+    <?php endif; ?>
+    <?php require __DIR__ . '/packages.php'; ?>
+
+<?php elseif ($tab === 'tariffs'): ?>
+    <section class="panel finance-panel">
+        <h2>Тарифы и версии</h2>
+        <?php $openForm('tariff', $tab); ?>
+        <label>Действующий тариф для изменения
+            <select name="previous_id"><option value="">Создать новый тариф</option>
+                <?php foreach ($tariffs as $tariff): if ($tariff['superseded']) { continue; } ?>
+                    <option value="<?= (int) $tariff['id'] ?>"><?= esc($tariff['name']) ?> · №<?= (int) $tariff['id'] ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <?php $termsFields(true); $reasonField(); ?>
+        <button type="submit" class="button primary">Сохранить версию тарифа</button></form>
+    </section>
+    <?php foreach ($tariffs as $tariff): ?>
+        <p>№<?= (int) $tariff['id'] ?> · <?= esc($tariff['name'] . ' · ' . Money::label($tariff['price_cents'])) ?>
+            · <?= (int) $tariff['lesson_count'] ?> зан. · <?= (int) $tariff['validity_days'] ?> дн.
+            · <?= $tariff['superseded'] ? 'Историческая версия' : 'Действует' ?>
+        </p>
+    <?php endforeach; ?>
+
+<?php else: ?>
+    <?php if ($tab === 'corrections'): ?>
+        <section class="panel finance-panel">
+            <h2>Решения календаря, ожидающие списания</h2>
+            <?php $waitingMore = count($waiting) > 50; if ($waitingMore) { array_pop($waiting); } ?>
+            <?php if ($waiting === []): ?><p>Все доступные решения обработаны.</p><?php endif; ?>
+            <?php foreach ($waiting as $row): ?>
+                <div class="finance-notice">
+                    <a href="<?= site_url('teacher/calendar/' . (int) $row['entry_id']) ?>"><?= esc($row['full_name'] . ' · ' . $row['title']) ?></a>
+                    · подготовка №<?= (int) $row['preparation_id'] ?>
+                    <?php $openForm('post_debit', $tab, (int) $row['id']); ?>
+                    <button class="button secondary" type="submit">Провести списание</button></form>
+                </div>
+            <?php endforeach; ?>
+            <?php if ($waitingMore): ?><a href="<?= site_url('teacher/finance/corrections') ?>?after=<?= (int) end($waiting)['id'] ?>">Следующие решения</a><?php endif; ?>
+        </section>
+    <?php endif; ?>
+    <?php $journalPath = 'teacher/finance/' . $tab; $financialTeacher = true; require __DIR__ . '/journal.php'; ?>
+<?php endif; ?>
+<?= $this->endSection() ?>

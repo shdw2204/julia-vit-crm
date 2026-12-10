@@ -1,0 +1,287 @@
+<?php
+
+namespace App\Controllers;
+
+use Config\Services;
+
+class Auth extends BaseController
+{
+    public function register()
+    {
+        if ($this->request->getMethod() !== 'POST') {
+            return view('auth/register');
+        }
+
+        $rules = [
+            'full_name' => 'required|min_length[2]|max_length[255]',
+            'email' => 'required|valid_email|max_length[254]',
+            'password' => 'required|min_length[10]|max_length[255]',
+            'confirm_password' => 'required|matches[password]',
+        ];
+        if (! $this->validate($rules)) {
+            return view('auth/register', ['validation' => $this->validator]);
+        }
+
+        $email = mb_strtolower(trim((string) $this->request->getPost('email')));
+        $db = db_connect();
+
+        if ($db->table('users')->where('email', $email)->countAllResults() > 0) {
+            return view('auth/register', ['error' => 'Не удалось создать аккаунт. Проверьте email или войдите.']);
+        }
+
+        // Bootstrap teacher is provisioned separately before public student registration is enabled.
+        $teacher = $db->table('users')->select('id')->where('role', 'teacher')
+            ->where('status', 'active')->orderBy('id', 'ASC')->get()->getRowArray();
+        if (! $teacher) {
+            return view('auth/register', ['error' => 'Регистрация временно недоступна.']);
+        }
+
+        $db->transBegin();
+        try {
+            $userId = $db->table('users')->insert([
+                'email' => $email,
+                'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
+                'role' => 'student',
+                'status' => 'pending',
+                'timezone' => 'UTC',
+            ], true);
+
+            $db->table('students')->insert([
+                'user_id' => $userId,
+                'full_name' => trim((string) $this->request->getPost('full_name')),
+                'status' => 'active',
+                'created_by' => (int) $teacher['id'],
+            ]);
+
+            $rawToken = bin2hex(random_bytes(32));
+            $db->table('auth_tokens')->insert([
+                'user_id' => $userId,
+                'purpose' => 'email_verification',
+                'token_hash' => hash('sha256', $rawToken),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 86400),
+            ]);
+
+            if (! $db->transStatus()) {
+                throw new \RuntimeException('Registration transaction failed.');
+            }
+            $db->transCommit();
+            $this->sendTokenEmail($email, 'Подтверждение электронной почты', $rawToken, 'verify-email');
+            return view('auth/message', [
+                'title' => 'Проверьте электронную почту',
+                'message' => 'На адрес отправлена ссылка подтверждения. После подтверждения заявка ожидает одобрения преподавателем.',
+            ]);
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Registration failed: {message}', ['message' => $e->getMessage()]);
+            return view('auth/register', ['error' => 'Не удалось завершить регистрацию. Попробуйте позже.']);
+        }
+    }
+
+    public function verifyEmail(string $token)
+    {
+        $db = db_connect();
+        $row = $db->table('auth_tokens')->where('token_hash', hash('sha256', $token))
+            ->where('purpose', 'email_verification')->where('consumed_at', null)
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))->get()->getRowArray();
+
+        if (! $row) {
+            return view('auth/message', ['title' => 'Ссылка недействительна', 'message' => 'Запросите новую ссылку подтверждения.']);
+        }
+
+        $db->transBegin();
+        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
+        $db->table('users')->where('id', $row['user_id'])->update(['email_verified_at' => gmdate('Y-m-d H:i:s')]);
+        $db->transCommit();
+
+        return view('auth/message', ['title' => 'Email подтверждён', 'message' => 'Аккаунт ожидает подтверждения преподавателем.']);
+    }
+
+    public function login()
+    {
+        if ($this->request->getMethod() !== 'POST') {
+            return view('auth/login');
+        }
+
+        $email = mb_strtolower(trim((string) $this->request->getPost('email')));
+        if (! $this->loginRateAllowed($email)) {
+            return view('auth/login', ['error' => 'Слишком много попыток. Попробуйте позже.']);
+        }
+
+        $db = db_connect();
+        $user = $db->table('users')->where('email', $email)->get()->getRowArray();
+        $ok = $user && password_verify((string) $this->request->getPost('password'), $user['password_hash']);
+        $db->table('login_attempts')->insert([
+            'email_normalized' => $email,
+            'ip_address' => $this->request->getIPAddress(),
+            'was_successful' => $ok ? 1 : 0,
+        ]);
+
+        if (! $ok || $user['status'] !== 'active' || $user['email_verified_at'] === null) {
+            return view('auth/login', ['error' => 'Не удалось войти. Проверьте данные и статус аккаунта.']);
+        }
+
+        if ($user['role'] === 'teacher') {
+            $code = (string) random_int(100000, 999999);
+            $db->table('auth_tokens')->where('user_id', $user['id'])
+                ->where('purpose', 'teacher_email_otp')->where('consumed_at', null)
+                ->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
+            $db->table('auth_tokens')->insert([
+                'user_id' => $user['id'],
+                'purpose' => 'teacher_email_otp',
+                'token_hash' => hash('sha256', $code),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 600),
+            ]);
+            $this->sendEmail($email, 'Код входа в CRM', "Ваш код входа: {$code}. Код действует 10 минут.");
+            session()->set('pending_teacher_id', (int) $user['id']);
+            return redirect()->to(site_url('auth/teacher-code'));
+        }
+
+        return $this->establishSession($user);
+    }
+
+    public function teacherCode()
+    {
+        $userId = (int) session('pending_teacher_id');
+        if (! $userId) {
+            return redirect()->to(site_url('auth/login'));
+        }
+        if ($this->request->getMethod() !== 'POST') {
+            return view('auth/teacher_code');
+        }
+
+        $code = trim((string) $this->request->getPost('code'));
+        $row = db_connect()->table('auth_tokens')->where('user_id', $userId)
+            ->where('purpose', 'teacher_email_otp')->where('token_hash', hash('sha256', $code))
+            ->where('consumed_at', null)->where('expires_at >', gmdate('Y-m-d H:i:s'))
+            ->get()->getRowArray();
+
+        if (! $row) {
+            return view('auth/teacher_code', ['error' => 'Код неверен или срок действия истёк.']);
+        }
+
+        $db = db_connect();
+        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
+        $user = $db->table('users')->where('id', $userId)->get()->getRowArray();
+        session()->remove('pending_teacher_id');
+
+        if (! $user || $user['status'] !== 'active' || $user['email_verified_at'] === null) {
+            return redirect()->to(site_url('auth/login'));
+        }
+        return $this->establishSession($user);
+    }
+
+    public function forgotPassword()
+    {
+        if ($this->request->getMethod() === 'POST') {
+            $email = mb_strtolower(trim((string) $this->request->getPost('email')));
+            $user = db_connect()->table('users')->where('email', $email)->get()->getRowArray();
+            if ($user && $user['status'] === 'active' && $user['email_verified_at'] !== null) {
+                $token = bin2hex(random_bytes(32));
+                db_connect()->table('auth_tokens')->insert([
+                    'user_id' => $user['id'],
+                    'purpose' => 'password_reset',
+                    'token_hash' => hash('sha256', $token),
+                    'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+                ]);
+                $this->sendTokenEmail($email, 'Восстановление пароля', $token, 'reset-password');
+            }
+            return view('auth/message', [
+                'title' => 'Проверьте почту',
+                'message' => 'Если активный аккаунт существует, инструкция отправлена на его email.',
+            ]);
+        }
+        return view('auth/forgot_password');
+    }
+
+    public function resetPassword(string $token)
+    {
+        $db = db_connect();
+        $row = $db->table('auth_tokens')->where('token_hash', hash('sha256', $token))
+            ->where('purpose', 'password_reset')->where('consumed_at', null)
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))->get()->getRowArray();
+
+        if (! $row) {
+            return view('auth/message', ['title' => 'Ссылка недействительна', 'message' => 'Запросите новую ссылку восстановления.']);
+        }
+
+        if ($this->request->getMethod() !== 'POST') {
+            return view('auth/reset_password', ['token' => $token]);
+        }
+        if (! $this->validate([
+            'password' => 'required|min_length[10]|max_length[255]',
+            'confirm_password' => 'required|matches[password]',
+        ])) {
+            return view('auth/reset_password', ['token' => $token, 'validation' => $this->validator]);
+        }
+
+        $db->transBegin();
+        $db->table('users')->where('id', $row['user_id'])->update([
+            'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
+        ]);
+        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
+        $db->table('user_sessions')->where('user_id', $row['user_id'])
+            ->where('revoked_at', null)->update(['revoked_at' => gmdate('Y-m-d H:i:s')]);
+        $db->transCommit();
+
+        return view('auth/message', ['title' => 'Пароль изменён', 'message' => 'Теперь можно войти с новым паролем.']);
+    }
+
+    public function logout()
+    {
+        $sid = session_id();
+        if ($sid !== '') {
+            db_connect()->table('user_sessions')->where('session_token_hash', hash('sha256', $sid))
+                ->update(['revoked_at' => gmdate('Y-m-d H:i:s')]);
+        }
+        session()->destroy();
+        return redirect()->to(site_url('auth/login'));
+    }
+
+    private function establishSession(array $user)
+    {
+        session()->regenerate(true);
+        session()->set([
+            'user_id' => (int) $user['id'],
+            'user_role' => $user['role'],
+            'user_email' => $user['email'],
+            'logged_in' => true,
+        ]);
+        $sid = session_id();
+        db_connect()->table('user_sessions')->insert([
+            'user_id' => $user['id'],
+            'session_token_hash' => hash('sha256', $sid),
+            'ip_address' => $this->request->getIPAddress(),
+            'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
+            'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
+        ]);
+        db_connect()->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
+        return redirect()->to(site_url('/'));
+    }
+
+    private function loginRateAllowed(string $email): bool
+    {
+        $since = gmdate('Y-m-d H:i:s', time() - 900);
+        $count = db_connect()->table('login_attempts')
+            ->groupStart()->where('email_normalized', $email)
+            ->orWhere('ip_address', $this->request->getIPAddress())->groupEnd()
+            ->where('was_successful', 0)->where('created_at >=', $since)->countAllResults();
+        return $count < 10;
+    }
+
+    private function sendTokenEmail(string $email, string $subject, string $token, string $path): void
+    {
+        $this->sendEmail($email, $subject, 'Откройте ссылку для продолжения: ' . site_url('auth/' . $path . '/' . $token));
+    }
+
+    private function sendEmail(string $email, string $subject, string $message): void
+    {
+        $mailer = Services::email();
+        $mailer->setTo($email);
+        $mailer->setFrom((string) env('email.fromEmail'), (string) env('email.fromName', 'Julia Vit CRM'));
+        $mailer->setSubject($subject);
+        $mailer->setMessage(nl2br(esc($message)));
+        if (! $mailer->send()) {
+            log_message('error', 'Authentication email delivery failed.');
+        }
+    }
+}

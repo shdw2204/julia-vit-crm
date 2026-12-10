@@ -1,0 +1,23 @@
+/vendor/
+/.env
+/.phpunit.cache/
+/.phpunit.result.cache
+/writable/cache/*
+/writable/logs/*
+/writable/session/*
+/writable/uploads/*
+!/writable/cache/.gitkeep
+!/writable/logs/.gitkeep
+!/writable/session/.gitkeep
+!/writable/uploads/.gitkeep
+.DS_Store
+Thumbs.db
+
+# Additional security exclusions
+/.env.*
+!/.env.example
+*.bak
+*.old
+*.orig
+*~
+/tests/http/fixture.sql

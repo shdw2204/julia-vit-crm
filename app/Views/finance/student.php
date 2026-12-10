@@ -1,0 +1,55 @@
+<?php
+require __DIR__ . '/form_helpers.php';
+$balances = [];
+foreach ($packages as $package) {
+    if (in_array($package['state'], ['active', 'ready'], true)) {
+        $prepId = (int) $package['preparation_id'];
+        $balances[$prepId] = ($balances[$prepId] ?? 0) + (int) $package['unused_lessons'];
+    }
+}
+$noticeLabels = [
+    'remaining' => 'Осталось занятий', 'expiry' => 'Срок пакета истёк', 'freeze' => 'Пакет заморожен',
+    'thaw' => 'Пакет разморожен', 'extension' => 'Срок пакета продлён',
+];
+?>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/finance.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<p class="muted">Сроки пакетов по часовому поясу CRM <?= esc($financeZone->getName()) ?></p>
+
+<?php if ($studentId === null): ?>
+    <div class="notice">После привязки карточки ученика здесь появятся ваши подготовки и пакеты.</div>
+<?php else: ?>
+    <section class="panel finance-panel">
+        <h2>Доступные занятия по подготовкам</h2>
+        <?php if ($preparations === []): ?><p>Подготовок пока нет.</p><?php endif; ?>
+        <?php foreach ($preparations as $prep): ?>
+            <p><?= esc($prep['subject'] . ' · ' . $prep['direction'] . ' · ' . $prep['exam_year']) ?>
+                · <strong><?= $balances[(int) $prep['id']] ?? 0 ?> зан.</strong></p>
+        <?php endforeach; ?>
+    </section>
+    <h2>Пакеты занятий</h2>
+    <?php require __DIR__ . '/packages.php'; ?>
+    <section class="panel finance-panel">
+        <h2>Уведомления о пакетах</h2>
+        <?php if ($notifications === []): ?><p>Уведомлений пока нет.</p><?php endif; ?>
+        <?php foreach ($notifications as $notice): ?>
+            <article class="finance-notice">
+                <span><?= esc($noticeLabels[$notice['kind']]) ?><?= $notice['remaining'] === null ? '' : ' · ' . (int) $notice['remaining'] ?>
+                    · <?= esc($notice['effective_on']) ?> · пакет №<?= (int) $notice['package_id'] ?></span>
+                <?php if ($notice['read_at'] === null): ?>
+                    <form method="post" action="<?= site_url('student/finance/notifications/' . (int) $notice['id'] . '/read') ?>">
+                        <?= csrf_field() ?>
+                        <button class="button secondary" type="submit">Прочитано</button>
+                    </form>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    </section>
+    <h2>История занятий и изменений пакетов</h2>
+    <?php $financialTeacher = false; $journalPath = 'student/finance'; require __DIR__ . '/journal.php'; ?>
+<?php endif; ?>
+
+<?= $this->endSection() ?>

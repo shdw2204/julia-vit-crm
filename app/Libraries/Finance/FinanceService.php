@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Libraries\Finance;
+
+use DomainException;
+use RuntimeException;
+
+final class FinanceService
+{
+    private Packages $packages;
+    private Payments $payments;
+
+    public function __construct(private FinanceStore $store)
+    {
+        $this->packages = new Packages($store);
+        $this->payments = new Payments($store);
+    }
+
+    public function execute(string $action, array $input, int $actor, string $key): int
+    {
+        return $this->store->request($actor, $key, $action, $input, function () use ($action, $input, $actor): int {
+            $id = fn () => $this->store->integer($input, 'id');
+            $prep = fn () => $this->store->integer($input, 'preparation_id');
+            $reason = fn () => $this->store->text($input, 'reason');
+            $amount = fn () => Money::cents($input['amount'] ?? '');
+            return match ($action) {
+                'draft' => $this->payments->draft($input, $actor),
+                'confirm' => $this->payments->confirm($id(), $actor),
+                'delete_draft' => $this->payments->deleteDraft($id(), $actor, $reason()),
+                'allocate' => $this->payments->allocate($id(), $prep(), $amount(), $actor, $reason()),
+                'correct_receipt' => $this->payments->correct($id(), $amount(), $actor, $reason()),
+                'reverse_allocation' => $this->payments->reverseAllocation($id(), $actor, $reason()),
+                'tariff' => $this->packages->tariff($input, $actor),
+                'buy' => $this->packages->buy($prep(), $input, $actor),
+                'freeze' => $this->packages->freeze($id(), $input, $actor),
+                'thaw' => $this->packages->thaw($id(), $actor, $reason()),
+                'extend' => $this->packages->extend($id(), $this->store->integer($input, 'days', 36500), $actor, $reason()),
+                'void_package' => $this->packages->void($id(), $actor, $reason()),
+                'post_debit' => $this->postDebit($id(), $actor),
+                'refund' => $this->refund($id(), $actor, $reason()),
+                default => throw new DomainException('Неизвестная операция.'),
+            };
+        });
+    }
+
+    private function postDebit(int $participant, int $actor): int
+    {
+        $row = $this->store->row('calendar_participants', $participant);
+        if ($row['charge_decision'] !== 'charge') {
+            throw new DomainException('В календаре нет действующего решения о списании.');
+        }
+        $debit = $this->syncLocked($participant, $actor);
+        if ($debit === null) {
+            throw new DomainException('Для списания нужен доступный пакет этой подготовки.');
+        }
+        return $debit;
+    }
+
+    /** Called inside the calendar's transaction, after recording its final decision. */
+    public function syncLocked(int $participant, int $actor): ?int
+    {
+        $db = $this->store->db;
+        $row = $this->store->row('calendar_participants', $participant);
+        $occupied = $db->table('finance_slots')->where('active_participant_id', $participant)->get()->getRowArray();
+        if ($row['charge_decision'] !== 'charge') {
+            if ($occupied !== null) {
+                $debit = $this->store->row('finance_ledger', (int) $occupied['active_debit_id']);
+                $this->reverseDebit($debit, $occupied, $actor, 'Решение календаря изменено.');
+            }
+            return null;
+        }
+        if ($occupied !== null) {
+            return (int) $occupied['active_debit_id'];
+        }
+
+        $entry = $this->store->row('calendar_entries', (int) $row['entry_id']);
+        if ($entry['type'] !== 'lesson' || ! in_array($entry['status'], ['confirmed', 'cancelled'], true)) {
+            return null;
+        }
+        $preparation = (int) $row['preparation_id'];
+        $this->packages->maintain($preparation);
+        $available = $this->packages->available($preparation);
+        if ($available === []) {
+            return null;
+        }
+        $slot = $available[0];
+        $package = (int) $slot['package_id'];
+        if ($slot['activated_on'] === null) {
+            $expiry = $this->store->addDays($this->store->today, (int) $slot['validity_days'] + (int) $slot['added_validity_days']);
+            $this->store->update('finance_packages', ['id' => $package], [
+                'activated_on' => $this->store->today, 'expires_before' => $expiry,
+            ]);
+        }
+        $decision = $db->query(<<<'SQL'
+SELECT id, reason FROM calendar_history WHERE entity_type='entry' AND entity_id=?
+AND action IN ('charge_decision','charge_default') AND CAST(after_state->>'$.id' AS UNSIGNED)=?
+ORDER BY id DESC LIMIT 1
+SQL, [$entry['id'], $participant])->getRowArray();
+        $id = $this->store->event('debit', $actor, $decision['reason'] ?? 'Решение о списании из календаря.', [
+            'amount_cents' => $slot['amount_cents'], 'lesson_count' => 1,
+            'package_id' => $package, 'preparation_id' => $preparation, 'slot_no' => $slot['slot_no'],
+            'participant_id' => $participant, 'entry_id' => $entry['id'],
+            'details' => ['attendance' => $row['attendance'], 'source' => $row['charge_source'],
+                'decision_history_id' => $decision['id'] ?? null, 'lesson_starts_at' => $entry['starts_at']],
+        ]);
+        $this->store->update('finance_slots', ['package_id' => $package, 'slot_no' => $slot['slot_no']], [
+            'active_participant_id' => $participant, 'active_debit_id' => $id,
+        ]);
+        $remaining = count($available) - 1;
+        if ($remaining <= 2) {
+            $this->store->notice($preparation, $id, 'remaining', $remaining);
+        }
+        return $id;
+    }
+
+    private function refund(int $id, int $actor, string $reason): int
+    {
+        $db = $this->store->db;
+        $debit = $this->store->row('finance_ledger', $id);
+        if ($debit['kind'] !== 'debit') {
+            throw new DomainException('Выберите исходное списание занятия.');
+        }
+        $existing = $db->table('finance_ledger')->where('reverses_id', $id)->get()->getRowArray();
+        if ($existing !== null) {
+            return (int) $existing['id'];
+        }
+        $slot = $db->table('finance_slots')->where('active_debit_id', $id)->get()->getRowArray();
+        if ($slot === null) {
+            throw new DomainException('Это списание уже снято или требует сверки.');
+        }
+        $participant = $this->store->row('calendar_participants', (int) $debit['participant_id']);
+        $update = ['charge_decision' => 'no_charge', 'charge_source' => 'manual'];
+        $this->store->update('calendar_participants', ['id' => $participant['id']], $update);
+        $this->store->insert('calendar_history', [
+            'entity_type' => 'entry', 'entity_id' => $participant['entry_id'], 'action' => 'charge_decision',
+            'actor_id' => $actor, 'occurred_at' => $this->store->timestamp, 'reason' => $reason,
+            'before_state' => $this->store->json($participant),
+            'after_state' => $this->store->json(array_replace($participant, $update)),
+        ]);
+        return $this->reverseDebit($debit, $slot, $actor, $reason);
+    }
+
+    private function reverseDebit(array $debit, array $slot, int $actor, string $reason): int
+    {
+        if ((int) $slot['active_debit_id'] !== (int) $debit['id']
+            || (int) $slot['package_id'] !== (int) $debit['package_id']
+            || (int) $slot['slot_no'] !== (int) $debit['slot_no']) {
+            throw new RuntimeException('Active debit and package slot are inconsistent.');
+        }
+        $this->packages->maintain((int) $debit['preparation_id']);
+        $context = array_intersect_key($debit, array_flip(['package_id', 'preparation_id', 'participant_id', 'slot_no', 'entry_id']));
+        $event = $this->store->event('return', $actor, $reason, $context + [
+            'amount_cents' => -(int) $debit['amount_cents'], 'lesson_count' => -1, 'reverses_id' => $debit['id'],
+        ]);
+        $this->store->update('finance_slots', ['package_id' => $debit['package_id'], 'slot_no' => $debit['slot_no']], [
+            'active_debit_id' => null, 'active_participant_id' => null,
+        ]);
+        return $event;
+    }
+}

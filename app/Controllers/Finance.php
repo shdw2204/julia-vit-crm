@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Controllers;
+
+use App\Libraries\Finance\FinanceRead;
+use App\Libraries\Finance\FinanceService;
+use App\Libraries\Finance\FinanceStore;
+use App\Libraries\UserTimeZone;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use DomainException;
+use Throwable;
+
+class Finance extends BaseController
+{
+    private const TABS = [
+        'overview' => 'Сводка', 'payments' => 'Оплаты', 'unallocated' => 'Нераспределённые',
+        'packages' => 'Пакеты', 'expired' => 'Истёкшие пакеты', 'journal' => 'Журнал',
+        'corrections' => 'Списания к проведению и корректировки', 'tariffs' => 'Тарифы',
+    ];
+
+    public function teacher(string $tab = 'overview'): string
+    {
+        if (! isset(self::TABS[$tab])) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $store = FinanceStore::connect();
+        $reader = new FinanceRead($store);
+        $before = $this->cursor('before') ?: PHP_INT_MAX;
+        $after = $this->cursor('after');
+        $data = match ($tab) {
+            'overview' => [
+                'totals' => $reader->totals(),
+                'check' => $store->db->table('finance_checks')->orderBy('id', 'DESC')->get(1)->getRowArray(),
+            ],
+            'payments', 'unallocated' => [
+                'payments' => $reader->payments($tab === 'unallocated', $before),
+                'students' => $tab === 'payments'
+                    ? $store->db->table('students')->select('id, full_name')->orderBy('full_name')->get()->getResultArray() : [],
+            ],
+            'packages', 'expired' => [
+                'packages' => $reader->packages(),
+                'prepOptions' => $tab === 'packages' ? $reader->preparations() : [],
+                'tariffs' => $tab === 'packages' ? $reader->tariffs() : [],
+                'credits' => $tab === 'packages' ? $reader->credits() : [],
+            ],
+            'journal' => ['events' => $reader->journal($before)],
+            'corrections' => ['waiting' => $reader->waiting($after), 'events' => $reader->journal($before)],
+            'tariffs' => ['tariffs' => $reader->tariffs()],
+        };
+        return $this->financeView('teacher', $store, $data + [
+            'pageTitle' => 'Финансы · ' . self::TABS[$tab], 'tabs' => self::TABS, 'tab' => $tab,
+        ]);
+    }
+
+    public function payment(int $id): string
+    {
+        $store = FinanceStore::connect();
+        $reader = new FinanceRead($store);
+        try {
+            $payment = $store->row('finance_payments', $id);
+        } catch (DomainException $e) {
+            throw PageNotFoundException::forPageNotFound($e->getMessage());
+        }
+        return $this->financeView('payment', $store, [
+            'pageTitle' => 'Оплата №' . $id, 'tabs' => self::TABS, 'payment' => $payment,
+            'balance' => (new \App\Libraries\Finance\Payments($store))->paymentBalance($id),
+            'student' => $payment['student_id'] === null ? null : $store->row('students', (int) $payment['student_id']),
+            'allocations' => $reader->paymentAllocations($id), 'prepOptions' => $reader->preparations(),
+        ]);
+    }
+
+    public function action(string $action)
+    {
+        $input = array_filter($this->request->getPost(), 'is_string');
+        $key = $input['request_key'] ?? '';
+        $back = $input['back'] ?? '';
+        unset($input['request_key'], $input['back'], $input[csrf_token()]);
+        if (! isset(self::TABS[$back]) && ! preg_match('#^payment/[1-9][0-9]{0,17}$#D', $back)) {
+            $back = 'overview';
+        }
+        try {
+            $result = (new FinanceService(FinanceStore::connect()))->execute($action, $input, (int) session('user_id'), $key);
+            $destination = match ($action) {
+                'draft' => 'payment/' . $result,
+                'delete_draft' => 'payments',
+                default => $back,
+            };
+            return redirect()->to(site_url('teacher/finance/' . $destination))->with('success', 'Операция сохранена.');
+        } catch (DomainException $e) {
+            $message = $e->getMessage();
+        } catch (Throwable $e) {
+            log_message('error', 'Finance request failed: {exception}', ['exception' => $e]);
+            $message = 'Финансовая операция не сохранена. Проверьте журнал приложения.';
+        }
+        return redirect()->to(site_url('teacher/finance/' . $back))->with('error', $message);
+    }
+
+    public function student(): string
+    {
+        $store = FinanceStore::connect();
+        $student = $this->studentId($store);
+        $reader = new FinanceRead($store);
+        return $this->financeView('student', $store, [
+            'pageTitle' => 'Мои занятия и пакеты', 'studentId' => $student,
+            'preparations' => $student === null ? [] : $reader->preparations($student),
+            'packages' => $student === null ? [] : $reader->packages($student),
+            'events' => $student === null ? [] : $reader->journal($this->cursor('before') ?: PHP_INT_MAX, $student),
+            'notifications' => $student === null ? [] : $reader->notifications($student),
+        ]);
+    }
+
+    public function readNotice(int $id)
+    {
+        $store = FinanceStore::connect();
+        $student = $this->studentId($store);
+        if ($student !== null) {
+            $store->db->query(<<<'SQL'
+UPDATE finance_notifications n JOIN preparations p ON p.id=n.preparation_id
+SET n.read_at=? WHERE n.id=? AND p.student_id=? AND n.read_at IS NULL
+SQL, [$store->timestamp, $id, $student]);
+        }
+        return redirect()->to(site_url('student/finance'));
+    }
+
+    private function studentId(FinanceStore $store): ?int
+    {
+        if (session('user_role') !== 'student') {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $student = $store->db->table('students')->select('id')->where('user_id', session('user_id'))->get()->getRowArray();
+        return $student === null ? null : (int) $student['id'];
+    }
+
+    private function cursor(string $key): int
+    {
+        return (int) filter_var($this->request->getGet($key), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    private function financeView(string $view, FinanceStore $store, array $data): string
+    {
+        return view('finance/' . $view, $data + [
+            'today' => $store->today, 'financeZone' => $store->zone,
+            'zone' => UserTimeZone::forUser($store->db, (int) session('user_id')),
+        ]);
+    }
+}

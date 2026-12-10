@@ -1,0 +1,77 @@
+<?php
+use App\Libraries\Calendar\CalendarService;
+use App\Libraries\Calendar\Schedule;
+
+$types = ['lesson' => 'Занятие'] + CalendarService::BLOCKS;
+$weekUrl = static fn ($date) => site_url('teacher/calendar') . '?' . http_build_query([
+    'week' => $date->format('Y-m-d'), 'status' => $status,
+]);
+$dayNames = [1 => 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+$items = [];
+foreach ($entries as $entry) {
+    $items[] = [
+        $entry,
+        Schedule::fromUtc($entry['starts_at'], $zone),
+        Schedule::fromUtc($entry['ends_at'], $zone),
+    ];
+}
+?>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/calendar.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<?= $this->include('calendar/header') ?>
+<div class="calendar-toolbar">
+    <div>
+        <h2><?= esc($from->format('d.m') . ' – ' . $to->modify('-1 day')->format('d.m.Y')) ?></h2>
+        <p class="muted"><?= esc($zone->getName()) ?></p>
+    </div>
+    <div class="calendar-actions">
+        <a class="button primary" href="<?= site_url('teacher/calendar/create') ?>">+ Занятие</a>
+        <a class="button secondary" href="<?= site_url('teacher/calendar/create') ?>?type=block">+ Отпуск или событие</a>
+    </div>
+</div>
+<div class="calendar-toolbar">
+    <div class="calendar-actions">
+        <a class="button secondary" href="<?= esc($weekUrl($from->modify('-7 days')), 'attr') ?>" aria-label="Предыдущая неделя">←</a>
+        <a class="button secondary" href="<?= esc($weekUrl($now), 'attr') ?>">Эта неделя</a>
+        <a class="button secondary" href="<?= esc($weekUrl($to), 'attr') ?>" aria-label="Следующая неделя">→</a>
+    </div>
+    <form class="calendar-actions" method="get" action="<?= site_url('teacher/calendar') ?>">
+        <label>Неделя <input type="date" name="week" value="<?= esc($from->format('Y-m-d'), 'attr') ?>"></label>
+        <label>Статус
+            <select name="status">
+                <option value="">Все</option>
+                <?php foreach (CalendarService::STATUSES as $value => $label): ?>
+                    <option value="<?= esc($value, 'attr') ?>" <?= $status === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <button class="button secondary" type="submit">Показать</button>
+    </form>
+</div>
+<div class="calendar-week">
+    <?php for ($day = $from; $day < $to; $day = $tomorrow): ?>
+        <?php $tomorrow = $day->modify('+1 day'); ?>
+        <section class="calendar-day <?= $day->format('Y-m-d') === $now->format('Y-m-d') ? 'calendar-today' : '' ?>">
+            <h3><?= esc($dayNames[(int) $day->format('N')]) ?> <time datetime="<?= $day->format('Y-m-d') ?>"><?= $day->format('d.m') ?></time></h3>
+            <?php $empty = true; ?>
+            <?php foreach ($items as [$entry, $start, $end]): ?>
+                <?php if ($start >= $tomorrow || $end <= $day) { continue; } ?>
+                <?php $empty = false; ?>
+                <a class="calendar-item calendar-<?= esc($entry['status'], 'attr') ?>" href="<?= site_url('teacher/calendar/' . (int) $entry['id']) ?>">
+                    <small><?= $entry['all_day'] && $entry['event_timezone'] === $zone->getName() ? 'Весь день' : esc(max($start, $day)->format('H:i') . '–' . ($end >= $tomorrow ? '24:00' : $end->format('H:i'))) ?></small>
+                    <strong><?= esc($entry['title']) ?></strong>
+                    <small><?= esc($entry['group_name'] ?? $entry['student_name'] ?? $types[$entry['type']]) ?></small>
+                    <?php if ($entry['informational']): ?><small>Информационное</small><?php endif; ?>
+                    <?php if ($entry['status'] !== 'scheduled'): ?>
+                        <small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small>
+                    <?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+            <?php if ($empty): ?><p class="muted calendar-empty">Свободно</p><?php endif; ?>
+        </section>
+    <?php endfor; ?>
+</div>
+<?= $this->endSection() ?>

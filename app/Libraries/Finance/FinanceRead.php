@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Libraries\Finance;
+
+use DateTimeImmutable;
+
+final class FinanceRead
+{
+    public function __construct(private FinanceStore $store)
+    {
+    }
+
+    public function totals(): array
+    {
+        return $this->store->db->query(<<<'SQL'
+WITH package_states AS (
+    SELECT k.id,
+      f.starts_on IS NOT NULL AND (f.scheduled_end_before IS NULL OR f.scheduled_end_before > ?) AS frozen,
+      CASE WHEN f.starts_on IS NOT NULL AND f.scheduled_end_before <= ?
+           THEN DATE_ADD(k.expires_before, INTERVAL DATEDIFF(f.scheduled_end_before,f.starts_on) DAY)
+           ELSE k.expires_before END AS expires_before
+    FROM finance_packages k LEFT JOIN finance_freezes f ON f.open_package_id=k.id
+    WHERE k.voided_at IS NULL
+), stock AS (
+    SELECT s.amount_cents, k.frozen, (NOT k.frozen AND COALESCE(k.expires_before <= ?,0)) AS expired
+    FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
+), cash AS (
+    SELECT COALESCE(SUM(IF(kind IN ('received','receipt_correction'),amount_cents,0)),0) AS received,
+           COALESCE(SUM(IF(kind IN ('debit','return'),amount_cents,0)),0) AS earned
+    FROM finance_ledger
+)
+SELECT cash.*,
+    (SELECT COUNT(*) FROM stock WHERE NOT expired) AS remaining_lessons,
+    (SELECT COUNT(*) FROM stock WHERE frozen) AS frozen_lessons,
+    (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE NOT expired) AS remaining_cents,
+    (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE expired) AS expired_cents
+FROM cash
+SQL, array_fill(0, 3, $this->store->today))->getRowArray();
+    }
+
+    public function packages(?int $student = null): array
+    {
+        $query = $this->store->db->table('finance_packages k')->select(
+            'k.*, p.student_id, s.full_name, sub.name AS subject, f.starts_on AS frozen_since, f.scheduled_end_before,
+            (SELECT COUNT(*) FROM finance_slots x WHERE x.package_id=k.id AND x.active_debit_id IS NULL) AS unused_lessons,
+            (SELECT COALESCE(SUM(x.amount_cents),0) FROM finance_slots x WHERE x.package_id=k.id AND x.active_debit_id IS NULL) AS unused_cents',
+            false
+        )->join('preparations p', 'p.id=k.preparation_id')->join('students s', 's.id=p.student_id')
+            ->join('subjects sub', 'sub.id=p.subject_id')->join('finance_freezes f', 'f.open_package_id=k.id', 'left');
+        if ($student !== null) {
+            $query->where('s.id', $student);
+        }
+        $rows = $query->orderBy('k.purchased_at', 'DESC')->orderBy('k.id', 'DESC')->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $due = $row['scheduled_end_before'];
+            $frozen = $row['frozen_since'] !== null && ($due === null || $due > $this->store->today);
+            $expiry = $row['expires_before'];
+            if ($row['frozen_since'] !== null && ! $frozen && $expiry !== null) {
+                $days = (int) (new DateTimeImmutable($row['frozen_since']))->diff(new DateTimeImmutable($due))->days;
+                $expiry = $this->store->addDays($expiry, $days);
+            }
+            $row['display_expiry'] = $expiry === null ? null : (new DateTimeImmutable($expiry))->modify('-1 day')->format('Y-m-d');
+            $row['state'] = match (true) {
+                $row['voided_at'] !== null => 'voided',
+                $frozen => 'frozen',
+                $expiry !== null && $expiry <= $this->store->today => 'expired',
+                (int) $row['unused_lessons'] === 0 => 'used',
+                $row['activated_on'] === null => 'ready',
+                default => 'active',
+            };
+        }
+        unset($row);
+        return $rows;
+    }
+
+    public function preparations(?int $student = null): array
+    {
+        $query = $this->store->db->table('preparations p')
+            ->select('p.id, p.status, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
+            ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
+            ->join('directions d', 'd.id=p.direction_id');
+        if ($student !== null) {
+            $query->where('p.student_id', $student);
+        }
+        return $query->orderBy('s.full_name')->orderBy('sub.name')->orderBy('p.id')->get()->getResultArray();
+    }
+
+    public function payments(bool $unallocated, int $before): array
+    {
+        $sql = <<<'SQL'
+SELECT p.*, s.full_name, CASE WHEN p.confirmed_at IS NULL THEN NULL ELSE
+COALESCE((SELECT SUM(l.amount_cents) FROM finance_ledger l WHERE l.payment_id=p.id
+  AND l.kind IN ('received','receipt_correction')),0) END AS net_received,
+COALESCE((SELECT SUM(l.amount_cents) FROM finance_ledger l WHERE l.payment_id=p.id
+  AND l.kind IN ('allocated','allocation_reversed')),0) AS allocated
+FROM finance_payments p LEFT JOIN students s ON s.id=p.student_id
+WHERE p.id < ?
+SQL;
+        if ($unallocated) {
+            $sql .= ' HAVING net_received > allocated';
+        }
+        return $this->store->db->query($sql . ' ORDER BY p.id DESC LIMIT 51', [$before])->getResultArray();
+    }
+
+    public function paymentAllocations(int $payment): array
+    {
+        return $this->store->db->query(<<<'SQL'
+SELECT a.*, s.full_name, sub.name AS subject,
+EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed') AS reversed,
+COALESCE((SELECT SUM(f.amount_cents) FROM finance_funding f JOIN finance_packages k ON k.id=f.package_id
+    WHERE f.allocation_id=a.id AND k.voided_at IS NULL),0) AS used
+FROM finance_allocations a JOIN preparations p ON p.id=a.preparation_id
+JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
+WHERE a.payment_id=? ORDER BY a.id
+SQL, [$payment])->getResultArray();
+    }
+
+    public function credits(): array
+    {
+        $rows = $this->store->db->query(<<<'SQL'
+SELECT a.preparation_id,
+SUM(a.amount_cents - COALESCE((
+    SELECT SUM(f.amount_cents) FROM finance_funding f JOIN finance_packages k ON k.id=f.package_id
+    WHERE f.allocation_id=a.id AND k.voided_at IS NULL
+),0)) AS available
+FROM finance_allocations a
+WHERE NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
+GROUP BY a.preparation_id
+SQL)->getResultArray();
+        return array_column($rows, 'available', 'preparation_id');
+    }
+
+    public function tariffs(): array
+    {
+        return $this->store->db->query(<<<'SQL'
+SELECT t.*, EXISTS(SELECT 1 FROM finance_tariffs newer WHERE newer.previous_id=t.id) AS superseded
+FROM finance_tariffs t ORDER BY t.id DESC
+SQL)->getResultArray();
+    }
+
+    public function journal(int $before, ?int $student = null): array
+    {
+        $query = $this->store->db->table('finance_ledger l')
+            ->select("l.*, u.email AS actor_email,
+                l.kind='debit' AND EXISTS (SELECT 1 FROM finance_slots x WHERE x.active_debit_id=l.id) AS refundable", false)
+            ->join('users u', 'u.id=l.actor_id', 'left')->where('l.id <', $before);
+        if ($student !== null) {
+            $query->join('preparations p', 'p.id=l.preparation_id')->where('p.student_id', $student)
+                ->whereIn('l.kind', ['debit', 'return', 'freeze', 'thaw', 'extension', 'expiry']);
+        }
+        return $query->orderBy('l.id', 'DESC')->get(51)->getResultArray();
+    }
+
+    public function waiting(int $after = 0): array
+    {
+        return $this->store->db->table('calendar_participants cp')
+            ->select('cp.id, cp.entry_id, cp.preparation_id, cp.attendance, ce.title, ce.starts_at, s.full_name')
+            ->join('calendar_entries ce', 'ce.id=cp.entry_id')->join('students s', 's.id=cp.student_id')
+            ->join('finance_slots x', 'x.active_participant_id=cp.id', 'left')->where('x.package_id', null)
+            ->where('cp.charge_decision', 'charge')->whereIn('ce.status', ['confirmed', 'cancelled'])
+            ->where('cp.id >', $after)->orderBy('cp.id')->get(51)->getResultArray();
+    }
+
+    public function notifications(int $student): array
+    {
+        return $this->store->db->table('finance_notifications n')
+            ->select('n.*, l.package_id, l.effective_on, l.details')
+            ->join('finance_ledger l', 'l.id=n.ledger_id')->join('preparations p', 'p.id=n.preparation_id')
+            ->where('p.student_id', $student)->orderBy('n.read_at')->orderBy('n.id', 'DESC')->get(50)->getResultArray();
+    }
+}

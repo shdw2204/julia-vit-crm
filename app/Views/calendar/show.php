@@ -1,0 +1,146 @@
+<?php
+use App\Libraries\Calendar\CalendarService;
+use App\Libraries\Calendar\Schedule;
+
+$path = 'teacher/calendar/' . (int) $entry['id'];
+$start = Schedule::fromUtc($entry['starts_at'], $zone);
+$end = Schedule::fromUtc($entry['ends_at'], $zone);
+$editZone = CalendarService::editZone($entry, $zone);
+$editStart = $start->setTimezone($editZone);
+$editEnd = $end->setTimezone($editZone);
+$endDisplay = $entry['all_day'] ? $editEnd->modify('-1 day') : $editEnd;
+$displayStart = $entry['all_day'] ? $editStart : $start;
+$displayEnd = $entry['all_day'] ? $endDisplay : $end;
+$displayZone = $entry['all_day'] ? $editZone : $zone;
+$format = $entry['all_day'] ? 'd.m.Y' : 'd.m.Y H:i';
+$type = $entry['type'] === 'lesson'
+    ? ($group === null ? 'Индивидуальное занятие' : 'Групповое занятие · ' . $group['name'])
+    : CalendarService::BLOCKS[$entry['type']] . ($entry['informational'] ? ' · Информационное' : '');
+?>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/calendar.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<?= $this->include('calendar/header') ?>
+<div class="panel calendar-panel">
+    <div class="calendar-toolbar">
+        <div>
+            <p class="muted"><?= esc($type) ?></p>
+            <h2><?= esc($displayStart->format($format) . ' – ' . $displayEnd->format($format)) ?></h2>
+            <p><?= esc($displayZone->getName()) ?><?= $entry['all_day'] ? ' · Весь день' : '' ?></p>
+        </div>
+        <span class="status-pill"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
+    </div>
+    <?php if ($series !== null): ?>
+        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Серия №<?= (int) $series['id'] ?></a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
+    <?php endif; ?>
+    <?php if ($entry['replacement_series_id'] !== null): ?>
+        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $entry['replacement_series_id']) ?>">Открыть новое правило серии</a></p>
+    <?php elseif ($open && $series !== null): ?>
+        <p><a href="<?= site_url($path . '/edit-series') ?>">Редактировать несколько занятий серии</a></p>
+    <?php endif; ?>
+    <?php if ($entry['conflict_note'] !== null): ?>
+        <p class="notice error"><?= esc($entry['conflict_note']) ?></p>
+    <?php endif; ?>
+    <?php if ($entry['confirmed_at'] !== null): ?>
+        <p>Подтверждено <?= esc(Schedule::fromUtc($entry['confirmed_at'], $zone)->format('d.m.Y H:i')) ?></p>
+    <?php endif; ?>
+    <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
+</div>
+
+<?php if ($open): ?>
+    <div class="calendar-two">
+        <details class="panel calendar-panel">
+            <summary><?= $series === null ? 'Изменить событие' : 'Редактировать только это занятие' ?></summary>
+            <form class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
+                <?= csrf_field() ?>
+                <label>Название <input name="title" maxlength="150" required value="<?= esc(old('title', $entry['title'], false), 'attr') ?>"></label>
+                <?php if ($entry['type'] === 'personal'): ?>
+                    <label>Вид личного события
+                        <select name="personal_mode">
+                            <option value="blocking">Блокирующее</option>
+                            <option value="informational" <?= $entry['informational'] ? 'selected' : '' ?>>Информационное</option>
+                        </select>
+                    </label>
+                <?php endif; ?>
+                <p class="muted">Зона ввода <?= esc($editZone->getName()) ?></p>
+                <div class="form-grid">
+                    <label>Новое начало <input type="datetime-local" name="starts_at" required value="<?= esc(old('starts_at', $editStart->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
+                    <label>Новое окончание <input type="datetime-local" name="ends_at" required value="<?= esc(old('ends_at', $endDisplay->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
+                </div>
+                <label>Причина изменения <input name="reason" maxlength="255" required></label>
+                <button class="button primary" type="submit">Сохранить изменение</button>
+            </form>
+        </details>
+        <details class="panel calendar-panel">
+            <summary>Отменить событие</summary>
+            <form class="student-form" method="post" action="<?= site_url($path . '/cancel') ?>">
+                <?= csrf_field() ?>
+                <label>Причина отмены <input name="reason" maxlength="255" required></label>
+                <button class="button secondary" type="submit">Отменить событие</button>
+            </form>
+        </details>
+    </div>
+<?php endif; ?>
+
+<?php if ($entry['type'] === 'lesson'): ?>
+    <section class="panel calendar-panel">
+        <div class="calendar-toolbar">
+            <h2>Участники</h2>
+            <?php if ($canConfirm): ?>
+                <form method="post" action="<?= site_url($path . '/confirm') ?>">
+                    <?= csrf_field() ?>
+                    <button class="button primary" type="submit">Подтвердить проведение</button>
+                </form>
+            <?php endif; ?>
+        </div>
+        <?php if ($participants === []): ?><p class="muted">В составе занятия пока нет участников.</p><?php endif; ?>
+        <?php foreach ($participants as $participant): ?>
+            <article class="calendar-participant">
+                <h3><a href="<?= site_url('teacher/preparations/' . (int) $participant['preparation_id']) ?>"><?= esc($participant['full_name']) ?></a></h3>
+                <?php if (! $open && $participant['charge_decision'] === 'charge'): ?>
+                    <?php if ($participant['active_debit_id'] !== null): ?>
+                        <p class="muted">Списание проведено · операция №<?= (int) $participant['active_debit_id'] ?></p>
+                    <?php else: ?>
+                        <p><a href="<?= site_url('teacher/finance/corrections') ?>">Ожидает проведения в финансовом разделе</a></p>
+                    <?php endif; ?>
+                <?php endif; ?>
+                <?php if (! $open): ?>
+                    <div class="calendar-two">
+                    <?php
+                    $fields = ['charge' => ['charge_decision', 'Решение о списании', CalendarService::CHARGE]];
+                    if ($entry['status'] === 'confirmed') {
+                        $fields = ['attendance' => ['attendance', 'Посещаемость', CalendarService::ATTENDANCE]] + $fields;
+                    }
+                    ?>
+                    <?php foreach ($fields as $action => [$field, $label, $options]): ?>
+                        <form class="student-form" method="post" action="<?= site_url($path . '/participants/' . (int) $participant['id'] . '/' . $action) ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="previous" value="<?= esc($participant[$field], 'attr') ?>">
+                            <?php if ($action === 'charge'): ?>
+                                <input type="hidden" name="previous_source" value="<?= esc($participant['charge_source'], 'attr') ?>">
+                                <?php if ($participant['charge_source'] === 'default_absence'): ?>
+                                    <p class="muted">Списание предложено по умолчанию из-за неявки. Решение можно изменить.</p>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            <label><?= esc($label) ?>
+                                <select name="value">
+                                    <?php foreach ($options as $value => $text): ?>
+                                        <option value="<?= esc($value, 'attr') ?>" <?= $participant[$field] === $value ? 'selected' : '' ?>><?= esc($text) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <?php if ($action === 'charge' || $participant[$field] !== 'pending'): ?>
+                                <label>Причина <input name="reason" maxlength="255" required></label>
+                            <?php endif; ?>
+                            <button class="button secondary" type="submit">Сохранить</button>
+                        </form>
+                    <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    </section>
+<?php endif; ?>
+<?= $this->endSection() ?>

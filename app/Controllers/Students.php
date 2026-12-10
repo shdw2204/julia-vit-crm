@@ -1,0 +1,305 @@
+<?php
+
+namespace App\Controllers;
+
+class Students extends BaseController
+{
+    public function index()
+    {
+        $query = trim((string) $this->request->getGet('q'));
+        $status = (string) $this->request->getGet('status');
+        if (! in_array($status, ['active', 'archived', 'all'], true)) $status = 'active';
+
+        $builder = db_connect()->table('students s')
+            ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,COUNT(DISTINCT p.id) AS preparations_count')
+            ->join('users u', 'u.id=s.user_id', 'left')
+            ->join('preparations p', 'p.student_id=s.id', 'left')
+            ->groupBy('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email')
+            ->orderBy('s.full_name', 'ASC');
+
+        if ($status !== 'all') $builder->where('s.status', $status);
+        if ($query !== '') {
+            $builder->groupStart()->like('s.full_name', $query)
+                ->orLike('s.phone', $query)->orLike('u.email', $query)->groupEnd();
+        }
+
+        return view('students/index', [
+            'pageTitle' => 'Ученики',
+            'students' => $builder->get()->getResultArray(),
+            'query' => $query,
+            'status' => $status,
+            'success' => session()->getFlashdata('success'),
+            'error' => session()->getFlashdata('error'),
+        ]);
+    }
+
+    public function create()
+    {
+        if ($this->request->getMethod() !== 'POST') {
+            return view('students/form', [
+                'pageTitle' => 'Новый ученик', 'student' => null, 'contacts' => [],
+                'errors' => [], 'oldContacts' => [],
+            ]);
+        }
+
+        if (! $this->validate([
+            'full_name' => 'required|min_length[2]|max_length[255]',
+            'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'phone' => 'permit_empty|max_length[32]',
+        ])) {
+            return view('students/form', [
+                'pageTitle' => 'Новый ученик', 'student' => null, 'contacts' => [],
+                'errors' => $this->validator->getErrors(),
+                'oldContacts' => (array) $this->request->getPost('contacts'),
+            ]);
+        }
+
+        $db = db_connect();
+        $data = [
+            'full_name' => trim((string) $this->request->getPost('full_name')),
+            'birth_date' => $this->request->getPost('birth_date') ?: null,
+            'phone' => trim((string) $this->request->getPost('phone')) ?: null,
+            'status' => 'active',
+            'created_by' => (int) session('user_id'),
+        ];
+
+        $db->transBegin();
+        $db->table('students')->insert($data);
+        $studentId = (int) $db->insertID();
+        $this->insertContacts($db, $studentId, (array) $this->request->getPost('contacts'));
+        $this->writeHistory($db, $studentId, [], $data, 'Создание карточки ученика');
+
+        if (! $db->transStatus()) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', 'Не удалось создать карточку ученика.');
+        }
+        $db->transCommit();
+
+        return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Карточка ученика создана.');
+    }
+
+    public function show(int $id)
+    {
+        $db = db_connect();
+        $student = $db->table('students s')
+            ->select('s.*,u.email,u.status AS account_status,u.email_verified_at')
+            ->join('users u', 'u.id=s.user_id', 'left')
+            ->where('s.id', $id)->get()->getRowArray();
+
+        if (! $student) return redirect()->to(site_url('teacher/students'))->with('error', 'Ученик не найден.');
+
+        $contacts = $db->table('student_contacts')->where('student_id', $id)
+            ->orderBy('is_primary', 'DESC')->orderBy('full_name', 'ASC')->get()->getResultArray();
+
+        $notes = $db->table('student_notes')->where('student_id', $id)->where('status', 'active')
+            ->orderBy('is_pinned', 'DESC')->orderBy('updated_at', 'DESC')->get()->getResultArray();
+
+        $preparations = $db->table('preparations p')
+            ->select('p.*,sub.name AS subject_name,sub.color AS subject_color,d.name AS direction_name,g.name AS group_name')
+            ->join('subjects sub', 'sub.id=p.subject_id')
+            ->join('directions d', 'd.id=p.direction_id')
+            ->join('group_memberships gm', "gm.preparation_id=p.id AND gm.status='active'", 'left')
+            ->join('student_groups g', 'g.id=gm.group_id', 'left')
+            ->where('p.student_id', $id)->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+
+        $history = $db->table('student_profile_history h')
+            ->select('h.*,u.email AS changed_by_email')->join('users u', 'u.id=h.changed_by')
+            ->where('h.student_id', $id)->orderBy('h.created_at', 'DESC')->limit(30)->get()->getResultArray();
+
+        return view('students/show', [
+            'pageTitle' => $student['full_name'],
+            'student' => $student, 'contacts' => $contacts, 'notes' => $notes,
+            'preparations' => $preparations, 'history' => $history,
+            'success' => session()->getFlashdata('success'),
+            'error' => session()->getFlashdata('error'),
+        ]);
+    }
+
+    public function edit(int $id)
+    {
+        $db = db_connect();
+        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
+        if (! $student) return redirect()->to(site_url('teacher/students'))->with('error', 'Ученик не найден.');
+        if ($student['status'] !== 'active') return redirect()->to(site_url("teacher/students/{$id}"));
+
+        $contacts = $db->table('student_contacts')->where('student_id', $id)->get()->getResultArray();
+        if ($this->request->getMethod() !== 'POST') {
+            return view('students/form', [
+                'pageTitle' => 'Редактирование ученика', 'student' => $student,
+                'contacts' => $contacts, 'errors' => [], 'oldContacts' => [],
+            ]);
+        }
+
+        if (! $this->validate([
+            'full_name' => 'required|min_length[2]|max_length[255]',
+            'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'phone' => 'permit_empty|max_length[32]',
+        ])) {
+            return view('students/form', [
+                'pageTitle' => 'Редактирование ученика', 'student' => $student,
+                'contacts' => [], 'errors' => $this->validator->getErrors(),
+                'oldContacts' => (array) $this->request->getPost('contacts'),
+            ]);
+        }
+
+        $before = [
+            'full_name' => $student['full_name'],
+            'birth_date' => $student['birth_date'],
+            'phone' => $student['phone'],
+        ];
+        $after = [
+            'full_name' => trim((string) $this->request->getPost('full_name')),
+            'birth_date' => $this->request->getPost('birth_date') ?: null,
+            'phone' => trim((string) $this->request->getPost('phone')) ?: null,
+        ];
+
+        $db->transBegin();
+        $db->table('students')->where('id', $id)->update($after);
+        $this->replaceContacts($db, $id, (array) $this->request->getPost('contacts'));
+        if ($before !== $after) {
+            $this->writeHistory($db, $id, $before, $after, trim((string) $this->request->getPost('change_reason')) ?: null);
+        }
+
+        if (! $db->transStatus()) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', 'Не удалось сохранить изменения.');
+        }
+        $db->transCommit();
+        return redirect()->to(site_url("teacher/students/{$id}"))->with('success', 'Карточка ученика обновлена.');
+    }
+
+    public function archive(int $id)
+    {
+        $db = db_connect();
+        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
+        if (! $student || $student['status'] !== 'active') {
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Ученик не найден или уже архивирован.');
+        }
+
+        $reason = trim((string) $this->request->getPost('reason'));
+        if ($reason === '') return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Укажите причину архивации.');
+
+        $now = gmdate('Y-m-d H:i:s');
+        $db->transBegin();
+        $db->table('students')->where('id', $id)->update(['status' => 'archived', 'archived_at' => $now]);
+
+        if (! empty($student['user_id'])) {
+            $db->table('users')->where('id', $student['user_id'])->update(['status' => 'archived', 'archived_at' => $now]);
+            $db->table('user_sessions')->where('user_id', $student['user_id'])
+                ->where('revoked_at', null)->update(['revoked_at' => $now]);
+        }
+
+        $this->writeHistory($db, $id, ['status' => 'active'], ['status' => 'archived'], $reason);
+        if (! $db->transStatus()) {
+            $db->transRollback();
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Не удалось архивировать ученика.');
+        }
+        $db->transCommit();
+        return redirect()->to(site_url('teacher/students?status=archived'))->with('success', 'Ученик архивирован. История сохранена.');
+    }
+
+    public function restore(int $id)
+    {
+        $db = db_connect();
+        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
+        if (! $student || $student['status'] !== 'archived') {
+            return redirect()->to(site_url('teacher/students'))->with('error', 'Архивная карточка не найдена.');
+        }
+
+        $db->transBegin();
+        $db->table('students')->where('id', $id)->update(['status' => 'active', 'archived_at' => null]);
+        if (! empty($student['user_id'])) {
+            // Student profile restoration does not silently reactivate the login.
+            $db->table('users')->where('id', $student['user_id'])->update(['status' => 'blocked', 'archived_at' => null]);
+        }
+        $this->writeHistory($db, $id, ['status' => 'archived'], ['status' => 'active'], 'Восстановление карточки ученика');
+
+        if (! $db->transStatus()) {
+            $db->transRollback();
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Не удалось восстановить карточку.');
+        }
+        $db->transCommit();
+        return redirect()->to(site_url("teacher/students/{$id}"))
+            ->with('success', 'Карточка восстановлена. Старое расписание и участие в группах не восстанавливались.');
+    }
+
+    public function addNote(int $id)
+    {
+        $student = db_connect()->table('students')->where('id', $id)->where('status', 'active')->get()->getRowArray();
+        $content = trim((string) $this->request->getPost('content'));
+        if (! $student || $content === '') return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Проверьте карточку и текст заметки.');
+
+        db_connect()->table('student_notes')->insert([
+            'student_id' => $id, 'created_by' => (int) session('user_id'),
+            'title' => trim((string) $this->request->getPost('title')) ?: null,
+            'content' => $content, 'is_pinned' => $this->request->getPost('is_pinned') ? 1 : 0,
+            'status' => 'active',
+        ]);
+        return redirect()->to(site_url("teacher/students/{$id}"))->with('success', 'Заметка добавлена.');
+    }
+
+    public function updateNote(int $studentId, int $noteId)
+    {
+        $db = db_connect();
+        $note = $db->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)->where('status', 'active')->get()->getRowArray();
+        $content = trim((string) $this->request->getPost('content'));
+        if (! $note || $content === '') return redirect()->to(site_url("teacher/students/{$studentId}"))->with('error', 'Заметка не найдена или текст пуст.');
+        $db->table('student_notes')->where('id', $noteId)->update([
+            'title' => trim((string) $this->request->getPost('title')) ?: null,
+            'content' => $content, 'is_pinned' => $this->request->getPost('is_pinned') ? 1 : 0,
+        ]);
+        return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Заметка обновлена.');
+    }
+
+    public function archiveNote(int $studentId, int $noteId)
+    {
+        db_connect()->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)
+            ->where('status', 'active')->update(['status' => 'archived', 'archived_at' => gmdate('Y-m-d H:i:s')]);
+        return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Заметка архивирована.');
+    }
+
+    private function cleanContacts(array $contacts): array
+    {
+        $clean = [];
+        $primary = false;
+        foreach ($contacts as $contact) {
+            if (! is_array($contact)) continue;
+            $name = trim((string) ($contact['full_name'] ?? ''));
+            if ($name === '') continue;
+            $isPrimary = ! empty($contact['is_primary']) && ! $primary;
+            if ($isPrimary) $primary = true;
+            $clean[] = [
+                'full_name' => mb_substr($name, 0, 255),
+                'relationship' => mb_substr(trim((string) ($contact['relationship'] ?? '')), 0, 100) ?: null,
+                'phone' => mb_substr(trim((string) ($contact['phone'] ?? '')), 0, 32) ?: null,
+                'email' => mb_substr(trim((string) ($contact['email'] ?? '')), 0, 254) ?: null,
+                'comment' => mb_substr(trim((string) ($contact['comment'] ?? '')), 0, 500) ?: null,
+                'is_primary' => $isPrimary ? 1 : 0,
+            ];
+        }
+        return $clean;
+    }
+
+    private function insertContacts($db, int $studentId, array $contacts): void
+    {
+        foreach ($this->cleanContacts($contacts) as $contact) {
+            $db->table('student_contacts')->insert(['student_id' => $studentId] + $contact);
+        }
+    }
+
+    private function replaceContacts($db, int $studentId, array $contacts): void
+    {
+        $db->table('student_contacts')->where('student_id', $studentId)->delete();
+        $this->insertContacts($db, $studentId, $contacts);
+    }
+
+    private function writeHistory($db, int $studentId, array $old, array $new, ?string $reason): void
+    {
+        $db->table('student_profile_history')->insert([
+            'student_id' => $studentId, 'changed_by' => (int) session('user_id'),
+            'old_values' => json_encode($old, JSON_UNESCAPED_UNICODE),
+            'new_values' => json_encode($new, JSON_UNESCAPED_UNICODE),
+            'change_reason' => $reason,
+        ]);
+    }
+}
