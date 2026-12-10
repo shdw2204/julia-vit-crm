@@ -414,5 +414,8 @@ echo "OK: $scheme PHP release probe and login page"
 run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target" "${CRM_STAGING_MYSQL_UUID:-}"
 grep -qx 'schema=ready' "$stage/command.log" &&
     grep -qx "server_uuid=$uuid" "$stage/command.log" || fail 'Post-switch database state changed.'
+# The public PHP probe is temporary: remove it after verification so it cannot
+# disclose deployment metadata or become a permanent unauthenticated endpoint.
+rm -- "$live/public/_crm_release.php" || fail 'Could not remove the temporary public release probe.'
 keep=1
 printf 'Release succeeded: %s\n' "$sha"

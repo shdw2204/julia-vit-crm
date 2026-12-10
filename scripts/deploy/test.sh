@@ -175,6 +175,7 @@ grep -q "^prepared_release=$base/releases/$prepared$" "$backup"/*/manifest
 FAKE_HTTP_FAIL=yes rejected release 'previous code restored'
 FAKE_STALE_PHP=yes rejected release 'previous code restored'
 run release || { cat "$work/log"; exit 1; }
+[[ ! -e "$FAKE_LIVE/public/_crm_release.php" ]]
 [[ "$(realpath "$FAKE_LIVE")" != "$old" ]]
 [[ "$(realpath "$FAKE_LIVE/.env")" == "$base/shared/.env" ]]
 [[ "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
@@ -247,6 +248,7 @@ if FAKE_HTTP_FAIL=yes run_fake_production release; then exit 1; fi
 grep -q 'previous code restored' "$work/log"
 [[ "$(realpath "$production")" == "$production_old" ]]
 run_fake_production release || { cat "$work/log"; exit 1; }
+[[ ! -e "$production/public/_crm_release.php" ]]
 [[ "$(realpath "$production")" != "$production_old" && -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" ]]
 sha256sum -c "$work/production" >/dev/null
 for snapshot in "$production_backup"/*; do (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null); done
