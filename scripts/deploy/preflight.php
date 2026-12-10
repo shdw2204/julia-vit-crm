@@ -53,13 +53,15 @@ try {
         if (array_diff($visibleSchemas, $allowedSchemas) !== []) {
             throw new RuntimeException('Staging account can see an unexpected database.');
         }
+        $productionAccessible = false;
         try {
             $db->query('SHOW TABLES FROM `kozer1234_julia_crm`');
-            throw new RuntimeException('Staging account can access the production database.');
-        } catch (RuntimeException $exception) {
-            throw $exception;
+            $productionAccessible = true;
         } catch (Throwable) {
             // Access denied is expected; the staging connection was already proven above.
+        }
+        if ($productionAccessible) {
+            throw new RuntimeException('Staging account can access the production database.');
         }
     }
 
