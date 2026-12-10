@@ -150,12 +150,16 @@ migration_018="$current/app/Database/Migrations/2026-01-01-000018_AddCalendarAnd
 migration_019="$current/app/Database/Migrations/2026-01-01-000019_CreateNotifications.php"
 mv "$migration_018" "$scratch/018.php"
 mv "$migration_019" "$scratch/019.php"
+migration_020="$current/app/Database/Migrations/2026-01-01-000020_CreateHomework.php"
+mv "$migration_020" "$scratch/020.php"
+
 app spark migrate
 assert_migration upgrade 2026-01-01-000017
 echo 'Checkpoint: v0.8 → v0.9 (017)'
 app tests/audit/compare.php "${prefix}_old" "${prefix}_upgrade"
 mv "$scratch/018.php" "$migration_018"
 mv "$scratch/019.php" "$migration_019"
+mv "$scratch/020.php" "$migration_020"
 app spark migrate
 assert_migration upgrade 2026-01-01-000018
 echo 'Checkpoint: v0.9.1 (018)'

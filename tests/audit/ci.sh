@@ -20,6 +20,7 @@ export CRM_CI_TEST_PASSWORD
 CRM_CI_TEST_PASSWORD=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
 schemas=()
 http_pid=''
+http_group=0
 user_created=0
 container=${CRM_CI_MYSQL_CONTAINER:-}
 if [[ -z "$container" ]]; then
@@ -37,7 +38,10 @@ cleanup() {
     local rc=$?
     trap - EXIT
     set +e
-    if [[ -n "$http_pid" ]]; then kill "$http_pid" 2>/dev/null; wait "$http_pid" 2>/dev/null; fi
+    if [[ -n "$http_pid" ]]; then
+        if (( http_group )); then kill -- "-$http_pid" 2>/dev/null; else kill "$http_pid" 2>/dev/null; fi
+        wait "$http_pid" 2>/dev/null
+    fi
     for schema in "${schemas[@]}"; do sql "DROP DATABASE IF EXISTS \`$schema\`" >> "$raw" 2>&1; done
     if [[ "$user_created" == 1 ]]; then sql "DROP USER IF EXISTS '$prefix'@'%'" >> "$raw" 2>&1; fi
     python3 - "$raw" "$report/smoke.log" <<'PY'
@@ -55,7 +59,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications; do
+for suffix in calendar finance http notifications homework; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -159,4 +163,35 @@ for trial in {1..30}; do
 done
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/finance.py >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 0 ]]
+# Upgrade an existing 019 schema with real fixture records before serving homework.
+kill "$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+env_for homework 'App\Database\MySQLi'
+homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
+mv "$homework_migration" "$scratch/020.php"
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "UPDATE users SET password_hash='$hash'; UPDATE users SET timezone='UTC' WHERE id=1; UPDATE users SET timezone='Asia/Tokyo' WHERE id=3;" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO users (id,email,password_hash,role,status,email_verified_at) VALUES (4,'foreign-teacher@example.test','$hash','teacher','active',UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+snapshot=$(sql "SELECT CONCAT((SELECT COUNT(*) FROM users),':',(SELECT COUNT(*) FROM calendar_entries),':',(SELECT COUNT(*) FROM group_memberships),':',(SELECT sha2(GROUP_CONCAT(full_name ORDER BY id),256) FROM students))" -BN "$db_name")
+mv "$scratch/020.php" "$homework_migration"
+migrate
+[[ "$(sql "SELECT CONCAT((SELECT COUNT(*) FROM users),':',(SELECT COUNT(*) FROM calendar_entries),':',(SELECT COUNT(*) FROM group_memberships),':',(SELECT sha2(GROUP_CONCAT(full_name ORDER BY id),256) FROM students))" -BN "$db_name")" == "$snapshot" ]]
+echo 'OK: migration 020 upgrades a populated schema at 019 without changing existing records.' >> "$raw"
+sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+     VALUES (1,'Просроченная контрольная','Тест просрочки','',JSON_ARRAY(12),JSON_ARRAY(),'published',UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP(),UTC_TIMESTAMP());
+     INSERT INTO homework_recipients (assignment_id,student_id,sources) VALUES (LAST_INSERT_ID(),11,JSON_ARRAY(JSON_OBJECT('preparation_id',12,'group_id',NULL)));" "$db_name" >> "$raw" 2>&1
+
+http_group=1
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/homework.py >> "$raw" 2>&1
+[[ "$(sql 'SELECT COUNT(*) FROM homework_attempts WHERE submitted_at IS NOT NULL' -BN "$db_name")" == 3 ]]
+[[ "$(sql "SELECT COUNT(*) FROM homework_history WHERE action='submitted'" -BN "$db_name")" == 3 ]]
+echo 'OK: three successful submissions produced exactly three immutable attempts and three journal entries.' >> "$raw"
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

@@ -37,6 +37,7 @@ final class NotificationWorker
                 $this->store->write("UPDATE notification_deliveries SET status='uncertain' WHERE status='sending'");
             });
             (new NotificationEvents($this->store))->reminders($now);
+            (new \App\Libraries\Homework\HomeworkService($db))->remind($now);
             return $this->deliver($now);
         } finally {
             $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
@@ -156,6 +157,14 @@ final class NotificationWorker
             return false;
         }
         $db = $this->store->db;
+        if ($row['object_type'] === 'homework_work') {
+            return $db->query(<<<'SQL'
+SELECT r.id FROM homework_recipients r JOIN homework_assignments a ON a.id=r.assignment_id
+JOIN students s ON s.id=r.student_id
+WHERE r.id=? AND s.user_id=? AND a.status='published' AND a.due_at=?
+AND r.status IN ('assigned','in_progress','returned')
+SQL, [$row['object_id'], $row['user_id'], $row['reminder_start']])->getRowArray() !== null;
+        }
         $entry = $db->table('calendar_entries')->where(['id' => $row['object_id'], 'status' => 'scheduled', 'type' => 'lesson'])
             ->get()->getRowArray();
         $zone = new DateTimeZone('UTC');
