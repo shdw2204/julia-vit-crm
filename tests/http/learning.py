@@ -34,7 +34,7 @@ data = {'title':'Программа подготовки по химии','descr
 page = request(teacher,'teacher/learning')[0]
 ticket = field(page,'request_key')
 program = send(teacher,'teacher/learning/create',page,data | {'request_key':ticket})
-assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), program
+assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), (program, request(teacher,'teacher/learning')[0].split('<main',1)[-1][:3000])
 page = request(teacher,'teacher/learning')[0]
 assert send(teacher,'teacher/learning/create',page,data | {'request_key':ticket}) == program
 request(foreign,program,404)
@@ -164,7 +164,8 @@ status('in_progress','Тема вновь в работе')
 status('done','Повторная проверка завершена')
 assert 'Завершено → В процессе' in request(student,sp)[0]
 page = request(teacher,program)[0]
-send(teacher,program+'/draft',page)
+base_version = field(page,'version_id')
+send(teacher,program+'/draft',page,{'version_id':base_version})
 page = request(teacher,program)[0]
 new = {'title':'Новая тема версии два','parent_key':section,'position':'40'}
 send(teacher,program+'/node',page,versions(page) | fields | new)
@@ -181,8 +182,33 @@ teacher_prep = request(teacher,'teacher/preparations/11')[0]
 send(teacher,'teacher/preparations/11/status',teacher_prep,{'status':'completed'})
 assert 'Новая тема версии два' in request(student,student_plan)[0]
 assert 'Повторная проверка завершена' in request(student,sp)[0]
-page = request(student,'profile/timezone')[0]
-post(student,'profile/timezone',page,{'timezone':'Asia/Tokyo'})
-assert 'Asia/Tokyo' in request(student,student_plan)[0]
-assert 'Динамика прохождения' in request(student,student_plan)[0]
-print('OK: skipped/reopened history, explicit version upgrade, preserved material and marks, closed preparation and time zone')
+
+# The same civil deadline is due today in UTC-12 and overdue in UTC+14.
+utc_now = datetime.now(timezone.utc)
+civil = (utc_now - timedelta(hours=12)).date().isoformat()
+mix_path = plan + '/topic/' + mix
+current = request(teacher,mix_path)[0]
+send(teacher,mix_path+'/mark',current,{'status':'pending','priority':'normal','due_date':civil,
+    'revision':field(current,'revision'),'assignment_revision':field(current,'assignment_revision')})
+for zone, expected in (('Etc/GMT+12',False),('Pacific/Kiritimati',True)):
+    tz = request(student,'profile/timezone')[0]
+    post(student,'profile/timezone',tz,{'timezone':zone})
+    shown = request(student,student_plan)[0]
+    assert zone in shown and ('· Просрочено' in shown) == expected
+assert 'Динамика прохождения' in shown
+print('OK: skipped/reopened history, explicit version upgrade, preserved marks, closed preparation and local deadline')
+
+# Completing the last real topic emits the plan completion event.
+for title in ('Смеси','Концентрация','Новая тема версии два'):
+    overview = request(teacher,plan)[0]
+    target = re.search(re.escape(root + plan) + r'(/topic/[a-f0-9]{32})">' + title + r'</a>',overview)[1]
+    url = plan + target
+    page = request(teacher,url)[0]
+    data_done = {'status':'done','priority':'normal','revision':field(page,'revision'),
+                 'assignment_revision':field(page,'assignment_revision')}
+    send(teacher,url+'/mark',page,data_done)
+    page = request(teacher,url)[0]
+    send(teacher,url+'/mark',page,data_done | {'revision':field(page,'revision')})
+assert '100,0%' in request(student,student_plan)[0]
+assert 'Учебная программа завершена' in request(student,'notifications?category=results')[0]
+print('OK: last topic triggers completion, repeated no-op does not add audit entries')

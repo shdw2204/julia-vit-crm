@@ -38,7 +38,7 @@ $revisionFields = static function () use ($version): void { ?>
         </form>
     <?php elseif ($program['archived_at'] === null): ?>
         <form method="post" action="<?= site_url("$path/draft") ?>">
-            <?= csrf_field() ?><button type="submit" class="button primary">Черновик следующей версии</button>
+            <?= csrf_field() ?><?php $revisionFields(); ?><button type="submit" class="button primary">Черновик следующей версии</button>
         </form>
     <?php endif; ?>
     <form method="post" action="<?= site_url("$path/copy") ?>">

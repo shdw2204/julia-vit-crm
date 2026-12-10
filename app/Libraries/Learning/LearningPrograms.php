@@ -42,9 +42,9 @@ final class LearningPrograms
 
     public function choices(): array
     {
-        return $this->store->db->query('SELECT r.subject_id,r.direction_id,s.name AS subject,d.name AS direction
-            FROM subject_direction_rules r JOIN subjects s ON s.id=r.subject_id JOIN directions d ON d.id=r.direction_id
-            WHERE r.is_allowed=1 ORDER BY s.name,d.name')->getResultArray();
+        return $this->store->db->query("SELECT s.id AS subject_id,d.id AS direction_id,s.name AS subject,d.name AS direction
+            FROM subjects s CROSS JOIN directions d LEFT JOIN subject_direction_rules r ON r.subject_id=s.id AND r.direction_id=d.id
+            WHERE s.status='active' AND d.status='active' AND COALESCE(r.is_allowed,1)=1 ORDER BY s.name,d.name")->getResultArray();
     }
 
     private function metadata(array $input): array
@@ -54,8 +54,10 @@ final class LearningPrograms
         $direction = LearningStore::number($pair[1] ?? null);
         $level = $input['difficulty'] ?? null;
         if (count($pair) !== 2 || ! is_string($level) || ! isset(self::LEVELS[$level])
-            || ! $this->store->db->table('subject_direction_rules')
-                ->where(['subject_id'=>$subject,'direction_id'=>$direction,'is_allowed'=>1])->countAllResults()) {
+            || $this->store->db->query("SELECT s.id FROM subjects s CROSS JOIN directions d
+                LEFT JOIN subject_direction_rules r ON r.subject_id=s.id AND r.direction_id=d.id
+                WHERE s.id=? AND d.id=? AND s.status='active' AND d.status='active' AND COALESCE(r.is_allowed,1)=1",
+                [$subject,$direction])->getRowArray() === null) {
             throw new DomainException('Выберите допустимые предмет, направление и уровень.');
         }
         return ['title'=>LearningStore::text($input['title'] ?? null,180,true),
@@ -108,9 +110,11 @@ final class LearningPrograms
                 throw new DomainException('Архивная программа доступна только для просмотра и копирования.');
             }
             if ($action === 'draft') {
-                if ($version['published_at'] !== null) {
+                $base = LearningStore::number($input['version_id'] ?? null);
+                if ($version['published_at'] !== null && (int) $version['id'] === $base) {
                     $number = (int) $version['number'] + 1;
                     $this->copyVersion($version,$id,$number,$version['title']);
+                    $this->store->update('learning_programs',['id'=>$id],['updated_at'=>$now]);
                     $this->store->record($id,$teacher,'new_version',null,['number'=>$number]);
                 }
                 return;

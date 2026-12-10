@@ -277,7 +277,7 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_links' -BN "$db_name")" == 4 ]]
 [[ "$(sql "SELECT COUNT(*) FROM group_memberships WHERE preparation_id=12 AND group_id=26 AND status='active'" -BN "$db_name")" == 1 ]]
-[[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 5 ]]
+[[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 9 ]]
 echo 'OK: exact plan, assignment, link and progress counts, and verified roster transfer.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

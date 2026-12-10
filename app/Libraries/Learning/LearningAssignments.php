@@ -248,12 +248,12 @@ final class LearningAssignments
                 throw new DomainException('Данные темы изменились. Обновите страницу.');
             }
             $tree = $this->tree((int) $plan['version_id'],$id);
-            $was = $this->analytics($tree,$this->store->now());
+            $was = $this->analytics($tree,gmdate('Y-m-d'));
             $now = $this->store->now();
             $values = ['status'=>$status,'due_date'=>$due,'priority'=>$priority,'teacher_comment'=>$comment,'skip_reason'=>$reason,
                 'started_at'=>$old['started_at'] ?? (in_array($status,['in_progress','done'],true) ? $now : null),
                 'completed_at'=>$status === 'done' ? ($old['completed_at'] ?? $now) : null];
-            if ($old !== null && array_intersect_key($old,$values) === $values) {
+            if ($old !== null && array_replace($values,array_intersect_key($old,$values)) === $values) {
                 return;
             }
             $values += ['author_id'=>$teacher,'updated_at'=>$now,'revision'=>$revision + 1];
