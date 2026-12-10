@@ -17,7 +17,7 @@ on:
         required: true
         type: choice
         default: dry-run
-        options: [dry-run, prepare-migration, release]
+        options: [dry-run, initialize-staging, prepare-migration, release]
 permissions: {}
 
 jobs:
@@ -31,6 +31,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       COMMIT: ${{ inputs.commit }}
       TARGET: ${{ inputs.target }}
+      MODE: ${{ inputs.mode }}
       STAGING_ARMED: ${{ vars.CRM_STAGING_DEPLOY_ARMED }}
       PRODUCTION_ARMED: ${{ vars.CRM_DEPLOY_ARMED }}
     steps:
@@ -42,6 +43,7 @@ jobs:
             production) armed="$PRODUCTION_ARMED" ;;
             *) echo 'Unknown deployment target.'; exit 1 ;;
           esac
+          [[ "$MODE" != initialize-staging || "$TARGET" == staging ]] || { echo 'Initial layout conversion is for staging only.'; exit 1; }
           [[ "$armed" == yes ]] || { echo 'Target deployment is disabled.'; exit 1; }
           [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" ]]
           gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
@@ -66,6 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ inputs.target }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Start a fresh dispatch for a new approval.'; exit 1; }
@@ -75,6 +78,9 @@ jobs:
                 ((.user.login | ascii_downcase) != ($dispatcher | ascii_downcase)) and
                 any(.environments[]; .name == $target))
             ' >/dev/null || { echo 'Independent target approval is missing.'; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" |
+            jq -e --arg sha "$COMMIT" '.object.sha == $sha' >/dev/null ||
+            { echo 'main changed while approval was pending. Start a fresh dispatch.'; exit 1; }
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ inputs.commit }}

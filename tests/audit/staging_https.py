@@ -12,6 +12,8 @@ php_port, tls_port = map(int, sys.argv[2:])
 class StagingHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/auth/login?") and (work / "fail-login").exists():
+            data = work / "home/domains/kozer1234.xsph.ru/crm_app/julia_vit_crm/writable"
+            (data / "after-switch").write_text("during failed release")
             self.send_error(503)
             return
         connection = HTTPConnection("127.0.0.1", php_port, timeout=5)

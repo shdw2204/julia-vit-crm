@@ -117,11 +117,7 @@ app tests/database/finance_smoke.php "$db_name"
 app spark crm:finance-check
 participant=$("$php_bin" tests/audit/race.php setup 2>> "$raw")
 [[ "$participant" =~ ^[0-9]+$ ]]
-"$php_bin" tests/audit/race.php "$participant" > "$scratch/race1" 2>> "$raw" & first=$!
-"$php_bin" tests/audit/race.php "$participant" > "$scratch/race2" 2>> "$raw" & second=$!
-wait "$first" "$second"
-cmp "$scratch/race1" "$scratch/race2"
-[[ "$(cat "$scratch/race1")" =~ ^[0-9]+$ ]]
+bash tests/audit/race.sh "$php_bin" tests/audit/race.php "$participant" "$scratch/race" >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='debit' AND participant_id=$participant" -BN "$db_name")" == 1 ]]
 echo 'OK: concurrent debit creates only one ledger entry.' >> "$raw"
 

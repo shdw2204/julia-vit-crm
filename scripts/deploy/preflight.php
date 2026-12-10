@@ -20,6 +20,7 @@ try {
 
     $expectedDatabase = $argv[1] ?? '';
     $staging = ($argv[2] ?? '') === 'staging';
+    $expectedUuid = $argv[3] ?? '';
     $databaseConfig = config(Database::class)->default;
     if ($databaseConfig['database'] !== $expectedDatabase
         || ($staging && ($expectedDatabase !== 'kozer1234_julia_crm_test' || $databaseConfig['DSN'] !== ''))) {
@@ -28,7 +29,8 @@ try {
     $db = Database::connect();
     $session = $db->query('SELECT DATABASE() AS db, @@session.time_zone AS tz, @@server_uuid AS uuid')->getRowArray();
     if (! $db instanceof Connection || $session['db'] !== $expectedDatabase || $session['tz'] !== '+00:00'
-        || ! preg_match('/^[0-9a-f-]{36}$/D', $session['uuid'])) {
+        || ! preg_match('/^[0-9a-f-]{36}$/D', $session['uuid'])
+        || ($staging && $session['uuid'] !== $expectedUuid)) {
         throw new RuntimeException('Unexpected database, driver, or timezone.');
     }
     echo "server_uuid={$session['uuid']}\n";

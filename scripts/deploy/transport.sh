@@ -5,7 +5,8 @@ mode=${1:?mode required}
 sha=${2:?commit required}
 target=${3:?target required}
 [[ "$target" =~ ^(production|staging)$ ]]
-[[ "$mode" =~ ^(dry-run|prepare-migration|release)$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+[[ "$mode" =~ ^(dry-run|prepare-migration|release|initialize-staging)$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+[[ "$mode" != initialize-staging || "$target" == staging ]]
 [[ "$(git rev-parse HEAD)" == "$sha" ]]
 [[ "${CRM_SSH_HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "${CRM_SSH_USER:-}" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
 port=${CRM_SSH_PORT:-22}
@@ -27,6 +28,7 @@ paths=(app public resources spark composer.json composer.lock scripts/deploy/{pr
 # A release must contain regular tracked source only.
 git ls-tree -r "$sha" -- "${paths[@]}" | awk '$1 != "100644" && $1 != "100755" { invalid=1 } END { exit invalid }'
 git archive --format=tar "$sha" -- "${paths[@]}" | gzip -n > "$tmp/bundle.tar.gz"
+git show "$sha:scripts/deploy/release.sh" > "$tmp/release.sh"
 read -r digest _ < <(sha256sum "$tmp/bundle.tar.gz")
 upload=$("${ssh_cmd[@]}" 'umask 077; mktemp -d "$HOME/.crm-upload.XXXXXXXX"')
 [[ "$upload" =~ ^/[a-zA-Z0-9_./-]+/\.crm-upload\.[a-zA-Z0-9]+$ ]]
@@ -34,7 +36,7 @@ remote=$upload
 "${ssh_cmd[@]}" "cat > '$remote/bundle.tar.gz'" < "$tmp/bundle.tar.gz"
 set +e
 "${ssh_cmd[@]}" "bash -s -- '$mode' '$sha' '$digest' '$remote/bundle.tar.gz' '$target'" \
-    < scripts/deploy/release.sh | tee "$tmp/result"
+    < "$tmp/release.sh" 2>&1 | tee "$tmp/result"
 rc=${PIPESTATUS[*]}
 set -e
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

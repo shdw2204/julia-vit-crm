@@ -24,5 +24,19 @@ SQL)->getRowArray()['id'];
         'amount' => '1000.00', 'lesson_count' => '1', 'validity_days' => '5'] + $why);
     echo $id;
 } else {
+    if (isset($argv[2], $argv[3])) {
+        $state = $argv[2];
+        if (! in_array($argv[3], ['first', 'second'], true) || ! touch("$state/{$argv[3]}.ready")) {
+            throw new RuntimeException('Could not register the finance worker.');
+        }
+        $deadline = hrtime(true) + 10_000_000_000;
+        while (! is_file("$state/go")) {
+            if (hrtime(true) >= $deadline) {
+                throw new RuntimeException('Timed out waiting for the finance start barrier.');
+            }
+            usleep(1_000);
+            clearstatcache();
+        }
+    }
     echo $execute('post_debit', ['id' => $argv[1]]);
 }
