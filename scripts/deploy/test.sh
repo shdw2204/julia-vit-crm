@@ -79,12 +79,13 @@ STUB
 cat > "$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 [[ "$1" == --disable ]] || exit 1
+all_args="$*"
 while [[ "$1" != --output ]]; do shift; done
 out="$2"
 url="${!#}"
 scheme="${FAKE_SCHEME:-http}"
 [[ "$url" == "$scheme://${FAKE_DOMAIN:-kozer1234.xsph.ru}/"* ]] || exit 1
-[[ "$*" == *"--proto =$scheme"* ]] || exit 1
+[[ "$all_args" == *"--proto =$scheme"* ]] || exit 1
 if [[ "${FAKE_HTTP_FAIL:-}" == yes ]]; then
     printf 503
 elif [[ "$url" == *'/_crm_release.php?'* ]]; then
