@@ -18,7 +18,7 @@
 | Environment variables | `CRM_SSH_HOST`, `CRM_SSH_USER`, `CRM_SSH_PORT` | SSH Sprinthost. Порт по умолчанию 22. |
 | Environment secrets | `CRM_SSH_KEY`, `CRM_SSH_KNOWN_HOSTS` | Отдельный приватный SSH-ключ и строка known_hosts, сверенная с доверенным источником. |
 
-Для первого запуска используйте [инструкцию Sprinthost](SPRINTHOST_DEPLOYMENT.md), затем `Actions → Deploy Sprinthost → Run workflow`, ветку `main`, полный SHA успешного push CI и режим `dry-run`. Перед доступом к SSH GitHub должен получить отдельное подтверждение. Workflow проверяет наличие обязательных reviewers через GitHub API. Запуск от PR, push, другой ветки или без точного SHA невозможен.
+Для первого запуска используйте [инструкцию Sprinthost](SPRINTHOST_DEPLOYMENT.md), затем `Actions → Deploy Sprinthost → Run workflow`, ветку `main`, полный SHA успешного push CI и режим `dry-run`. Перед доступом к SSH GitHub должен получить отдельное подтверждение. Workflow проверяет наличие обязательных reviewers и запись о независимом approval через GitHub API. После сбоя запустите новый dispatch для нового подтверждения. Запуск от PR, push, другой ветки или без точного SHA невозможен.
 
 - Провал CI до smoke-тестов виден в логе соответствующего шага. При провале smoke скачайте очищенный артефакт.
 - Ошибка `Get an environment` означает, что workflow не может подтвердить настройку защиты. Проверьте Environment, план и доступ API.

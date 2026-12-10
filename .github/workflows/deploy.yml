@@ -47,7 +47,20 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
     steps:
+      - name: Confirm independent production approval before opening SSH
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Start a fresh dispatch for a new approval.'; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg dispatcher "$GITHUB_ACTOR" '
+              any(.[]; .state == "approved" and
+                ((.user.login | ascii_downcase) != ($dispatcher | ascii_downcase)) and
+                any(.environments[]; .name == "production"))
+            ' >/dev/null || { echo 'Independent production approval is missing.'; exit 1; }
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ inputs.commit }}
