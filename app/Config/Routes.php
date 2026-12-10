@@ -4,6 +4,10 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
+$routes->get('student/learning', 'Learning::plans/student', ['filter'=>'auth']);
+$routes->get('student/learning/plan/(:num)', 'Learning::plan/student/$1', ['filter'=>'auth']);
+$routes->get('student/learning/plan/(:num)/topic/([a-f0-9]{32})', 'Learning::topic/student/$1/$2', ['filter'=>'auth']);
+$routes->get('student/learning/plan/(:num)/topic/([a-f0-9]{32})/file/(:num)', 'Learning::download/student/$1/$2/$3', ['filter'=>'auth']);
 $routes->get('student/feedback', 'Feedback::index/student', ['filter'=>'auth']);
 $routes->group('student/feedback', ['filter'=>'auth'], static function ($routes) {
     $routes->get('review/(:num)', 'Feedback::form/student/$1');
@@ -44,6 +48,17 @@ $routes->post('auth/reset-password/(:segment)', 'Auth::resetPassword/$1');
 $routes->post('auth/logout', 'Auth::logout', ['filter'=>'auth']);
 
 $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
+    $routes->get('learning', 'Learning::library');
+    $routes->post('learning/create', 'Learning::create');
+    $routes->get('learning/program/(:num)', 'Learning::program/$1');
+    $routes->post('learning/program/(:num)/(metadata|draft|publish|archive|copy|node|assign)', 'Learning::changeProgram/$1/$2');
+    $routes->get('learning/program/(:num)/file/(:num)', 'Learning::previewFile/$1/$2');
+    $routes->get('learning/plans', 'Learning::plans/teacher');
+    $routes->get('learning/plan/(:num)', 'Learning::plan/teacher/$1');
+    $routes->post('learning/plan/(:num)/(dates|upgrade)', 'Learning::changePlan/$1/$2');
+    $routes->get('learning/plan/(:num)/topic/([a-f0-9]{32})', 'Learning::topic/teacher/$1/$2');
+    $routes->post('learning/plan/(:num)/topic/([a-f0-9]{32})/(mark|link)', 'Learning::changePlan/$1/$3/$2');
+    $routes->get('learning/plan/(:num)/topic/([a-f0-9]{32})/file/(:num)', 'Learning::download/teacher/$1/$2/$3');
     $routes->get('feedback', 'Feedback::index/teacher');
     $routes->get('feedback/create', 'Feedback::form/teacher');
     $routes->post('feedback/create', 'Feedback::create/teacher');

@@ -1,0 +1,27 @@
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/progress.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<section class="panel progress-screen">
+    <h2>Учебные программы</h2>
+    <p><a href="<?= site_url('teacher/learning/plans') ?>">Назначения и прохождение</a></p>
+    <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+    <?php if ($rows === []): ?><p>Программ пока нет. Создайте первую программу.</p><?php endif; ?>
+    <?php foreach ($rows as $row): ?>
+        <article class="card">
+            <h3><a href="<?= site_url('teacher/learning/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
+            <p><?= esc($row['subject'] . ' · ' . $row['direction']) ?> · версия <?= (int) $row['number'] ?>
+                · <?= $row['archived_at'] !== null ? 'Архив' : ($row['published_at'] === null ? 'Черновик' : 'Опубликована') ?></p>
+        </article>
+    <?php endforeach; ?>
+</section>
+<section class="panel progress-screen">
+    <h2>Создать программу</h2>
+    <form method="post" class="progress-form" action="<?= site_url('teacher/learning/create') ?>">
+        <?= csrf_field() ?><input name="request_key" type="hidden" value="<?= bin2hex(random_bytes(16)) ?>">
+        <?= view('learning/metadata',['data'=>[],'choices'=>$choices]) ?>
+        <button class="button primary" type="submit">Создать черновик</button>
+    </form>
+</section>
+<?= $this->endSection() ?>

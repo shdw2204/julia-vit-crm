@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Libraries\Calendar\Schedule;
+use App\Libraries\Learning\LearningAssignments;
+use App\Libraries\Learning\LearningPrograms;
+use App\Libraries\Learning\LearningResources;
+use App\Libraries\Learning\LearningStore;
+use App\Libraries\UserTimeZone;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use DateTimeImmutable;
+use DomainException;
+
+final class Learning extends BaseController
+{
+    private function identity(string $role): int
+    {
+        if (session('user_role') !== $role) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        return (int) session('user_id');
+    }
+
+    private function param(string $key): int
+    {
+        $raw = $this->request->getGet($key);
+        return is_string($raw) && preg_match('/^[0-9]{1,18}$/D',$raw) ? (int) $raw : 0;
+    }
+
+    private function run(string $fallback, callable $work)
+    {
+        try {
+            return redirect()->to(site_url($work()),303)->with('success','Изменения сохранены.');
+        } catch (DomainException $error) {
+            return redirect()->to(site_url($fallback),303)->withInput()->with('error',$error->getMessage());
+        }
+    }
+
+    public function library(): string
+    {
+        $teacher = $this->identity('teacher');
+        $programs = new LearningPrograms(new LearningStore(db_connect()));
+        return view('learning/library',['rows'=>$programs->library($teacher),'choices'=>$programs->choices()]);
+    }
+
+    public function create()
+    {
+        $teacher = $this->identity('teacher');
+        return $this->run('teacher/learning',fn () => 'teacher/learning/program/' . (new LearningPrograms(new LearningStore(db_connect())))
+            ->create($teacher,$this->request->getPost()));
+    }
+
+    public function program(int $id): string
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $programs = new LearningPrograms($store);
+        $program = $programs->program($teacher,$id);
+        $version = $programs->version($id);
+        $published = $programs->version($id,true);
+        $choices = $programs->choices();
+        $assignments = new LearningAssignments($store);
+        $targets = $published === null ? [] : $assignments->roster($teacher,$published);
+        $nodes = $programs->nodes((int) $version['id']);
+        $files = array_reduce($programs->files((int) $version['id']),static function (array $map, array $file): array {
+            $map[$file['node_key']][] = $file;
+            return $map;
+        },[]);
+        $history = $store->db->table('learning_history')->where(['program_id'=>$id,'assignment_id'=>null])->orderBy('id','DESC')->get(50)->getResultArray();
+        $zone = UserTimeZone::forUser($store->db,$teacher);
+        return view('learning/program',compact('program','version','published','choices','targets','nodes','files','history','zone'));
+    }
+
+    public function changeProgram(int $id, string $action)
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $programs = new LearningPrograms($store);
+        $path = "teacher/learning/program/$id";
+        $form = $this->request->getPost();
+        return $this->run($path,function () use ($teacher,$id,$action,$store,$programs,$path,$form): string {
+            if ($action === 'copy') {
+                return 'teacher/learning/program/' . $programs->create($teacher,$form,$id);
+            }
+            if ($action === 'assign') {
+                $saved = (new LearningAssignments($store))->assign($teacher,$id,$form);
+                return isset($saved['id']) ? 'teacher/learning/plan/' . $saved['id'] : 'teacher/learning/plans?batch=' . $saved['batch'];
+            }
+            if ($action === 'node') {
+                $programs->editNode($teacher,$id,$form,$this->request->getFileMultiple('files') ?? []);
+            } else {
+                $programs->change($teacher,$id,$action,$form);
+            }
+            return $path;
+        });
+    }
+
+    public function plans(string $role): string
+    {
+        $user = $this->identity($role);
+        $teacher = $role === 'teacher';
+        $db = db_connect();
+        $svc = new LearningAssignments(new LearningStore($db));
+        $filters = [];
+        foreach (['student','preparation','group','batch','program'] as $name) {
+            $filters[$name] = $this->param($name);
+        }
+        $today = new DateTimeImmutable('today',UserTimeZone::forUser($db,$user));
+        $zone = $today->getTimezone();
+        $options = $svc->list($user,$teacher,[]);
+        $rows = $svc->list($user,$teacher,$filters);
+        if ($filters['batch'] > 0 && $rows === []) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $summary = ['total'=>0,'done'=>0,'overdue'=>0,'late_done'=>0];
+        foreach ($rows as &$row) {
+            $row['stats'] = $svc->analytics($svc->tree((int) $row['version_id'],(int) $row['id']),$today->format('Y-m-d'),'', $zone);
+            foreach (array_keys($summary) as $key) {
+                $summary[$key] += $row['stats'][$key];
+            }
+        }
+        unset($row);
+        return view('learning/plans',compact('role','teacher','options','rows','filters','summary'));
+    }
+
+    public function plan(string $role, int $id): string
+    {
+        $user = $this->identity($role);
+        $teacher = $role === 'teacher';
+        $store = new LearningStore(db_connect());
+        $svc = new LearningAssignments($store);
+        $plan = $svc->find($user,$teacher,$id);
+        $tree = $svc->tree((int) $plan['version_id'],$id);
+        $zone = UserTimeZone::forUser($store->db,$user);
+        $now = new DateTimeImmutable('today',$zone);
+        $today = $now->format('Y-m-d');
+        $stats = $svc->analytics($tree,$today,'',$zone);
+        $period = ['from'=>$now->modify('-29 days')->format('Y-m-d'),'through'=>$today];
+        $rangeError = null;
+        try {
+            $from = LearningStore::date($this->request->getGet('from')) ?? $period['from'];
+            $through = LearningStore::date($this->request->getGet('through')) ?? $period['through'];
+            $first = Schedule::date($from,$zone);
+            $last = Schedule::date($through,$zone);
+            if ($first > $last || $first->diff($last)->days > 365) {
+                throw new DomainException('Укажите период до 366 календарных дней.');
+            }
+            $period = compact('from','through');
+        } catch (DomainException $e) {
+            $rangeError = $e->getMessage();
+            $first = Schedule::date($period['from'],$zone);
+            $last = Schedule::date($period['through'],$zone);
+        }
+        $transitions = $store->db->table('learning_history')->select('occurred_at,before_state,after_state')->where(['assignment_id'=>$id,'action'=>'progress'])
+            ->where('occurred_at >=',Schedule::utc($first))->where('occurred_at <',Schedule::utc($last->modify('+1 day')))
+            ->orderBy('occurred_at')->get()->getResultArray();
+        $dynamic = [];
+        foreach ($transitions as $row) {
+            $new = json_decode($row['after_state'],true);
+            $old = json_decode($row['before_state'] ?? 'null',true);
+            if (! empty($new['topic']) && ($old['status'] ?? '') !== 'done' && $new['status'] === 'done') {
+                $day = Schedule::fromUtc($row['occurred_at'],$zone)->format('d.m.Y');
+                $dynamic[$day] = ($dynamic[$day] ?? 0) + 1;
+            }
+        }
+        $next = (new LearningPrograms($store))->version((int) $plan['program_id'],true);
+        $events = [];
+        $older = 0;
+        if ($teacher) {
+            $query = $store->db->table('learning_history')->where('assignment_id',$id);
+            if ($this->param('before') > 0) {
+                $query->where('id <',$this->param('before'));
+            }
+            $events = $query->orderBy('id','DESC')->get(51)->getResultArray();
+            if (count($events) > 50) {
+                array_pop($events);
+                $older = (int) $events[49]['id'];
+            }
+        }
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older') + ['service'=>$svc]);
+    }
+
+    public function topic(string $role, int $id, string $key): string
+    {
+        $user = $this->identity($role);
+        $teacher = $role === 'teacher';
+        $store = new LearningStore(db_connect());
+        $svc = new LearningAssignments($store);
+        $plan = $svc->find($user,$teacher,$id);
+        $node = $svc->activeNode($plan,$key);
+        $resources = new LearningResources($store);
+        $links = $resources->links($plan,$key,$teacher);
+        $choices = [];
+        if ($teacher) {
+            foreach (LearningResources::LABELS as $type=>$label) {
+                $choices[$type] = $resources->sources($plan,$type);
+            }
+        }
+        $files = array_filter((new LearningPrograms($store))->files((int) $plan['version_id']),
+            static fn (array $file): bool => $file['node_key'] === $key);
+        $history = $store->db->table('learning_history')->where(['assignment_id'=>$id,'node_key'=>$key])
+            ->orderBy('id','DESC')->get(50)->getResultArray();
+        $zone = UserTimeZone::forUser($store->db,$user);
+        return view('learning/topic',compact('role','teacher','plan','node','links','choices','files','history','zone'));
+    }
+
+    public function changePlan(int $id, string $action, ?string $key = null)
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $plans = new LearningAssignments($store);
+        $url = "teacher/learning/plan/$id" . ($key === null ? '' : "/topic/$key");
+        $input = $this->request->getPost();
+        return $this->run($url,function () use ($teacher,$id,$action,$key,$store,$plans,$url,$input): string {
+            if ($action === 'link') {
+                (new LearningResources($store))->attach($teacher,$id,$key,$input);
+            } elseif ($action === 'mark') {
+                $plans->mark($teacher,$id,$key,$input);
+            } else {
+                $plans->change($teacher,$id,$action,$input);
+            }
+            return $url;
+        });
+    }
+
+    public function download(string $role, int $id, string $key, int $file)
+    {
+        $user = $this->identity($role);
+        $store = new LearningStore(db_connect());
+        $plans = new LearningAssignments($store);
+        $plan = $plans->find($user,$role === 'teacher',$id);
+        $plans->activeNode($plan,$key);
+        return $this->downloadResponse((new LearningResources($store))->file((int) $plan['version_id'],$file,$key));
+    }
+
+    public function previewFile(int $program, int $file)
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $source = new LearningPrograms($store);
+        $source->program($teacher,$program);
+        return $this->downloadResponse((new LearningResources($store))->file((int) $source->version($program)['id'],$file));
+    }
+
+    private function downloadResponse(array $file)
+    {
+        return $this->response->download($file['path'],null)->setFileName($file['display_name'])
+            ->setHeader('X-Content-Type-Options','nosniff')->setHeader('Cache-Control','private, no-store');
+    }
+}
