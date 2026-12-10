@@ -20,6 +20,7 @@ case "$*" in
     *'/actions/workflows/ci.yml/runs'*) printf '{"workflow_runs":[{"head_sha":"%s","conclusion":"success"}]}\n' "$COMMIT" ;;
     *'/environments/staging'*) printf '%s\n' "$REVIEWERS" ;;
     *'/actions/runs/'*'/approvals'*) printf '%s\n' "$APPROVALS" ;;
+    *'/git/ref/heads/main'*) printf '{"object":{"sha":"%s"}}\n' "${MAIN_SHA:-$COMMIT}" ;;
     *) exit 20 ;;
 esac
 STUB
@@ -47,6 +48,7 @@ REVIEWERS='{"protection_rules":[]}' reject verify
 APPROVALS="${APPROVALS/staging/production}" reject approval
 APPROVALS="${APPROVALS/reviewer/Dispatcher}" reject approval
 GITHUB_RUN_ATTEMPT=2 reject approval
+MAIN_SHA=1111111111111111111111111111111111111111 reject approval
 grep -Fq 'if: inputs.target == '\''staging'\''' "$workflow"
 grep -Fq 'transport.sh "$MODE" "$COMMIT" staging' "$workflow"
 grep -Fq 'secrets.CRM_STAGING_SSH_KEY' "$workflow"

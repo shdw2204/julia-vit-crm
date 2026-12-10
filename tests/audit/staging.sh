@@ -133,7 +133,7 @@ exec bash -c "\$SSH_ORIGINAL_COMMAND"
 COMMAND
 printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$mysql" > "$work/bin/mysql"
 printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$dump" > "$work/bin/mysqldump"
-printf '#!/usr/bin/env bash\nexec "%s" --noproxy "*" --cacert "%s" --connect-to "%s:443:127.0.0.1:%s" "$@"\n' \
+printf '#!/usr/bin/env bash\nexec "%s" --disable --noproxy "*" --cacert "%s" --connect-to "%s:443:127.0.0.1:%s" "$@"\n' \
     "$(command -v curl)" "$work/tls.crt" "$domain" "$tls_port" > "$work/bin/curl"
 chmod 700 "$work/ssh-command" "$work/bin/"*
 cat > "$home/.config/julia-vit-crm/deploy.staging.conf" <<CONFIG
@@ -151,8 +151,8 @@ cat > "$work/router.php" <<'PHP'
 clearstatcache(true);
 $public = realpath(getenv('CRM_TEST_LIVE')) . '/public';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if ($path === '/_crm_release.txt') {
-    readfile($public . $path);
+if ($path === '/_crm_release.php') {
+    require $public . $path;
     return;
 }
 $_SERVER['HTTPS'] = 'on';
@@ -178,6 +178,8 @@ tar -cf - -C "$root" app public resources scripts/deploy spark composer.json com
 git -C "$work" add app public resources scripts/deploy spark composer.json composer.lock
 git -C "$work" -c user.email=staging@example.test -c user.name='Staging fixture' commit -qm 'Synthetic staging release'
 sha=$(git -C "$work" rev-parse HEAD)
+# A local edit must not change the script received by SSH for the reviewed SHA.
+printf 'exit 97\n' > "$work/scripts/deploy/release.sh"
 export CRM_SSH_HOST=127.0.0.1 CRM_SSH_PORT="$ssh_port" CRM_SSH_USER="$(id -un)"
 CRM_SSH_KEY=$(cat "$work/ssh-client")
 CRM_SSH_KNOWN_HOSTS="[$CRM_SSH_HOST]:$ssh_port $(cut -d' ' -f1,2 "$work/ssh-host.pub")"
@@ -201,12 +203,20 @@ cp "$live/.env" "$work/good-env"
 sed -i "s/^database.default.database = .*/database.default.database = '$canary'/" "$live/.env"
 expect_failure initialize-staging 'Read-only database and schema checks failed' wrong-db
 cp "$work/good-env" "$live/.env"
+sql "GRANT PROCESS ON *.* TO '$backup_user'@'%';"
+expect_failure initialize-staging 'Backup account privileges are not isolated' excessive-grants
+sql "REVOKE PROCESS ON *.* FROM '$backup_user'@'%';"
+echo 'OK: real MySQL backup user with global PROCESS privilege rejected'
 echo 'OK: wrong DB name and pinned UUID rejected before backups or switching'
 [[ -z "$(ls -A "$home/crm_backups/julia-vit-staging")" && ! -L "$live" ]]
 touch "$work/fail-login"
 expect_failure initialize-staging 'original staging directory restored' initial-rollback
 [[ -d "$live" && ! -L "$live" && ! -e "$shared/.env" && ! -e "$shared/writable" ]]
 [[ "$(sha256sum < "$live/writable/probe")" == "$state_hash" ]]
+shopt -s nullglob
+recovered=("$base"/recovery-*/writable/after-switch)
+[[ "${#recovered[@]}" == 1 && "$(cat "${recovered[0]}")" == 'during failed release' ]]
+[[ ! -e "$live/writable/after-switch" ]]
 rm "$work/fail-login"
 run initialize-staging
 [[ -L "$live" ]]
@@ -217,7 +227,7 @@ for backup in "${initial_backups[@]}"; do
     [[ "$(tar -xOzf "$backup/code.tar.gz" ./.env | sha256sum)" == "$env_hash" ]]
     [[ "$(tar -xOzf "$backup/code.tar.gz" ./writable/uploads/probe | sha256sum)" == "$upload_hash" ]]
 done
-echo 'OK: verified initial snapshots contain .env and uploads, and initial failure restored the plain directory'
+echo 'OK: initial backups include data, failed release state was retained and the original directory was restored'
 
 # The existing stage application account may also be used for the dump.
 sed -i "s/^user=.*/user=$app_user/; s/^password=.*/password=$app_pass/" "$shared/backup.cnf"

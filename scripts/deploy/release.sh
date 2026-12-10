@@ -61,7 +61,7 @@ live="$home/domains/$domain/crm_app/julia_vit_crm"
 origin="https://$domain"
 printf 'Commit: %s\nMode: %s\nURL: %s\n' "$sha" "$mode" "$origin"
 [[ "${CRM_LAYOUT_VERIFIED:-}" == yes ]] || fail 'Confirm the symlink and web/PHP layout on staging first.'
-for tool in realpath stat flock sha256sum tar gzip mysql mysqldump curl cmp; do
+for tool in realpath stat flock sha256sum tar gzip mysql mysqldump curl cmp diff; do
     command -v "$tool" >/dev/null || fail "Missing tool: $tool."
 done
 
@@ -79,6 +79,19 @@ for dir in "$base" "$releases" "$shared" "$backups" "$(dirname "$live")"; do
     safe_dir "$dir" || fail 'Missing or unsafe live parent, release, shared, or backup directory.'
 done
 [[ "$(stat -c '%a' "$base")" == 700 && "$(stat -c '%a' "$backups")" == 700 ]] || fail 'Deployment root and backup directory must be mode 700.'
+if [[ "$target" == staging ]]; then
+    # Also reject links in the opposite direction: production must not depend on staging storage.
+    production_domain="$home/domains/crm.julia-vit-repetitor.ru"
+    production_live="$production_domain/crm_app/julia_vit_crm"
+    for path in "$production_domain" "$production_live" "$production_live/public" "$production_live/.env" "$production_live/writable" \
+        "$home/.crm-deploy/production" "$home/.crm-deploy/production/releases" "$home/.crm-deploy/production/shared" \
+        "$home/.crm-deploy/production/shared/.env" "$home/.crm-deploy/production/shared/writable" "$home/crm_backups/julia-vit-production"; do
+        resolved=$(realpath -m -- "$path") || fail 'Could not verify production path separation.'
+        case "$resolved/" in
+            "$(dirname "$live")/"*|"$base/"*|"$backups/"*) fail 'A production path resolves into staging storage.' ;;
+        esac
+    done
+fi
 if [[ "$mode" != dry-run ]]; then
     [[ "${CRM_WRITES_ENABLED:-}" == yes ]] || fail 'Write operations are disabled on this target.'
 fi
@@ -150,6 +163,8 @@ switch_to() {
 }
 finish() {
     local rc=$?
+    # A second disconnect or cancellation must not interrupt an in-progress rollback.
+    trap '' HUP INT TERM
     trap - EXIT
     set +e
     if (( switch_attempted && ! keep )); then
@@ -172,8 +187,19 @@ finish() {
         fi
     fi
     if (( shared_created && ! keep )); then
-        rm -f -- "$shared/.env"
-        rm -rf -- "$shared/writable"
+        # The candidate may have written sessions or uploads before the failure. Preserve that copy.
+        local recovery="$base/recovery-$backup_id" state_file
+        if mkdir -- "$recovery"; then
+            for state_file in .env writable; do
+                if [[ -e "$shared/$state_file" || -L "$shared/$state_file" ]]; then
+                    mv -T -- "$shared/$state_file" "$recovery/$state_file" ||
+                        printf 'Recovery could not move shared/%s. Leave the staging copy in place.\n' "$state_file" >&2
+                fi
+            done
+            printf 'Rollback data retained in staging recovery-%s.\n' "$backup_id" >&2
+        else
+            printf 'Recovery directory unavailable. Shared staging data was left in place.\n' >&2
+        fi
     fi
     if [[ -n "$link_tmp" ]]; then rm -f -- "$link_tmp"; fi
     if [[ -n "$candidate" && "$keep" == 0 ]]; then rm -rf -- "$candidate"; fi
@@ -261,7 +287,16 @@ if [[ "$mode" == prepare-migration ]]; then
     grep -qx 'schema=pending' "$stage/schema" || fail 'No pending migration to prepare.'
 else
     grep -qx 'schema=ready' "$stage/schema" || fail 'Pending migrations. Use separately approved migration preflight first.'
-    printf '%s\n' "$sha" > "$candidate/public/_crm_release.txt"
+    # Check PHP dispatch as well as symlink resolution. The release ID distinguishes redeploys of the same SHA.
+    printf '%s\n%s\n' "$sha" "${candidate##*/}" > "$stage/release-marker"
+    cat > "$candidate/public/_crm_release.php" <<PHP
+<?php
+require __DIR__ . '/../vendor/autoload.php';
+header('Content-Type: text/plain; charset=UTF-8');
+header('Cache-Control: no-store');
+echo "$sha\n${candidate##*/}\n";
+PHP
+    run_private 'Release probe PHP syntax' "$php_bin" -l "$candidate/public/_crm_release.php"
     # The owner must have validated these permissions and symlink traversal from the HTTP and PHP handlers.
     find "$candidate" -type d -exec chmod 755 {} +
     find "$candidate" -type f -exec chmod a+r {} +
@@ -270,7 +305,10 @@ fi
 backup_tmp=$(mktemp -d "$backups/.pending.XXXXXXXX")
 backup_id="$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}-${backup_tmp##*.}"
 excludes=(--exclude='./.env' --exclude='./writable')
-if (( initializing )); then excludes=(); fi
+if (( initializing )); then
+    safe_tree "$live" || fail 'Initial staging directory changed before backup.'
+    excludes=()
+fi
 run_private 'Back up current files' tar -czf "$backup_tmp/code.tar.gz" "${excludes[@]}" -C "$previous" .
 run_private 'Validate file archive' tar -tzf "$backup_tmp/code.tar.gz"
 grep -qx './spark' "$stage/command.log" || fail 'Code archive is incomplete.'
@@ -310,10 +348,14 @@ if [[ "$mode" == prepare-migration ]]; then
 fi
 
 if (( initializing )); then
-    # Initial user state is published only after both backups have been validated.
-    # The original directory remains intact for rollback and later recovery.
+    # Restore a verification copy of the exact state backed up before touching the live directory.
     mkdir "$stage/user-data"
-    run_private 'Copy staging user data' cp -a -- "$live/.env" "$live/writable" "$stage/user-data/"
+    run_private 'Extract verified staging user data' tar -xzf "$backups/$backup_id/code.tar.gz" \
+        -C "$stage/user-data" --no-same-owner --same-permissions ./.env ./writable
+    private_file "$stage/user-data/.env" && safe_tree "$stage/user-data/writable" &&
+        cmp -s "$live/.env" "$stage/user-data/.env" &&
+        diff -rq --no-dereference -- "$live/writable" "$stage/user-data/writable" > "$stage/user-data.diff" 2>&1 ||
+        fail 'Staging user data changed after the snapshot. Confirm maintenance before retrying.'
     shared_created=1
     mv -T -- "$stage/user-data/.env" "$shared/.env"
     mv -T -- "$stage/user-data/writable" "$shared/writable"
@@ -331,13 +373,13 @@ fi
 switch_to "$candidate" || fail 'Atomic symlink switch failed.'
 check_http() {
     local status
-    status=$(curl --silent --show-error --proto '=https' --max-time 10 --output "$stage/http" --write-out '%{http_code}' \
+    status=$(curl --disable --silent --show-error --proto '=https' --max-time 10 --output "$stage/http" --write-out '%{http_code}' \
         --header 'Cache-Control: no-cache' "$origin/$1?revision=$sha" 2>/dev/null) &&
         [[ "$status" == 200 && -s "$stage/http" ]]
 }
 healthy=0
 for attempt in 1 2 3; do
-    if check_http _crm_release.txt && cmp -s "$stage/http" "$candidate/public/_crm_release.txt" &&
+    if check_http _crm_release.php && cmp -s "$stage/http" "$stage/release-marker" &&
         check_http auth/login && grep -qi '<form' "$stage/http"; then
         healthy=1
         break
@@ -345,7 +387,7 @@ for attempt in 1 2 3; do
     sleep 2
 done
 [[ "$healthy" == 1 ]] || fail 'HTTP health check failed.'
-echo 'OK: HTTP marker and login page'
+echo 'OK: HTTPS PHP release probe and login page'
 run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target" "${CRM_STAGING_MYSQL_UUID:-}"
 grep -qx 'schema=ready' "$stage/command.log" &&
     grep -qx "server_uuid=$uuid" "$stage/command.log" || fail 'Post-switch database state changed.'
