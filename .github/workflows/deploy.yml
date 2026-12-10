@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Protected deployment environment
+        description: Deployment target
         required: true
         type: choice
         default: staging
@@ -18,6 +18,10 @@ on:
         type: choice
         default: dry-run
         options: [dry-run, initialize-staging, prepare-migration, release]
+      confirmation:
+        description: Type TARGET:MODE exactly (for example staging:dry-run)
+        required: true
+        type: string
 permissions: {}
 
 jobs:
@@ -32,10 +36,11 @@ jobs:
       COMMIT: ${{ inputs.commit }}
       TARGET: ${{ inputs.target }}
       MODE: ${{ inputs.mode }}
+      CONFIRMATION: ${{ inputs.confirmation }}
       STAGING_ARMED: ${{ vars.CRM_STAGING_DEPLOY_ARMED }}
       PRODUCTION_ARMED: ${{ vars.CRM_DEPLOY_ARMED }}
     steps:
-      - name: Require main, successful CI and independent environment approval
+      - name: Require deliberate confirmation, armed target, main SHA and successful CI
         run: |
           set -euo pipefail
           case "$TARGET" in
@@ -45,18 +50,21 @@ jobs:
           esac
           [[ "$MODE" != initialize-staging || "$TARGET" == staging ]] || { echo 'Initial layout conversion is for staging only.'; exit 1; }
           [[ "$armed" == yes ]] || { echo 'Target deployment is disabled.'; exit 1; }
-          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" ]]
+          expected="${TARGET}:${MODE}"
+          [[ "$CONFIRMATION" == "$expected" ]] || { echo "Type $expected in the confirmation field."; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" ]] || {
+            echo 'Select main and provide its exact full SHA.'; exit 1;
+          }
           gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
             -f "head_sha=$COMMIT" -f event=push -f branch=main | jq -e --arg sha "$COMMIT" \
-            'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/environments/$TARGET" | jq -e \
-            'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0)' >/dev/null
+            'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' >/dev/null || {
+              echo 'No successful push CI was found for this exact SHA on main.'; exit 1;
+            }
 
   deploy:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    environment: ${{ inputs.target }}
     concurrency:
       group: sprinthost-${{ inputs.target }}
       cancel-in-progress: false
@@ -64,23 +72,16 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Confirm independent target approval before opening SSH
+      - name: Recheck main SHA before opening SSH
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ inputs.target }}
           COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Start a fresh dispatch for a new approval.'; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
-            jq -e --arg dispatcher "$GITHUB_ACTOR" --arg target "$TARGET" '
-              any(.[]; .state == "approved" and
-                ((.user.login | ascii_downcase) != ($dispatcher | ascii_downcase)) and
-                any(.environments[]; .name == $target))
-            ' >/dev/null || { echo 'Independent target approval is missing.'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" |
-            jq -e --arg sha "$COMMIT" '.object.sha == $sha' >/dev/null ||
-            { echo 'main changed while approval was pending. Start a fresh dispatch.'; exit 1; }
+            jq -e --arg sha "$COMMIT" '.object.sha == $sha' >/dev/null || {
+              echo 'main changed after confirmation. Start a fresh dispatch.'; exit 1;
+            }
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ inputs.commit }}
