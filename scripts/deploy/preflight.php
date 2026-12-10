@@ -41,7 +41,36 @@ try {
             $grants[] = reset($row);
         }
         if (! stagingGrantsAreScoped($grants, $expectedDatabase)) {
-            throw new RuntimeException('Staging application grants are not isolated.');
+            throw new RuntimeException('Staging application grants contain unexpected privileges.');
+        }
+
+        // Verify effective isolation on this shared host: reject any additional visible schema.
+        $visibleSchemas = [];
+        foreach ($db->query('SHOW DATABASES')->getResultArray() as $schemaRow) {
+            $visibleSchemas[] = (string) reset($schemaRow);
+        }
+        $allowedSchemas = ['information_schema', 'performance_schema', 'mysql', 'sys', $expectedDatabase];
+        if (array_diff($visibleSchemas, $allowedSchemas) !== []) {
+            throw new RuntimeException('Staging account can see an unexpected database.');
+        }
+        // Probe through the native MySQLi connection so only an explicit MySQL
+        // privilege-denial error counts as proof that production is inaccessible.
+        // Connection, protocol, syntax, and other failures must fail closed.
+        $productionError = 0;
+        try {
+            $productionResult = $db->connID->query('SHOW TABLES FROM `kozer1234_julia_crm`');
+            if ($productionResult !== false) {
+                if ($productionResult instanceof mysqli_result) {
+                    $productionResult->free();
+                }
+                throw new RuntimeException('Staging account can access the production database.');
+            }
+            $productionError = (int) $db->connID->errno;
+        } catch (mysqli_sql_exception $error) {
+            $productionError = (int) $error->getCode();
+        }
+        if (! in_array($productionError, [1044, 1142], true)) {
+            throw new RuntimeException('Production access probe did not return an explicit MySQL privilege denial.');
         }
     }
 

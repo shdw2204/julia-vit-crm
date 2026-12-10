@@ -5,11 +5,13 @@ declare(strict_types=1);
 /** @param iterable<string> $grants */
 function stagingGrantsAreScoped(iterable $grants, string $database): bool
 {
-    // At database level MySQL interprets bare "_" as a wildcard unless partial_revokes is enabled.
-    // Always require escaped underscores so the policy also holds on ordinary shared hosting.
-    $scope = ' ON `' . str_replace('_', '\_', $database) . '`.* TO ';
-    $databaseGrant = '/^GRANT [A-Z_, ]+' . preg_quote($scope, '/') . '/';
+    // Sprinthost may emit bare underscores while partial_revokes is OFF.
+    // Accept only the expected schema grant (escaped or bare), plus global USAGE.
+    $escaped = ' ON `'. str_replace('_', '\\_', $database) . '`.* TO ';
+    $bare = ' ON `' . $database . '`.* TO ';
+    $databaseGrant = '/^GRANT [A-Z_, ]+(?:' . preg_quote($escaped, '/') . '|' . preg_quote($bare, '/') . ')/';
     $scoped = false;
+
     foreach ($grants as $grant) {
         if (str_starts_with($grant, 'GRANT USAGE ON *.* TO ') && ! str_contains($grant, ' WITH ')) {
             continue;

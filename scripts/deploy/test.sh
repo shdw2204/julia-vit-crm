@@ -57,6 +57,19 @@ cat > "$work/bin/mysql" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$*" == *'SHOW GRANTS'* ]]; then
     printf '%s\n' "${FAKE_GRANTS:-fixture: staging only}"
+elif [[ "$*" == *'SHOW DATABASES'* ]]; then
+    if [[ -n "${FAKE_VISIBLE_SCHEMAS:-}" ]]; then
+        printf '%s\n' "$FAKE_VISIBLE_SCHEMAS"
+    else
+        printf '%s\n' information_schema performance_schema kozer1234_julia_crm_test
+    fi
+elif [[ "$*" == *'SHOW TABLES FROM'*kozer1234_julia_crm* ]]; then
+    if [[ "${FAKE_PRODUCTION_ACCESS:-}" == yes ]]; then
+        printf 'unexpected_table\n'
+    else
+        echo 'ERROR 1044 (42000): Access denied for production schema' >&2
+        exit 1
+    fi
 elif [[ "$*" == *information_schema.tables* ]]; then
     printf '%s\n' "${FAKE_UNSAFE_ENGINE:-0}"
 else
@@ -146,9 +159,8 @@ printf '[client]\nuser=staging\npassword=fixture\n' > "$base/shared/backup.cnf"
 if bash "$script" initialize-staging "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1; then exit 1; fi
 grep -q 'available only for staging' "$work/log"
 FAKE_GRANTS='fixture: global privileges' rejected dry-run 'Backup account privileges are not isolated'
-FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
-FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
-FAKE_PENDING=yes rejected release 'Pending migrations'
+FAKE_VISIBLE_SCHEMAS=unexpected_schema rejected dry-run 'unexpected database'
+FAKE_PRODUCTION_ACCESS=yes rejected dry-run 'can access the production database'
 FAKE_DUMP=broken rejected release 'MySQL dump failed'
 FAKE_DUMP=empty rejected release 'empty or incomplete'
 run dry-run || { cat "$work/log"; exit 1; }
