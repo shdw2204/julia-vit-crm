@@ -33,7 +33,8 @@
                 <?php elseif (session('user_role') === 'student'): ?>
                     <a class="nav-link" href="<?= site_url('student/finance') ?>">Мои занятия и пакеты</a>
                 <?php endif; ?>
-                <a class="nav-link disabled" href="#" aria-disabled="true">Уведомления</a>
+                <?php $unread = (new \App\Libraries\Notifications\NotificationStore(db_connect()))->countUnread((int) session('user_id')); ?>
+                <a class="nav-link" href="<?= site_url('notifications') ?>">Уведомления<?= $unread ? ' (' . $unread . ')' : '' ?></a>
                 <a class="nav-link" href="<?= site_url('profile/timezone') ?>">Настройки</a>
             </nav>
             <div class="sidebar-footer">Julia Vit CRM · v0.9.1</div>

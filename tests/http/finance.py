@@ -121,6 +121,43 @@ request(teacher, 'teacher/calendar', contains='Europe/Berlin')
 assert re.search(r'<td>\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', journal)[0] != re.search(r'<td>\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', journal2)[0]
 print('OK: separate accounting timezone and profile display timezone over HTTP')
 
+request(browser(), 'notifications', 302, location='auth/login')
+request(teacher, 'notifications?category=payment', contains='Уведомления преподавателя')
+student_inbox, _ = request(student, 'notifications?category=package', contains='Занятие возвращено в пакет')
+read_path = re.search(r'action="[^"]+(/notifications/[0-9]+/read)"', student_inbox)[1].lstrip('/')
+foreign_form, _ = request(other, 'notifications?category=package', contains='Мои уведомления')
+assert 'Занятие возвращено в пакет' not in foreign_form
+submit(other, read_path, foreign_form)
+student_inbox, _ = request(student, 'notifications?category=package&filter=unread')
+assert read_path in student_inbox
+request(student, read_path, 403, {'no-token': '1'})
+submit(student, read_path.replace('/read', '/hide'), student_inbox)
+hidden, _ = request(student, 'notifications?filter=hidden', contains='Вернуть')
+submit(student, read_path.replace('/read', '/restore'), hidden)
+student_inbox, _ = request(student, 'notifications')
+submit(student, 'notifications/read-all', student_inbox)
+request(student, 'notifications?filter=unread', contains='Здесь пока нет уведомлений')
+request(student, 'student/calendar/100', contains='Проведено')
+request(teacher, 'student/calendar/100', 404)
+request(student, 'student/calendar/999999', 404)
+settings, _ = request(other, 'notifications/settings', contains='Asia/Tokyo')
+submit(other, 'notifications/settings', settings, **{'channels[lesson][email]': '1',
+       'quiet_start': '23:00', 'quiet_end': '07:00', 'user_id': '2'})
+request(other, 'notifications/settings', contains='value="23:00"')
+settings, _ = request(student, 'notifications/settings')
+assert 'value="23:00"' not in settings
+print('OK: notification role views, finance event isolation, CSRF, read, hide, restore, ownership and preferences')
+
+visitor = browser()
+form, _ = request(visitor, 'auth/register')
+token = re.search(r'name="crm_csrf" value="([^"]+)"', form)[1]
+request(visitor, 'auth/register', 200, {'crm_csrf': token, 'full_name': 'Ученик для проверки',
+        'email': 'new-notification-student@example.test', 'password': scope['password'],
+        'confirm_password': scope['password']}, contains='Проверьте электронную почту')
+request(teacher, 'notifications?category=registration', contains='Новая заявка на регистрацию')
+request(student, 'notifications?category=registration', contains='Здесь пока нет уведомлений')
+print('OK: actual account registration publishes only to the assigned teacher')
+
 former_session = browser()
 for cookie in next(handler.cookiejar for handler in teacher.handlers if isinstance(handler, HTTPCookieProcessor)):
     next(handler.cookiejar for handler in former_session.handlers if isinstance(handler, HTTPCookieProcessor)).set_cookie(cookie)

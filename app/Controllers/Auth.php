@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Notifications\NotificationStore;
 use Config\Services;
 
 class Auth extends BaseController
@@ -38,13 +39,14 @@ class Auth extends BaseController
 
         $db->transBegin();
         try {
-            $userId = $db->table('users')->insert([
+            $db->table('users')->insert([
                 'email' => $email,
                 'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
                 'role' => 'student',
                 'status' => 'pending',
                 'timezone' => 'UTC',
-            ], true);
+            ]);
+            $userId = (int) $db->insertID();
 
             $db->table('students')->insert([
                 'user_id' => $userId,
@@ -61,6 +63,10 @@ class Auth extends BaseController
                 'expires_at' => gmdate('Y-m-d H:i:s', time() + 86400),
             ]);
 
+            if ($userId > 0 && $db->transStatus()) {
+                (new NotificationStore($db))->publish([(int) $teacher['id']], "registration:$userId", 'registration',
+                    'Новая заявка на регистрацию', 'Проверьте заявку в списке аккаунтов.', 'accounts');
+            }
             if (! $db->transStatus()) {
                 throw new \RuntimeException('Registration transaction failed.');
             }
@@ -221,6 +227,8 @@ class Auth extends BaseController
         $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
         $db->table('user_sessions')->where('user_id', $row['user_id'])
             ->where('revoked_at', null)->update(['revoked_at' => gmdate('Y-m-d H:i:s')]);
+        (new NotificationStore($db))->publish([(int) $row['user_id']], 'password-reset:' . $row['id'], 'security',
+            'Пароль аккаунта изменён', 'Если это сделали не вы, обратитесь к администратору CRM.', 'sessions', critical: true);
         $db->transCommit();
 
         return view('auth/message', ['title' => 'Пароль изменён', 'message' => 'Теперь можно войти с новым паролем.']);

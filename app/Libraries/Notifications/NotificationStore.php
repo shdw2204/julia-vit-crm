@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Libraries\Notifications;
+
+use CodeIgniter\Database\BaseConnection;
+use DomainException;
+use RuntimeException;
+
+final class NotificationStore
+{
+    public const CATEGORIES = [
+        'lesson' => 'Занятия', 'payment' => 'Оплаты', 'package' => 'Пакеты занятий',
+        'homework' => 'Домашние задания', 'results' => 'Успеваемость', 'feedback' => 'Обратная связь',
+        'registration' => 'Регистрация', 'security' => 'Безопасность',
+    ];
+    public const CHANNELS = ['internal' => 'В CRM', 'email' => 'Email', 'external' => 'Внешний канал'];
+
+    public function __construct(public readonly BaseConnection $db)
+    {
+    }
+
+    public function transaction(callable $work): mixed
+    {
+        if (! $this->db->transBegin()) {
+            throw new RuntimeException('Cannot begin notification transaction.');
+        }
+        try {
+            $result = $work();
+            if (! $this->db->transStatus() || ! $this->db->transCommit()) {
+                throw new RuntimeException('Cannot commit notification transaction.');
+            }
+            return $result;
+        } catch (\Throwable $error) {
+            $this->db->transRollback();
+            $this->db->resetTransStatus();
+            throw $error;
+        }
+    }
+
+    /** Publish within the caller's business transaction. Keys identify a stable source event. */
+    public function publish(
+        array $recipients,
+        string $key,
+        string $category,
+        string $title,
+        string $message,
+        ?string $object = null,
+        ?int $objectId = null,
+        bool $critical = false,
+        ?string $reminderStart = null,
+        ?string $reminderExpires = null,
+    ): void {
+        if (! isset(self::CATEGORIES[$category]) || ($critical && $category !== 'security')
+            || mb_strlen($title) > 180 || mb_strlen($message) > 1000
+            || ($object !== null && ! in_array($object, ['lesson', 'finance', 'payment', 'accounts', 'sessions'], true))) {
+            throw new DomainException('Invalid notification.');
+        }
+
+        // Stable write order limits deadlocks when the same event targets several users.
+        $recipients = array_unique(array_map('intval', $recipients));
+        sort($recipients, SORT_NUMERIC);
+        $now = time();
+        foreach ($recipients as $user) {
+            if ($user <= 0) {
+                continue;
+            }
+            $prefs = $this->preferences($user);
+            $event = hash('sha256', $key);
+            $this->write(
+                'INSERT INTO notification_inbox
+                 (user_id,event_key,category,title,message,object_type,object_id,critical,in_app,created_at,reminder_start,reminder_expires)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id',
+                [$user, $event, $category, $title, $message, $object, $objectId, (int) $critical,
+                    (int) ($critical || $prefs['channels'][$category]['internal']), self::utc($now), $reminderStart, $reminderExpires],
+            );
+            if ($this->db->affectedRows() !== 1) {
+                continue;
+            }
+            $id = (int) $this->db->insertID();
+            if ($critical || $prefs['channels'][$category]['internal']) {
+                $this->write(
+                    "INSERT INTO notification_deliveries (notification_id,channel,status,available_at) VALUES (?,'internal','sent',?)",
+                    [$id, self::utc($now)],
+                );
+                $this->write(
+                    "INSERT INTO notification_delivery_log (delivery_id,occurred_at,outcome,attempt) VALUES (?,?,'sent',0)",
+                    [(int) $this->db->insertID(), self::utc($now)],
+                );
+            }
+            foreach (['email', 'external'] as $channel) {
+                $enabled = $critical ? $channel === 'email' : $prefs['channels'][$category][$channel];
+                if ($enabled) {
+                    $this->write(
+                        'INSERT INTO notification_deliveries (notification_id,channel,available_at) VALUES (?,?,?)',
+                        [$id, $channel, self::utc($now + ($critical || $reminderStart !== null ? 0 : 300))],
+                    );
+                }
+            }
+        }
+    }
+
+    public static function utc(int $time): string
+    {
+        return gmdate('Y-m-d H:i:s', $time);
+    }
+
+    public function preferences(int $user): array
+    {
+        $row = $this->db->table('notification_preferences')->where('user_id', $user)->get()->getRowArray();
+        $saved = json_decode($row['channels'] ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+        $channels = [];
+        foreach (self::CATEGORIES as $category => $_) {
+            foreach (self::CHANNELS as $channel => $_label) {
+                $channels[$category][$channel] = $saved[$category][$channel] ?? ($channel === 'internal');
+            }
+        }
+        return ['channels' => $channels, 'quiet_start' => $row['quiet_start'] ?? null, 'quiet_end' => $row['quiet_end'] ?? null];
+    }
+
+    public function savePreferences(int $user, array $input, string $start, string $end): void
+    {
+        if (($start === '') !== ($end === '') || ($start !== '' &&
+            (! preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $start)
+             || ! preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $end) || $start === $end))) {
+            throw new DomainException('Укажите разные время начала и окончания тихих часов или оставьте оба поля пустыми.');
+        }
+        $settings = [];
+        foreach (self::CATEGORIES as $category => $_) {
+            foreach (self::CHANNELS as $channel => $_label) {
+                $settings[$category][$channel] = ($input[$category][$channel] ?? null) === '1';
+            }
+        }
+        $this->write(
+            'INSERT INTO notification_preferences (user_id,channels,quiet_start,quiet_end) VALUES (?,?,?,?)
+             ON DUPLICATE KEY UPDATE channels=?,quiet_start=?,quiet_end=?',
+            [$user, json_encode($settings, JSON_THROW_ON_ERROR), $start ?: null, $end ?: null,
+                json_encode($settings, JSON_THROW_ON_ERROR), $start ?: null, $end ?: null],
+        );
+    }
+
+    public function countUnread(int $user): int
+    {
+        return $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1,
+            'hidden_at' => null, 'read_at' => null])->countAllResults();
+    }
+
+    public function history(int $user, string $category, string $filter, int $before): array
+    {
+        $query = $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1]);
+        if (isset(self::CATEGORIES[$category])) {
+            $query->where('category', $category);
+        }
+        if ($filter === 'hidden') {
+            $query->where('hidden_at IS NOT NULL', null, false);
+        } else {
+            $query->where('hidden_at', null);
+            if ($filter === 'unread') {
+                $query->where('read_at', null);
+            }
+        }
+        if ($before > 0) {
+            $query->where('id <', $before);
+        }
+        return $query->orderBy('id', 'DESC')->limit(31)->get()->getResultArray();
+    }
+
+    public static function link(array $row, bool $teacher): ?string
+    {
+        return match ($row['object_type']) {
+            'lesson' => ($teacher ? 'teacher/calendar/' : 'student/calendar/') . (int) $row['object_id'],
+            'finance' => $teacher ? 'teacher/finance' : 'student/finance',
+            'payment' => $teacher ? 'teacher/finance/payment/' . (int) $row['object_id'] : 'student/finance',
+            'accounts' => $teacher ? 'teacher/accounts' : null,
+            'sessions' => 'profile/timezone',
+            default => null,
+        };
+    }
+
+    public function deliveryStates(int $user, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->db->table('notification_deliveries d')->select('d.notification_id,d.channel,d.status')
+            ->join('notification_inbox n', 'n.id=d.notification_id')
+            ->where('n.user_id', $user)->whereIn('d.notification_id', $ids)->get()->getResultArray();
+        $states = [];
+        foreach ($rows as $row) {
+            $states[$row['notification_id']][$row['channel']] = $row['status'];
+        }
+        return $states;
+    }
+
+    public function change(int $user, ?int $id, string $action): void
+    {
+        [$where, $values] = match ($action) {
+            'read' => ['read_at IS NULL AND hidden_at IS NULL', 'read_at=?'],
+            'hide' => ['hidden_at IS NULL', 'hidden_at=?'],
+            'restore' => ['hidden_at IS NOT NULL', 'hidden_at=NULL'],
+            default => throw new DomainException('Invalid notification operation.'),
+        };
+        $args = $action === 'restore' ? [] : [self::utc(time())];
+        $sql = "UPDATE notification_inbox SET $values WHERE user_id=? AND in_app=1 AND $where";
+        $args[] = $user;
+        if ($id !== null) {
+            $sql .= ' AND id=?';
+            $args[] = $id;
+        }
+        $this->write($sql, $args);
+    }
+
+    public function write(string $sql, array $args = []): void
+    {
+        if ($this->db->query($sql, $args) === false) {
+            throw new RuntimeException('Notification database write failed.');
+        }
+    }
+}

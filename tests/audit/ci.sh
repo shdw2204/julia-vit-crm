@@ -55,7 +55,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http; do
+for suffix in calendar finance http notifications; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -121,6 +121,10 @@ participant=$("$php_bin" tests/audit/race.php setup 2>> "$raw")
 bash tests/audit/race.sh "$php_bin" tests/audit/race.php "$participant" "$scratch/race" >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='debit' AND participant_id=$participant" -BN "$db_name")" == 1 ]]
 echo 'OK: concurrent debit creates only one ledger entry.' >> "$raw"
+
+env_for notifications
+migrate
+app tests/database/notification_smoke.php "$db_name"
 
 # Also exercise the driver's production spelling with the real web stack.
 env_for http 'App\Database\MySQLi'

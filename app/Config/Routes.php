@@ -4,6 +4,14 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
+$routes->get('student/calendar/(:num)', 'Notifications::lesson/$1', ['filter'=>'auth']);
+$routes->group('notifications', ['filter'=>'auth'], static function ($routes) {
+    $routes->get('', 'Notifications::index');
+    $routes->get('settings', 'Notifications::settings');
+    $routes->post('settings', 'Notifications::save');
+    $routes->post('read-all', 'Notifications::readAll');
+    $routes->post('(:num)/(read|hide|restore)', 'Notifications::state/$1/$2');
+});
 $routes->get('student/finance', 'Finance::student', ['filter'=>'auth']);
 $routes->post('student/finance/notifications/(:num)/read', 'Finance::readNotice/$1', ['filter'=>'auth']);
 $routes->get('auth/register', 'Auth::register');

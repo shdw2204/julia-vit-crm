@@ -147,12 +147,15 @@ mysql_dump "${prefix}_old" > "$scratch/baseline.sql"
 mysql "${prefix}_upgrade" < "$scratch/baseline.sql"
 env_for "$current" upgrade
 migration_018="$current/app/Database/Migrations/2026-01-01-000018_AddCalendarAndFinanceTimeZones.php"
+migration_019="$current/app/Database/Migrations/2026-01-01-000019_CreateNotifications.php"
 mv "$migration_018" "$scratch/018.php"
+mv "$migration_019" "$scratch/019.php"
 app spark migrate
 assert_migration upgrade 2026-01-01-000017
 echo 'Checkpoint: v0.8 → v0.9 (017)'
 app tests/audit/compare.php "${prefix}_old" "${prefix}_upgrade"
 mv "$scratch/018.php" "$migration_018"
+mv "$scratch/019.php" "$migration_019"
 app spark migrate
 assert_migration upgrade 2026-01-01-000018
 echo 'Checkpoint: v0.9.1 (018)'

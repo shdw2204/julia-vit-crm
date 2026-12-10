@@ -113,10 +113,13 @@ final class FinanceStore
         if (isset($values['details'])) {
             $values['details'] = $this->json($values['details']);
         }
-        return $this->insert('finance_ledger', $values + [
+        $ledger = $this->insert('finance_ledger', $values + [
             'kind' => $kind, 'actor_id' => $actor, 'reason' => $reason,
             'occurred_at' => $this->timestamp, 'effective_on' => $this->today,
         ]);
+        (new \App\Libraries\Notifications\NotificationEvents(new \App\Libraries\Notifications\NotificationStore($this->db)))
+            ->finance($ledger, $kind, $values);
+        return $ledger;
     }
 
     public function notice(int $preparation, int $event, string $kind, ?int $remaining = null): void
@@ -124,6 +127,10 @@ final class FinanceStore
         $this->insert('finance_notifications', [
             'preparation_id' => $preparation, 'ledger_id' => $event, 'kind' => $kind, 'remaining' => $remaining,
         ]);
+        if ($kind === 'remaining' && $remaining !== null) {
+            (new \App\Libraries\Notifications\NotificationEvents(new \App\Libraries\Notifications\NotificationStore($this->db)))
+                ->remaining($preparation, $event, $remaining);
+        }
     }
 
     public function text(array $input, string $field, int $limit = 255): string
