@@ -6,23 +6,59 @@
 
 Календарь, финансы и HTTP выполняются в трёх схемах с отдельным случайным пользователем и случайным паролем. На сервисе MySQL задан глобальный пояс `+05:00`, приложение должно получить `+00:00` с обоими поддерживаемыми написаниями драйвера. Тесты покрывают миграции с нуля, DST, финансовые транзакции, гонку списаний, HTTP-авторизацию и изоляцию данных учащихся. При ошибке доступен очищенный лог `crm-ci-diagnostics` на семь дней.
 
-Полный аудит обновлений, восстановления и ограниченных прав `TRIGGER` выполняется отдельно через `tests/audit/run.sh` на изолированной MySQL. Подготовьте ZIP версий v0.8 и v0.9 из проверенных исходников и синтетические записи из тестового набора. Храните эти архивы вне репозитория и передайте их путями согласно [инструкции аудита](V0.9_AUDIT.md). Для CI всегда используйте синтетические данные.
+Полный аудит обновлений, восстановления и ограниченных прав `TRIGGER` выполняется отдельно через `tests/audit/run.sh` на изолированной MySQL. Для CI всегда используйте синтетические данные.
 
-## Настройка выпуска
+## Важное ограничение GitHub Free
 
-В Settings → Environments создайте отдельные окружения `staging` и `production`. Для каждого разрешите только `main`, включите Required reviewers, Prevent self-review и запретите административный обход. Workflow сверяет правила выбранного окружения и подтверждение независимого reviewer для этого же окружения. Если правило недоступно на тарифе приватного репозитория или API его не возвращает, выбранная цель остаётся заблокированной. [Правила GitHub Environments](https://docs.github.com/actions/deployment/targeting-different-environments/managing-environments-for-deployment)
+Репозиторий остаётся **private**. На GitHub Free для private-репозитория недоступны GitHub Environments, environment secrets/variables, deployment branch rules и required reviewers. Поэтому deploy workflow намеренно **не использует** `environment:`, API Environments или API approvals. Нельзя считать старые staging environment secrets действующими: перенесите значения в Repository secrets и Repository variables.
 
-| Область | Staging | Production |
-|---|---|---|
-| Repository variable | `CRM_STAGING_DEPLOY_ARMED` | `CRM_DEPLOY_ARMED` |
-| Environment variables | `CRM_STAGING_SSH_HOST`, `CRM_STAGING_SSH_USER`, `CRM_STAGING_SSH_PORT` | `CRM_SSH_HOST`, `CRM_SSH_USER`, `CRM_SSH_PORT` |
-| Environment secrets | `CRM_STAGING_SSH_KEY`, `CRM_STAGING_SSH_KNOWN_HOSTS` | `CRM_SSH_KEY`, `CRM_SSH_KNOWN_HOSTS` |
+Это не полноценное независимое подтверждение вторым человеком. Вместо него используется явный ручной запуск `workflow_dispatch`, обязательная строка подтверждения `TARGET:MODE`, выключатель `CRM_STAGING_DEPLOY_ARMED=yes`, точное совпадение полного SHA с текущим `main`, успешный push CI для этого SHA и повторная проверка SHA перед SSH. Такой механизм защищает от случайного запуска, но не заменяет независимого reviewer. Production должен оставаться выключенным до отдельной настройки.
 
-На одном аккаунте Sprinthost допустим один SSH-пользователь. Используйте разные ключи, настройки и секреты для каждого окружения. Ключ staging создаётся отдельно, его known_hosts сверяется по доверенному каналу. Один Unix-пользователь сохраняет доступ к обоим сайтам, поэтому компрометация SSH-аккаунта остаётся риском для production. Порт по умолчанию 22. Переменная выбранной цели должна иметь значение `yes` после её отдельной настройки. Для проверки staging достаточно настроить только staging-переменную. Workflow не подставляет production-значения при отсутствии staging-секретов.
+## Настройки GitHub Actions
 
-После подготовки staging по [инструкции Sprinthost](SPRINTHOST_DEPLOYMENT.md) выберите `Actions → Deploy Sprinthost → Run workflow`, ветку `main`, цель `staging`, полный SHA успешного push CI и режим `initialize-staging`, если приложение ещё в обычном каталоге. Этот режим только для staging и требует окна обслуживания. После конвертации сначала проверьте `dry-run`, затем запросите независимое подтверждение нового запуска для `release`. После подтверждения workflow ещё раз проверяет текущий SHA `main` перед SSH. Если ветка обновилась во время ожидания, запустите новый dispatch для нового подтверждения. Список фактических проверок приведён в [отчёте staging](STAGING_TEST_REPORT.md).
+Откройте Settings → Secrets and variables → Actions.
 
-- Провал CI до smoke-тестов виден в логе соответствующего шага. При провале smoke скачайте очищенный артефакт.
-- Ошибка `Get an environment` означает, что workflow не может подтвердить настройку защиты. Проверьте Environment, план и доступ API.
+### Repository secrets
+
+| Secret | Назначение |
+|---|---|
+| `CRM_STAGING_SSH_KEY` | Полный приватный OpenSSH-ключ staging, включая BEGIN/END |
+| `CRM_STAGING_SSH_KNOWN_HOSTS` | Проверенная строка known_hosts для SSH-сервера staging |
+| `CRM_SSH_KEY` | Production-ключ; не добавлять, пока production не готов |
+| `CRM_SSH_KNOWN_HOSTS` | Production known_hosts; не добавлять, пока production не готов |
+
+### Repository variables
+
+| Variable | Значение |
+|---|---|
+| `CRM_STAGING_SSH_HOST` | `141.8.192.109` |
+| `CRM_STAGING_SSH_PORT` | `22` |
+| `CRM_STAGING_SSH_USER` | `kozer1234` |
+| `CRM_STAGING_DEPLOY_ARMED` | `yes` только на время осознанной работы со staging; иначе `no` |
+| `CRM_DEPLOY_ARMED` | Не создавать или оставить `no` до отдельного решения по production |
+| `CRM_SSH_HOST`, `CRM_SSH_PORT`, `CRM_SSH_USER` | Не создавать до отдельной настройки production |
+
+Секреты и переменные, ранее добавленные в Environments `staging` или `production`, на GitHub Free в private-репозитории не доступны workflow. После проверки переноса их можно удалить из Environments; сами Environments не используются.
+
+## Ручной запуск staging
+
+1. Убедитесь, что в Repository secrets и Repository variables присутствуют staging-значения из таблиц выше.
+2. Откройте Actions → Deploy Sprinthost → Run workflow.
+3. Выберите branch `main`, target `staging`, режим и полный SHA текущего `main`, для которого прошёл push CI.
+4. В поле confirmation введите точное сочетание:
+   - `staging:dry-run`
+   - `staging:initialize-staging`
+   - `staging:prepare-migration`
+   - `staging:release`
+5. Начинайте с `dry-run`. `initialize-staging` требует согласованного окна обслуживания и остановленных записей staging. `release` разрешён только после проверки layout, резервной копии и восстановления.
+6. Workflow проверяет CI, SHA, флаг активации и подтверждение до подключения. Перед SSH SHA `main` проверяется повторно. Для нового запуска после изменения `main` нужно заново выбрать актуальный SHA и ввести подтверждение.
+
+Для production используются отдельные repository secrets/variables и строка `production:MODE`, но не включайте `CRM_DEPLOY_ARMED=yes` и не добавляйте production credentials до отдельной проверки.
+
+## Ограничения безопасности
+
+Строка подтверждения — защита от случайного клика, а не независимое одобрение. Любой, кто имеет право менять workflow и запускать Actions с доступом к repository secrets, потенциально может инициировать выпуск. Защищайте доступ к репозиторию, включите 2FA и branch protection/ruleset для `main`, требуйте CI и review PR. SSH host key должен быть получен и проверен по доверенному каналу. На Sprinthost оба сайта используют один Unix-аккаунт, поэтому компрометация этого аккаунта остаётся риском для production.
+
+- Провал CI виден в логе соответствующего шага. При провале smoke скачайте очищенный артефакт `crm-ci-diagnostics`.
 - При отказе SSH проверьте пользователя, порт и отпечаток ключа хоста по доверенному каналу.
 - При несовпадении базы или схемы остановите выпуск и проверьте локально `.env`, `backup.cnf` и историю миграций.
