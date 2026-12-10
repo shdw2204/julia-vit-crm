@@ -159,7 +159,9 @@ printf '[client]\nuser=staging\npassword=fixture\n' > "$base/shared/backup.cnf"
 if bash "$script" initialize-staging "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1; then exit 1; fi
 grep -q 'available only for staging' "$work/log"
 FAKE_GRANTS='fixture: global privileges' rejected dry-run 'Backup account privileges are not isolated'
-FAKE_VISIBLE_SCHEMAS=FAKE_DUMP=broken rejected release 'MySQL dump failed'
+FAKE_VISIBLE_SCHEMAS=unexpected_schema rejected dry-run 'unexpected database'
+FAKE_PRODUCTION_ACCESS=yes rejected dry-run 'can access the production database'
+FAKE_DUMP=broken rejected release 'MySQL dump failed'
 FAKE_DUMP=empty rejected release 'empty or incomplete'
 run dry-run || { cat "$work/log"; exit 1; }
 unchanged
