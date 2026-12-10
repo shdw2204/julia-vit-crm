@@ -8,7 +8,7 @@ CRM для репетитора Julia Vit. Модульный монолит н�
 
 1. Установите PHP 8.4 с расширениями `intl`, `mbstring`, `mysqli`, `curl` и `xml`, Composer 2 и MySQL 8.0.16 или новее. Для проверки схемы требуется `pdo_mysql`.
 2. Выполните `composer install`. Готовые CSS включены в проект. Для пересборки основных стилей используйте `npm install` и `npm run build:css`. Стили календаря находятся в отдельном файле `public/assets/css/calendar.css`.
-3. Скопируйте `.env.example` в `.env`. Укажите отдельную тестовую базу MySQL, URL приложения, часовой пояс календаря и параметры отправки email. Настройте время сессий MySQL на UTC.
+3. Скопируйте `.env.example` в `.env`. Укажите отдельную тестовую базу MySQL, URL приложения, часовой пояс календаря и параметры отправки email. Сохраните `database.default.DBDriver = MySQLi` и проверьте UTC-сессию командой `php spark crm:db-session-check`.
 4. Выполните `php spark migrate:status` и `php spark migrate` на тестовой базе. Для обновления существующей базы соблюдайте порядок из раздела «Миграции и обновление» в документации календаря.
 5. Создайте первый аккаунт преподавателя через `php spark crm:create-teacher`. Команда читает `CRM_TEACHER_EMAIL` и `CRM_TEACHER_PASSWORD`. Для входа нужен одноразовый код по email.
 6. Для локального запуска выполните `php spark serve`. Document root веб-сервера должен указывать на `public/`, а PHP должен иметь права записи в `writable/`.
@@ -23,6 +23,7 @@ CRM для репетитора Julia Vit. Модульный монолит н�
 
 - [Воспроизводимые проверки, миграция и часовые пояса](docs/operations/V0.9_AUDIT.md)
 - [Оставшиеся проверки на хостинге](docs/operations/V0.9_HOSTING.md)
+- [Диагностика MySQLi и безопасное развёртывание](docs/operations/UTC_SESSION_DEPLOYMENT.md)
 
 ## Архитектурная документация
 

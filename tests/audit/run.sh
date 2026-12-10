@@ -11,8 +11,8 @@ php_bin="${CRM_AUDIT_PHP:-php}"
 composer_bin="${CRM_AUDIT_COMPOSER:-composer}"
 mysql_bin="${CRM_AUDIT_MYSQL:-mysql}"
 dump_bin="${CRM_AUDIT_MYSQLDUMP:-mysqldump}"
-mysql() { "$mysql_bin" --defaults-extra-file="$mysql_cnf" "$@"; }
-mysql_dump() { "$dump_bin" --defaults-extra-file="$mysql_cnf" --single-transaction --no-tablespaces "$@"; }
+mysql() { "$mysql_bin" --defaults-extra-file="$mysql_cnf" --default-character-set=utf8mb4 "$@"; }
+mysql_dump() { "$dump_bin" --defaults-extra-file="$mysql_cnf" --single-transaction --no-tablespaces --routines --triggers --events --set-gtid-purged=OFF "$@"; }
 db_host="${CRM_AUDIT_DB_HOST:-127.0.0.1}"
 db_port="${CRM_AUDIT_DB_PORT:-3306}"
 http_port="${CRM_AUDIT_HTTP_PORT:-18080}"
@@ -24,7 +24,7 @@ prefix="crm_audit_$("$php_bin" -r 'echo bin2hex(random_bytes(5));')"
 db_user="$prefix"
 db_pass="$("$php_bin" -r 'echo bin2hex(random_bytes(16));')"
 schemas=(calendar finance old upgrade restored restricted http)
-if [[ -n "$previous_finance" ]]; then schemas+=(oldfinance upgradedfinance); fi
+if [[ -n "$previous_finance" ]]; then schemas+=(oldfinance upgradedfinance restoredfinance); fi
 created=()
 http_pid=''
 user_created=0
@@ -83,6 +83,34 @@ EOF
 }
 app() { (cd "$current" && "$php_bin" "$@"); }
 db_count() { mysql -BN "${prefix}_$1" -e "$2"; }
+add_backup_probes() {
+    mysql "${prefix}_$1" <<'SQL'
+CREATE PROCEDURE crm_audit_backup_probe() SELECT 'crm-audit-restored';
+CREATE EVENT crm_audit_backup_event ON SCHEDULE EVERY 1 DAY DISABLE DO SELECT 'crm-audit-restored';
+SQL
+}
+object_manifest() {
+    mysql -BN "${prefix}_$1" <<'SQL'
+SELECT TRIGGER_NAME, EVENT_MANIPULATION, ACTION_TIMING, ACTION_ORDER, EVENT_OBJECT_TABLE,
+       DEFINER, SQL_MODE, HEX(ACTION_STATEMENT)
+  FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() ORDER BY TRIGGER_NAME;
+SELECT ROUTINE_NAME, ROUTINE_TYPE, DEFINER, SQL_MODE, HEX(ROUTINE_DEFINITION)
+  FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE() ORDER BY ROUTINE_NAME;
+SELECT EVENT_NAME, STATUS, DEFINER, SQL_MODE, HEX(EVENT_DEFINITION), INTERVAL_VALUE, INTERVAL_FIELD
+  FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE() ORDER BY EVENT_NAME;
+SQL
+}
+assert_backup_objects() {
+    local triggers
+    object_manifest "$1" > "$scratch/objects.before"
+    object_manifest "$2" > "$scratch/objects.after"
+    cmp "$scratch/objects.before" "$scratch/objects.after"
+    triggers=$(db_count "$2" 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
+    [[ "$triggers" -gt 0 ]]
+    [[ "$(db_count "$2" 'CALL crm_audit_backup_probe()')" == crm-audit-restored ]]
+    [[ "$(db_count "$2" "SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA=DATABASE() AND EVENT_NAME='crm_audit_backup_event' AND STATUS='DISABLED'")" == 1 ]]
+    printf 'OK: restored %s triggers, callable procedure and disabled event (%s → %s)\n' "$triggers" "$1" "$2"
+}
 assert_migration() {
     local schema=$1
     local version=$2
@@ -94,6 +122,7 @@ find "$current"/{app,public,tests} -name '*.php' -print0 | xargs -0 -n1 "$php_bi
 printf 'OK: PHP lint passed for %s files\n' "$(wc -l < "$scratch/lint.log")"
 
 env_for "$current" calendar
+app spark crm:db-session-check
 app spark migrate
 assert_migration calendar 2026-01-01-000018
 DB_NAME="${prefix}_calendar" app tests/database/schema_smoke.php
@@ -106,11 +135,7 @@ app tests/database/finance_smoke.php "${prefix}_finance"
 app spark crm:finance-check
 participant="$(app tests/audit/race.php setup)"
 [[ "$participant" =~ ^[0-9]+$ ]]
-app tests/audit/race.php "$participant" > "$scratch/race1" & first=$!
-app tests/audit/race.php "$participant" > "$scratch/race2" & second=$!
-wait "$first" "$second"
-cmp "$scratch/race1" "$scratch/race2"
-[[ "$(cat "$scratch/race1")" =~ ^[0-9]+$ ]]
+bash "$current/tests/audit/race.sh" "$php_bin" "$current/tests/audit/race.php" "$participant" "$scratch/race"
 [[ "$(db_count finance "SELECT COUNT(*) FROM finance_ledger WHERE kind='debit' AND participant_id=$participant")" == 1 ]]
 echo 'OK: two PHP processes did not debit the same participant twice'
 
@@ -136,16 +161,30 @@ app tests/audit/compare.php "${prefix}_old" "${prefix}_upgrade"
 [[ "$(db_count upgrade "SELECT COUNT(*) FROM users WHERE timezone='Europe/Berlin'")" == 1 ]]
 [[ "$(db_count upgrade "SELECT COUNT(*) FROM calendar_series WHERE timezone='Asia/Tokyo'")" == 1 ]]
 mysql "${prefix}_upgrade" -e "UPDATE crm_time_settings SET finance_timezone='America/New_York' WHERE id=1"
+add_backup_probes upgrade
 mysql_dump "${prefix}_upgrade" > "$scratch/audit.sql"
 mysql "${prefix}_restored" < "$scratch/audit.sql"
 app tests/audit/compare.php "${prefix}_upgrade" "${prefix}_restored"
+assert_backup_objects upgrade restored
 [[ "$(db_count restored "SELECT COUNT(*) FROM crm_time_settings WHERE finance_timezone='America/New_York'")" == 1 ]]
 
 if [[ -n "$previous_finance" ]]; then
     env_for "$old_finance" oldfinance
     (cd "$old_finance" && "$php_bin" spark migrate && "$php_bin" tests/database/finance_smoke.php "${prefix}_oldfinance")
     assert_migration oldfinance 2026-01-01-000017
+    add_backup_probes oldfinance
     mysql_dump "${prefix}_oldfinance" > "$scratch/finance-v09.sql"
+    mysql "${prefix}_restoredfinance" < "$scratch/finance-v09.sql"
+    app tests/audit/compare.php "${prefix}_oldfinance" "${prefix}_restoredfinance"
+    assert_backup_objects oldfinance restoredfinance
+    ledger_count=$(db_count restoredfinance 'SELECT COUNT(*) FROM finance_ledger')
+    [[ "$ledger_count" -gt 0 ]]
+    if mysql "${prefix}_restoredfinance" -e 'UPDATE finance_ledger SET reason=reason ORDER BY id LIMIT 1' > "$scratch/restore-guard.log" 2>&1; then
+        echo 'A restored immutable ledger accepted an UPDATE.' >&2
+        exit 1
+    fi
+    grep -q 'Financial facts are immutable' "$scratch/restore-guard.log"
+    printf 'OK: %s finance ledger rows restored and journal immutability still enforced\n' "$ledger_count"
     mysql "${prefix}_upgradedfinance" < "$scratch/finance-v09.sql"
     env_for "$current" upgradedfinance
     app spark migrate
@@ -165,7 +204,7 @@ echo 'OK: denied TRIGGER permission did not leave financial tables or the prefli
 env_for "$current" http
 app spark migrate
 assert_migration http 2026-01-01-000018
-mysql "${prefix}_http" < "$current/tests/http/fixture.sql"
+mysql "${prefix}_http" < "$current/tests/http/fixture.sql.example"
 mock_hash="$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')"
 mysql "${prefix}_http" -e "UPDATE users SET password_hash='$mock_hash'"
 cat > "$scratch/http/sendmail" <<'MAIL'

@@ -1,0 +1,16 @@
+INSERT INTO users (id,email,password_hash,role,status,email_verified_at)
+VALUES (1,'teacher@example.test','placeholder','teacher','active',UTC_TIMESTAMP()),
+       (2,'student@example.test','placeholder','student','active',UTC_TIMESTAMP()),
+       (3,'other@example.test','placeholder','student','active',UTC_TIMESTAMP());
+INSERT INTO students (id,full_name,created_by) VALUES (10,'Анна',1),(11,'Ольга',1),(12,'Игорь',1);
+INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
+VALUES (11,10,1,1,2027,'group',1),(12,11,1,1,2027,'group',1),(13,12,1,1,2027,'individual',1);
+INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status) VALUES (25,1,1,2027,'Тестовая группа','active');
+INSERT INTO group_memberships (group_id,preparation_id,student_id,joined_at,created_by)
+VALUES (25,11,10,UTC_TIMESTAMP()-INTERVAL 30 DAY,1),(25,12,11,UTC_TIMESTAMP()-INTERVAL 23 DAY,1);
+INSERT INTO calendar_entries (id,type,title,group_id,starts_at,ends_at,status)
+VALUES (100,'lesson','Прошедшее занятие',25, UTC_TIMESTAMP()-INTERVAL 5 DAY,UTC_TIMESTAMP()-INTERVAL 4 DAY,'scheduled');
+
+UPDATE users SET timezone='Europe/Moscow' WHERE id=1;
+UPDATE students SET user_id=2 WHERE id=10;
+UPDATE students SET user_id=3 WHERE id=11;
