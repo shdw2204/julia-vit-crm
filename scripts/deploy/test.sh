@@ -58,9 +58,11 @@ cat > "$work/bin/mysql" <<'STUB'
 if [[ "$*" == *'SHOW GRANTS'* ]]; then
     printf '%s\n' "${FAKE_GRANTS:-fixture: staging only}"
 elif [[ "$*" == *'SHOW DATABASES'* ]]; then
-    printf '%s\n' "${FAKE_VISIBLE_SCHEMAS:-information_schema
-performance_schema
-kozer1234_julia_crm_test}"
+    if [[ -n "${FAKE_VISIBLE_SCHEMAS:-}" ]]; then
+        printf '%s\n' "$FAKE_VISIBLE_SCHEMAS"
+    else
+        printf '%s\n' information_schema performance_schema kozer1234_julia_crm_test
+    fi
 elif [[ "$*" == *'SHOW TABLES FROM'*kozer1234_julia_crm* ]]; then
     if [[ "${FAKE_PRODUCTION_ACCESS:-}" == yes ]]; then
         printf 'unexpected_table\n'
@@ -157,7 +159,196 @@ printf '[client]\nuser=staging\npassword=fixture\n' > "$base/shared/backup.cnf"
 if bash "$script" initialize-staging "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1; then exit 1; fi
 grep -q 'available only for staging' "$work/log"
 FAKE_GRANTS='fixture: global privileges' rejected dry-run 'Backup account privileges are not isolated'
-FAKE_VISIBLE_SCHEMAS=FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
+FAKE_VISIBLE_SCHEMAS=FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
+FAKE_PENDING=yes rejected release 'Pending migrations'
+FAKE_DUMP=broken rejected release 'MySQL dump failed'
+FAKE_DUMP=empty rejected release 'empty or incomplete'
+run dry-run || { cat "$work/log"; exit 1; }
+unchanged
+[[ -z "$(ls -A "$backup")" ]]
+FAKE_PENDING=yes run prepare-migration || { cat "$work/log"; exit 1; }
+unchanged
+grep -q 'pending=2026-01-01-000019' "$work/log"
+prepared=$(sed -n 's/^Prepared release ID: //p' "$work/log")
+[[ "$prepared" == "$FAKE_SHA".* && -f "$base/releases/$prepared/spark" ]]
+grep -q "^prepared_release=$base/releases/$prepared$" "$backup"/*/manifest
+FAKE_HTTP_FAIL=yes rejected release 'previous code restored'
+FAKE_STALE_PHP=yes rejected release 'previous code restored'
+run release || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$FAKE_LIVE")" != "$old" ]]
+[[ "$(realpath "$FAKE_LIVE/.env")" == "$base/shared/.env" ]]
+[[ "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
+shopt -s nullglob
+snapshots=("$backup"/*)
+[[ "${#snapshots[@]}" == 4 ]]
+for snapshot in "${snapshots[@]}"; do
+    (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null)
+    tar -tzf "$snapshot/code.tar.gz" > "$work/archive"
+    if grep -Eq '^\./(\.env|writable)(/|$)' "$work/archive"; then exit 1; fi
+done
+# Start a fresh initial conversion from a plain directory after the ordinary deployment cases.
+rm "$FAKE_LIVE"
+mkdir -p "$FAKE_LIVE/public"
+cp -a "$base/shared/.env" "$base/shared/writable" "$FAKE_LIVE/"
+cp "$old/spark" "$old/public/index.php" "$FAKE_LIVE/public/"
+mv "$FAKE_LIVE/public/spark" "$FAKE_LIVE/spark"
+mv "$base/shared/.env" "$work/staged-env"
+mv "$base/shared/writable" "$work/staged-writable"
+if FAKE_DUMP=broken run initialize-staging; then exit 1; fi
+grep -q 'MySQL dump failed' "$work/log"
+[[ -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" && ! -e "$base/shared/.env" && ! -e "$base/shared/writable" ]]
+if FAKE_CHANGED_DURING_DUMP=yes run initialize-staging; then exit 1; fi
+grep -q 'changed after the snapshot' "$work/log"
+[[ ! -L "$FAKE_LIVE" && ! -e "$base/shared/writable" ]]
+grep -qx 'late write' "$FAKE_LIVE/writable/example"
+printf 'preserve\n' > "$FAKE_LIVE/writable/example"
+export FAKE_SIGNAL_LOG="$work/signals"
+rc=0
+FAKE_INTERRUPT=yes run initialize-staging || rc=$?
+[[ "$rc" == 143 && "$(wc -l < "$FAKE_SIGNAL_LOG")" == 2 ]]
+grep -q 'original staging directory restored' "$work/log"
+[[ -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" && "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
+[[ ! -e "$base/shared/.env" && ! -e "$base/shared/writable" ]]
+recovered=("$base"/recovery-*/writable/example)
+[[ "${#recovered[@]}" == 1 && "$(cat "${recovered[0]}")" == preserve ]]
+snapshots=("$backup"/*)
+[[ "${#snapshots[@]}" == 6 ]]
+for snapshot in "${snapshots[@]}"; do (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null); done
+sha256sum -c "$work/production" >/dev/null
+# Exercise the distinct production controller using only the localhost test fixtures and fake clients.
+production_base="$HOME/.crm-deploy/production"
+production_backup="$HOME/crm_backups/julia-vit-production"
+mkdir -p "$production_base"/{releases,shared} "$production_backup"
+production_old="$production_base/releases/original"
+mv "$production" "$production_old"
+mv "$production_old/.env" "$production_old/writable" "$production_base/shared/"
+cp "$old/spark" "$production_old/spark"
+ln -s "$production_base/shared/.env" "$production_old/.env"
+ln -s "$production_base/shared/writable" "$production_old/writable"
+ln -s "$production_old" "$production"
+touch "$production_base/shared/backup.cnf"
+cat > "$HOME/.config/julia-vit-crm/deploy.production.conf" <<CONFIG
+CRM_TARGET=production
+CRM_LAYOUT_VERIFIED=yes
+CRM_WRITES_ENABLED=no
+CRM_PHP=$work/bin/php
+CRM_COMPOSER_PHAR=$HOME/composer.phar
+CONFIG
+run_fake_production() {
+    FAKE_DB=kozer1234_julia_crm FAKE_LIVE="$production" FAKE_DOMAIN=crm.julia-vit-repetitor.ru FAKE_SCHEME=https \
+        bash "$script" "$1" "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1
+}
+run_fake_production dry-run || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$production")" == "$production_old" && -z "$(ls -A "$production_backup")" ]]
+if run_fake_production release; then exit 1; fi
+grep -q 'Write operations are disabled' "$work/log"
+sed -i 's/CRM_WRITES_ENABLED=no/CRM_WRITES_ENABLED=yes/' "$HOME/.config/julia-vit-crm/deploy.production.conf"
+if FAKE_HTTP_FAIL=yes run_fake_production release; then exit 1; fi
+grep -q 'previous code restored' "$work/log"
+[[ "$(realpath "$production")" == "$production_old" ]]
+run_fake_production release || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$production")" != "$production_old" && -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" ]]
+sha256sum -c "$work/production" >/dev/null
+for snapshot in "$production_backup"/*; do (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null); done
+echo 'Deploy tests passed: repeated TERM rollback, recovery data, production separation, staging and synthetic production failures and releases.'
+information_schema\nperformance_schema\nother_schema' rejected dry-run 'unexpected database'
+FAKE_PRODUCTION_ACCESS=yes rejected dry-run 'can access the production database'
+FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
+FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
+FAKE_PENDING=yes rejected release 'Pending migrations'
+FAKE_DUMP=broken rejected release 'MySQL dump failed'
+FAKE_DUMP=empty rejected release 'empty or incomplete'
+run dry-run || { cat "$work/log"; exit 1; }
+unchanged
+[[ -z "$(ls -A "$backup")" ]]
+FAKE_PENDING=yes run prepare-migration || { cat "$work/log"; exit 1; }
+unchanged
+grep -q 'pending=2026-01-01-000019' "$work/log"
+prepared=$(sed -n 's/^Prepared release ID: //p' "$work/log")
+[[ "$prepared" == "$FAKE_SHA".* && -f "$base/releases/$prepared/spark" ]]
+grep -q "^prepared_release=$base/releases/$prepared$" "$backup"/*/manifest
+FAKE_HTTP_FAIL=yes rejected release 'previous code restored'
+FAKE_STALE_PHP=yes rejected release 'previous code restored'
+run release || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$FAKE_LIVE")" != "$old" ]]
+[[ "$(realpath "$FAKE_LIVE/.env")" == "$base/shared/.env" ]]
+[[ "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
+shopt -s nullglob
+snapshots=("$backup"/*)
+[[ "${#snapshots[@]}" == 4 ]]
+for snapshot in "${snapshots[@]}"; do
+    (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null)
+    tar -tzf "$snapshot/code.tar.gz" > "$work/archive"
+    if grep -Eq '^\./(\.env|writable)(/|$)' "$work/archive"; then exit 1; fi
+done
+# Start a fresh initial conversion from a plain directory after the ordinary deployment cases.
+rm "$FAKE_LIVE"
+mkdir -p "$FAKE_LIVE/public"
+cp -a "$base/shared/.env" "$base/shared/writable" "$FAKE_LIVE/"
+cp "$old/spark" "$old/public/index.php" "$FAKE_LIVE/public/"
+mv "$FAKE_LIVE/public/spark" "$FAKE_LIVE/spark"
+mv "$base/shared/.env" "$work/staged-env"
+mv "$base/shared/writable" "$work/staged-writable"
+if FAKE_DUMP=broken run initialize-staging; then exit 1; fi
+grep -q 'MySQL dump failed' "$work/log"
+[[ -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" && ! -e "$base/shared/.env" && ! -e "$base/shared/writable" ]]
+if FAKE_CHANGED_DURING_DUMP=yes run initialize-staging; then exit 1; fi
+grep -q 'changed after the snapshot' "$work/log"
+[[ ! -L "$FAKE_LIVE" && ! -e "$base/shared/writable" ]]
+grep -qx 'late write' "$FAKE_LIVE/writable/example"
+printf 'preserve\n' > "$FAKE_LIVE/writable/example"
+export FAKE_SIGNAL_LOG="$work/signals"
+rc=0
+FAKE_INTERRUPT=yes run initialize-staging || rc=$?
+[[ "$rc" == 143 && "$(wc -l < "$FAKE_SIGNAL_LOG")" == 2 ]]
+grep -q 'original staging directory restored' "$work/log"
+[[ -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" && "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
+[[ ! -e "$base/shared/.env" && ! -e "$base/shared/writable" ]]
+recovered=("$base"/recovery-*/writable/example)
+[[ "${#recovered[@]}" == 1 && "$(cat "${recovered[0]}")" == preserve ]]
+snapshots=("$backup"/*)
+[[ "${#snapshots[@]}" == 6 ]]
+for snapshot in "${snapshots[@]}"; do (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null); done
+sha256sum -c "$work/production" >/dev/null
+# Exercise the distinct production controller using only the localhost test fixtures and fake clients.
+production_base="$HOME/.crm-deploy/production"
+production_backup="$HOME/crm_backups/julia-vit-production"
+mkdir -p "$production_base"/{releases,shared} "$production_backup"
+production_old="$production_base/releases/original"
+mv "$production" "$production_old"
+mv "$production_old/.env" "$production_old/writable" "$production_base/shared/"
+cp "$old/spark" "$production_old/spark"
+ln -s "$production_base/shared/.env" "$production_old/.env"
+ln -s "$production_base/shared/writable" "$production_old/writable"
+ln -s "$production_old" "$production"
+touch "$production_base/shared/backup.cnf"
+cat > "$HOME/.config/julia-vit-crm/deploy.production.conf" <<CONFIG
+CRM_TARGET=production
+CRM_LAYOUT_VERIFIED=yes
+CRM_WRITES_ENABLED=no
+CRM_PHP=$work/bin/php
+CRM_COMPOSER_PHAR=$HOME/composer.phar
+CONFIG
+run_fake_production() {
+    FAKE_DB=kozer1234_julia_crm FAKE_LIVE="$production" FAKE_DOMAIN=crm.julia-vit-repetitor.ru FAKE_SCHEME=https \
+        bash "$script" "$1" "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1
+}
+run_fake_production dry-run || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$production")" == "$production_old" && -z "$(ls -A "$production_backup")" ]]
+if run_fake_production release; then exit 1; fi
+grep -q 'Write operations are disabled' "$work/log"
+sed -i 's/CRM_WRITES_ENABLED=no/CRM_WRITES_ENABLED=yes/' "$HOME/.config/julia-vit-crm/deploy.production.conf"
+if FAKE_HTTP_FAIL=yes run_fake_production release; then exit 1; fi
+grep -q 'previous code restored' "$work/log"
+[[ "$(realpath "$production")" == "$production_old" ]]
+run_fake_production release || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$production")" != "$production_old" && -d "$FAKE_LIVE" && ! -L "$FAKE_LIVE" ]]
+sha256sum -c "$work/production" >/dev/null
+for snapshot in "$production_backup"/*; do (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null); done
+echo 'Deploy tests passed: repeated TERM rollback, recovery data, production separation, staging and synthetic production failures and releases.'
+information_schema\nperformance_schema\nother_schema' rejected dry-run 'unexpected database'
+FAKE_PRODUCTION_ACCESS=yes rejected dry-run 'can access the production database'
+FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
 FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
 FAKE_PENDING=yes rejected release 'Pending migrations'
 FAKE_DUMP=broken rejected release 'MySQL dump failed'
