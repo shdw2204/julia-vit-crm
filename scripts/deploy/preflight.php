@@ -41,7 +41,25 @@ try {
             $grants[] = reset($row);
         }
         if (! stagingGrantsAreScoped($grants, $expectedDatabase)) {
-            throw new RuntimeException('Staging application grants are not isolated.');
+            throw new RuntimeException('Staging application grants contain unexpected privileges.');
+        }
+
+        // Verify effective isolation on this shared host: reject any additional visible schema.
+        $visibleSchemas = [];
+        foreach ($db->query('SHOW DATABASES')->getResultArray() as $schemaRow) {
+            $visibleSchemas[] = (string) reset($schemaRow);
+        }
+        $allowedSchemas = ['information_schema', 'performance_schema', 'mysql', 'sys', $expectedDatabase];
+        if (array_diff($visibleSchemas, $allowedSchemas) !== []) {
+            throw new RuntimeException('Staging account can see an unexpected database.');
+        }
+        try {
+            $db->query('SHOW TABLES FROM `kozer1234_julia_crm`');
+            throw new RuntimeException('Staging account can access the production database.');
+        } catch (RuntimeException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            // Access denied is expected; the staging connection was already proven above.
         }
     }
 
