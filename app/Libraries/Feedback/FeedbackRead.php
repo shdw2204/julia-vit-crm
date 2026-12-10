@@ -85,11 +85,15 @@ final class FeedbackRead
             $scope[] = 't.updated_at<?';
             $bind[] = $filters['end'];
         }
+        $preview = 'ORDER BY m.id DESC';
+        $previewBind = [];
         if ($filters['search'] !== '') {
             $term = '%' . $this->db->escapeLikeString($filters['search']) . '%';
             $scope[] = "(s.full_name LIKE ? ESCAPE '!' OR e.title LIKE ? ESCAPE '!'
                 OR EXISTS (SELECT 1 FROM feedback_messages q WHERE q.thread_id=t.id AND q.body LIKE ? ESCAPE '!'))";
             array_push($bind, $term, $term, $term);
+            $preview = "ORDER BY (m.body LIKE ? ESCAPE '!') DESC,m.id DESC";
+            $previewBind[] = $term;
         }
         if ($filters['before'] > 0) {
             $scope[] = 't.id<?';
@@ -97,10 +101,10 @@ final class FeedbackRead
         }
         $where = implode(' AND ', $scope);
         return $this->db->query("SELECT t.*,s.full_name,e.title AS lesson_title,sub.name AS subject,
-            (SELECT LEFT(m.body,160) FROM feedback_messages m WHERE m.thread_id=t.id ORDER BY m.id DESC LIMIT 1) AS preview
+            (SELECT LEFT(m.body,160) FROM feedback_messages m WHERE m.thread_id=t.id $preview LIMIT 1) AS preview
             FROM feedback_threads t JOIN preparations p ON p.id=t.preparation_id JOIN subjects sub ON sub.id=p.subject_id
             JOIN students s ON s.id=t.student_id LEFT JOIN calendar_participants c ON c.id=t.participant_id
-            LEFT JOIN calendar_entries e ON e.id=c.entry_id WHERE $where ORDER BY t.id DESC LIMIT 41", $bind)->getResultArray();
+            LEFT JOIN calendar_entries e ON e.id=c.entry_id WHERE $where ORDER BY t.id DESC LIMIT 41", [...$previewBind,...$bind])->getResultArray();
     }
 
     public function conversation(int $thread, int $after): array

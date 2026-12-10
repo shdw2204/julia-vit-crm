@@ -124,7 +124,10 @@ for view in (history, request(student,'student/feedback')[0],request(student,stu
 assert 'Внутренняя запись для аудита' not in request(student,'notifications?category=feedback')[0]
 today = datetime.now(timezone.utc).date().isoformat()
 found, _ = request(teacher,'teacher/feedback?' + urlencode({'student':10,'from':today,'through':today,'search':'Исправленный ответ'}))
-assert 'Исправленный ответ ученика' in found
+assert 'Исправленный ответ ученика' in found and root + teacher_rec in found
+past = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
+assert root + teacher_rec not in request(teacher,'teacher/feedback?' + urlencode({
+    'student':10,'through':past,'search':'Исправленный ответ'}))[0]
 print('OK: original source links, private notes excluded, local date and text filtering')
 
 settings, _ = request(student,'notifications/settings')
