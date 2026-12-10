@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Exercise the release controller with no external network or database access.
+set -euo pipefail
+umask 077
+script=$(realpath "$(dirname "$0")/release.sh")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+export HOME="$work/home"
+export PATH="$work/bin:$PATH"
+export FAKE_UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+export FAKE_SHA=abcdef0123456789abcdef0123456789abcdef01
+base="$HOME/.crm-deploy/staging"
+backup="$HOME/crm_backups/julia-vit-staging"
+export FAKE_LIVE="$HOME/domains/kozer1234.xsph.ru/crm_app/julia_vit_crm"
+old="$base/releases/original"
+mkdir -p "$HOME/.config/julia-vit-crm" "$old/public" "$base/shared/writable" "$backup" \
+    "$(dirname "$FAKE_LIVE")" "$work/bin" "$work/source"/{app,public,scripts/deploy} "$HOME/.crm-upload.test"
+touch "$base/shared/"{.env,backup.cnf} "$HOME/composer.phar" "$old/spark" "$old/public/index.php"
+printf 'preserve\n' > "$base/shared/writable/example"
+ln -s "$base/shared/.env" "$old/.env"
+ln -s "$base/shared/writable" "$old/writable"
+ln -s "$old" "$FAKE_LIVE"
+cat > "$HOME/.config/julia-vit-crm/deploy.staging.conf" <<CONFIG
+CRM_TARGET=staging
+CRM_LAYOUT_VERIFIED=yes
+CRM_WRITES_ENABLED=yes
+CRM_PHP=$work/bin/php
+CRM_COMPOSER_PHAR=$HOME/composer.phar
+CONFIG
+touch "$work/source"/{spark,composer.lock,public/index.php,scripts/deploy/preflight.php}
+bundle="$HOME/.crm-upload.test/bundle.tar.gz"
+tar -czf "$bundle" -C "$work/source" .
+read -r digest _ < <(sha256sum "$bundle")
+cat > "$work/bin/php" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$1" == scripts/deploy/preflight.php ]]; then
+    [[ "$2" == kozer1234_julia_crm_test ]] || exit 1
+    printf 'server_uuid=%s\n' "$FAKE_UUID"
+    if [[ "${FAKE_PENDING:-}" == yes ]]; then
+        printf 'pending=2026-01-01-000019\nschema=pending\n'
+    else
+        printf 'schema=ready\n'
+    fi
+fi
+STUB
+cat > "$work/bin/mysql" <<'STUB'
+#!/usr/bin/env bash
+printf 'kozer1234_julia_crm_test:%s\n' "${FAKE_BACKUP_UUID:-$FAKE_UUID}"
+STUB
+cat > "$work/bin/mysqldump" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == *'--single-transaction --no-tablespaces --routines --triggers --events kozer1234_julia_crm_test' ]]
+case "${FAKE_DUMP:-}" in
+    broken) exit 1 ;;
+    empty) exit 0 ;;
+esac
+printf 'CREATE TABLE `migrations` (id INT);\n-- Dump completed on 2026-01-01\n'
+STUB
+cat > "$work/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+while [[ "$1" != --output ]]; do shift; done
+out="$2"
+url="${!#}"
+if [[ "${FAKE_HTTP_FAIL:-}" == yes ]]; then
+    printf 503
+elif [[ "$url" == *'/_crm_release.txt?'* ]]; then
+    cat "$FAKE_LIVE/public/_crm_release.txt" > "$out"
+    printf 200
+else
+    printf '<form></form>' > "$out"
+    printf 200
+fi
+STUB
+printf '#!/bin/sh\nexit 0\n' > "$work/bin/sleep"
+chmod 700 "$work/bin/"*
+run() { bash "$script" "$1" "$FAKE_SHA" "$digest" "$bundle" staging > "$work/log" 2>&1; }
+unchanged() { [[ "$(realpath "$FAKE_LIVE")" == "$old" ]]; }
+rejected() {
+    if run "$1"; then cat "$work/log"; echo 'Unexpected success.' >&2; exit 1; fi
+    grep -q "$2" "$work/log" || { cat "$work/log"; exit 1; }
+    unchanged
+}
+
+mv "$FAKE_LIVE" "$FAKE_LIVE.link"
+mkdir "$FAKE_LIVE"
+if run dry-run; then exit 1; fi
+grep -q 'not a verified symlink' "$work/log"
+rmdir "$FAKE_LIVE"
+mv "$FAKE_LIVE.link" "$FAKE_LIVE"
+FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
+FAKE_PENDING=yes rejected release 'Pending migrations'
+FAKE_DUMP=broken rejected release 'MySQL dump failed'
+FAKE_DUMP=empty rejected release 'empty or incomplete'
+run dry-run || { cat "$work/log"; exit 1; }
+unchanged
+[[ -z "$(ls -A "$backup")" ]]
+FAKE_PENDING=yes run prepare-migration || { cat "$work/log"; exit 1; }
+unchanged
+grep -q 'pending=2026-01-01-000019' "$work/log"
+FAKE_HTTP_FAIL=yes rejected release 'previous code restored'
+run release || { cat "$work/log"; exit 1; }
+[[ "$(realpath "$FAKE_LIVE")" != "$old" ]]
+[[ "$(realpath "$FAKE_LIVE/.env")" == "$base/shared/.env" ]]
+[[ "$(cat "$FAKE_LIVE/writable/example")" == preserve ]]
+shopt -s nullglob
+snapshots=("$backup"/*)
+[[ "${#snapshots[@]}" == 3 ]]
+for snapshot in "${snapshots[@]}"; do
+    (cd "$snapshot" && sha256sum -c SHA256SUMS >/dev/null)
+    tar -tzf "$snapshot/code.tar.gz" > "$work/archive"
+    if grep -Eq '^\./(\.env|writable)(/|$)' "$work/archive"; then exit 1; fi
+done
+echo 'Deploy tests passed: layout, wrong DB, pending schema, dump errors, dry run, migration backup, rollback and successful release.'

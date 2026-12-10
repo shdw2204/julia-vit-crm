@@ -1,0 +1,64 @@
+name: Deploy Sprinthost
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of the current main commit with successful push CI
+        required: true
+        type: string
+      mode:
+        description: Deployment operation
+        required: true
+        type: choice
+        default: dry-run
+        options: [dry-run, prepare-migration, release]
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ inputs.commit }}
+      ARMED: ${{ vars.CRM_DEPLOY_ARMED }}
+    steps:
+      - name: Require main, successful CI and independent environment approval
+        run: |
+          set -euo pipefail
+          [[ "$ARMED" == yes ]] || { echo 'Deployment is disabled.'; exit 1; }
+          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" ]]
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f "head_sha=$COMMIT" -f event=push -f branch=main | jq -e --arg sha "$COMMIT" \
+            'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e \
+            'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0)' >/dev/null
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: production
+    concurrency:
+      group: sprinthost-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Release through a pinned SSH connection
+        env:
+          COMMIT: ${{ inputs.commit }}
+          MODE: ${{ inputs.mode }}
+          CRM_SSH_HOST: ${{ vars.CRM_SSH_HOST }}
+          CRM_SSH_PORT: ${{ vars.CRM_SSH_PORT }}
+          CRM_SSH_USER: ${{ vars.CRM_SSH_USER }}
+          CRM_SSH_KEY: ${{ secrets.CRM_SSH_KEY }}
+          CRM_SSH_KNOWN_HOSTS: ${{ secrets.CRM_SSH_KNOWN_HOSTS }}
+        run: bash scripts/deploy/transport.sh "$MODE" "$COMMIT"

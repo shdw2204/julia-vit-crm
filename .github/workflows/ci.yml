@@ -1,0 +1,70 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: PHP 8.4 / MySQL 8.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent -h127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          extensions: mysqli, pdo_mysql, intl, mbstring, curl, xml, zip
+          coverage: none
+      - name: Locate Composer cache
+        id: composer
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ steps.composer.outputs.dir }}
+          key: ${{ runner.os }}-php84-composer-${{ hashFiles('composer.lock') }}
+      - name: Validate workflows and shell scripts
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          bash -n tests/audit/ci.sh
+          find scripts/deploy -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          bash scripts/deploy/test.sh
+      - name: Install locked dependencies
+        run: |
+          composer validate --strict --no-interaction
+          composer install --no-interaction --no-progress --prefer-dist
+          composer check-platform-reqs
+          git diff --exit-code -- composer.lock
+      - name: Calendar, finance, migrations, UTC and HTTP
+        env:
+          CRM_CI_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          CRM_CI_DB_PORT: ${{ job.services.mysql.ports[3306] }}
+          CRM_CI_REPORT_DIR: ${{ runner.temp }}/crm-ci-report
+        run: bash tests/audit/ci.sh
+      - name: Upload sanitized test log
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crm-ci-diagnostics
+          path: ${{ runner.temp }}/crm-ci-report/smoke.log
+          if-no-files-found: ignore
+          retention-days: 7

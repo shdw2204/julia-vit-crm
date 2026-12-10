@@ -36,7 +36,7 @@ SQL)->getRowArray();
         CLI::write("Server: {$session['server_version']}; global timezone: {$session['server_timezone']}; "
             . "session timezone: {$session['session_timezone']}; difference from UTC (µs): {$session['utc_difference']}");
 
-        if ($driver !== 'MySQLi' || ! $db instanceof Connection || $db->DBDriver !== 'MySQLi'
+        if (! in_array($driver, ['MySQLi', 'App\\Database\\MySQLi'], true) || ! $db instanceof Connection
             || $session['session_timezone'] !== '+00:00' || (int) $session['utc_difference'] !== 0) {
             CLI::error('Expected a MySQLi connection with an explicit UTC session.');
             return EXIT_ERROR;
