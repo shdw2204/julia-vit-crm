@@ -72,7 +72,7 @@ verify($store->countUnread(2) === 4 && $store->countUnread(1) === 7 && $store->c
     'all four reminder offsets are idempotent and owner-scoped');
 
 $pref = ['payment' => ['email' => '1', 'external' => '1'], 'lesson' => ['email' => '1']];
-$tokyo = (new DateTimeImmutable('@' . ($now + 301)))->setTimezone(new DateTimeZone('Asia/Tokyo'));
+$tokyo = (new DateTimeImmutable('@' . ($now + 360)))->setTimezone(new DateTimeZone('Asia/Tokyo'));
 $store->savePreferences(2, $pref, $tokyo->modify('-1 minute')->format('H:i'), $tokyo->modify('+3 minutes')->format('H:i'));
 $store->transaction(static function () use ($store): void {
     $store->publish([2], 'pay-one', 'payment', 'One', 'Payment one.');
@@ -87,12 +87,12 @@ $worker = new NotificationWorker($store, function ($channel, $row, $batch, $key)
     $contender = new NotificationWorker(new NotificationStore($secondDb), static function (): string {
         throw new RuntimeException('The competing worker must not call transport.');
     });
-    if ($contender->run($now + 301) !== 0) {
+    if ($contender->run($now + 360) !== 0) {
         throw new RuntimeException('The competing worker acquired the MySQL lock.');
     }
     return $channel === 'external' && count(array_filter($calls, static fn ($call) => $call[0] === 'external')) === 1 ? 'retry' : 'sent';
 });
-$worker->run($now + 301);
+$worker->run($now + 360);
 verify(count($calls) === 1 && $calls[0][0] === 'email' && $calls[0][1] === 'security',
     'critical security bypasses channel opt-outs and local quiet hours while ordinary messages wait');
 $worker->run($now + 601);
@@ -109,3 +109,28 @@ $db->table('notification_deliveries')->where('channel', 'external')->update(['st
 $worker->run($now + 700);
 verify(count($calls) === 4 && $db->table('notification_delivery_log')->where('outcome', 'uncertain')->countAllResults() === 2,
     'an interrupted attempt is recorded with unknown outcome and is not resent');
+
+$store->savePreferences(2, ['lesson' => ['email' => '1']], '', '');
+$reminderNow = $now + 90_000;
+$lessonIds = [];
+for ($i = 0; $i < 2; $i++) {
+    $db->table('calendar_entries')->insert([
+        'type' => 'lesson', 'title' => 'Reminder transport fixture', 'preparation_id' => 10,
+        'starts_at' => NotificationStore::utc($reminderNow + 900), 'ends_at' => NotificationStore::utc($reminderNow + 1200),
+        'status' => 'scheduled',
+    ]);
+    $lessonIds[] = (int) $db->insertID();
+}
+$events->reminders($reminderNow);
+$db->table('calendar_entries')->where('id', $lessonIds[0])->update([
+    'starts_at' => NotificationStore::utc($reminderNow + 1200), 'ends_at' => NotificationStore::utc($reminderNow + 1500),
+]);
+$worker->run($reminderNow);
+verify(count($calls) === 5 && $calls[4][0] === 'email' && $calls[4][1] === 'lesson'
+    && $db->table('notification_deliveries')->where('status', 'cancelled')->countAllResults() === 1,
+    'unchanged reminder is delivered and the old reminder for a moved lesson is cancelled');
+
+// The runner invokes the real spark command and asserts the resulting local message.
+$store->transaction(static fn () => $store->publish(
+    [2], 'smtp-fixture', 'security', 'A critical fixture', 'Delivery through the configured mail transport.', critical: true,
+));

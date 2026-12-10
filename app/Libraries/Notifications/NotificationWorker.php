@@ -52,7 +52,7 @@ final class NotificationWorker
              FROM notification_deliveries d JOIN notification_inbox n ON n.id=d.notification_id
              JOIN users u ON u.id=n.user_id
              WHERE d.status='pending' AND d.available_at<=?
-             ORDER BY d.id LIMIT 200",
+             ORDER BY n.critical DESC,d.id LIMIT 200",
             [$at],
         )->getResultArray();
         $groups = [];
@@ -77,7 +77,11 @@ final class NotificationWorker
         }
 
         $count = 0;
+        $deadline = hrtime(true) + 35_000_000_000;
         foreach ($groups as $rows) {
+            if (hrtime(true) >= $deadline) {
+                break;
+            }
             // Keep one recipient and channel per group. Existing retry groups retain their provider key.
             $batch = $rows[0]['batch_key'] ?? hash('sha256', implode(',', array_column($rows, 'delivery_id')));
             $this->store->transaction(function () use ($rows, $at, $batch): void {
@@ -154,10 +158,11 @@ final class NotificationWorker
         $db = $this->store->db;
         $entry = $db->table('calendar_entries')->where(['id' => $row['object_id'], 'status' => 'scheduled', 'type' => 'lesson'])
             ->get()->getRowArray();
-        if ($entry === null || $entry['starts_at'] !== $row['reminder_start']) {
+        $zone = new DateTimeZone('UTC');
+        if ($entry === null || new DateTimeImmutable($entry['starts_at'], $zone) != new DateTimeImmutable($row['reminder_start'], $zone)) {
             return false;
         }
-        $calendar = new CalendarService($db, new DateTimeZone('UTC'), new DateTimeImmutable('@' . $now));
+        $calendar = new CalendarService($db, $zone, new DateTimeImmutable('@' . $now));
         $events = new NotificationEvents($this->store);
         $allowed = array_merge($events->teachers(), $events->lessonUsers($calendar, $entry));
         return in_array((int) $row['user_id'], array_map('intval', $allowed), true);

@@ -139,13 +139,15 @@ submit(student, 'notifications/read-all', student_inbox)
 request(student, 'notifications?filter=unread', contains='Здесь пока нет уведомлений')
 request(student, 'student/calendar/100', contains='Проведено')
 request(teacher, 'student/calendar/100', 404)
+request(student, scope['entry'].replace('teacher/', 'student/'), 404)
 request(student, 'student/calendar/999999', 404)
 settings, _ = request(other, 'notifications/settings', contains='Asia/Tokyo')
 submit(other, 'notifications/settings', settings, **{'channels[lesson][email]': '1',
        'quiet_start': '23:00', 'quiet_end': '07:00', 'user_id': '2'})
-request(other, 'notifications/settings', contains='value="23:00"')
+saved, _ = request(other, 'notifications/settings', contains='Настройки сохранены.')
+assert 'value="23:00"' in unescape(saved)
 settings, _ = request(student, 'notifications/settings')
-assert 'value="23:00"' not in settings
+assert 'value="23:00"' not in unescape(settings)
 print('OK: notification role views, finance event isolation, CSRF, read, hide, restore, ownership and preferences')
 
 visitor = browser()

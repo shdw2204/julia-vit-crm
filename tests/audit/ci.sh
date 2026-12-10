@@ -122,9 +122,19 @@ bash tests/audit/race.sh "$php_bin" tests/audit/race.php "$participant" "$scratc
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='debit' AND participant_id=$participant" -BN "$db_name")" == 1 ]]
 echo 'OK: concurrent debit creates only one ledger entry.' >> "$raw"
 
+cat > "$scratch/http/sendmail" <<'MAIL'
+#!/bin/sh
+cat > "$(dirname "$0")/mail.eml"
+MAIL
+chmod 700 "$scratch/http/sendmail"
+
 env_for notifications
 migrate
 app tests/database/notification_smoke.php "$db_name"
+app spark crm:notifications
+grep -qi '^To: user2@example.test' "$scratch/http/mail.eml"
+echo 'OK: the spark worker delivered a critical email through the local sendmail fixture.' >> "$raw"
+
 
 # Also exercise the driver's production spelling with the real web stack.
 env_for http 'App\Database\MySQLi'
@@ -141,11 +151,6 @@ mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
     { echo 'HTTP fixture was not imported as UTF-8.' >> "$raw"; exit 1; }
 hash=$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')
 sql "UPDATE users SET password_hash='$hash'" "$db_name" >> "$raw" 2>&1
-cat > "$scratch/http/sendmail" <<'MAIL'
-#!/bin/sh
-cat > "$(dirname "$0")/mail.eml"
-MAIL
-chmod 700 "$scratch/http/sendmail"
 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
 http_pid=$!
 for trial in {1..30}; do
