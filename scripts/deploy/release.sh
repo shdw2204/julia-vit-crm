@@ -58,7 +58,15 @@ case "$target" in
     *) fail 'Set CRM_TARGET to production or staging.' ;;
 esac
 live="$home/domains/$domain/crm_app/julia_vit_crm"
-origin="https://$domain"
+case "$target" in
+    staging)
+        scheme=http
+        ;;
+    production)
+        scheme=https
+        ;;
+esac
+origin="$scheme://$domain"
 printf 'Commit: %s\nMode: %s\nURL: %s\n' "$sha" "$mode" "$origin"
 [[ "${CRM_LAYOUT_VERIFIED:-}" == yes ]] || fail 'Confirm the symlink and web/PHP layout on staging first.'
 for tool in realpath stat flock sha256sum tar gzip mysql mysqldump curl cmp diff; do
@@ -373,7 +381,7 @@ fi
 switch_to "$candidate" || fail 'Atomic symlink switch failed.'
 check_http() {
     local status
-    status=$(curl --disable --silent --show-error --proto '=https' --max-time 10 --output "$stage/http" --write-out '%{http_code}' \
+    status=$(curl --disable --silent --show-error --proto "=$scheme" --max-time 10 --output "$stage/http" --write-out '%{http_code}' \
         --header 'Cache-Control: no-cache' "$origin/$1?revision=$sha" 2>/dev/null) &&
         [[ "$status" == 200 && -s "$stage/http" ]]
 }
@@ -387,7 +395,7 @@ for attempt in 1 2 3; do
     sleep 2
 done
 [[ "$healthy" == 1 ]] || fail 'HTTP health check failed.'
-echo 'OK: HTTPS PHP release probe and login page'
+echo "OK: $scheme PHP release probe and login page"
 run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target" "${CRM_STAGING_MYSQL_UUID:-}"
 grep -qx 'schema=ready' "$stage/command.log" &&
     grep -qx "server_uuid=$uuid" "$stage/command.log" || fail 'Post-switch database state changed.'

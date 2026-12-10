@@ -79,10 +79,13 @@ STUB
 cat > "$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 [[ "$1" == --disable ]] || exit 1
+all_args="$*"
 while [[ "$1" != --output ]]; do shift; done
 out="$2"
 url="${!#}"
-[[ "$url" == "https://${FAKE_DOMAIN:-kozer1234.xsph.ru}/"* ]] || exit 1
+scheme="${FAKE_SCHEME:-http}"
+[[ "$url" == "$scheme://${FAKE_DOMAIN:-kozer1234.xsph.ru}/"* ]] || exit 1
+[[ "$all_args" == *"--proto =$scheme"* ]] || exit 1
 if [[ "${FAKE_HTTP_FAIL:-}" == yes ]]; then
     printf 503
 elif [[ "$url" == *'/_crm_release.php?'* ]]; then
@@ -220,7 +223,7 @@ CRM_PHP=$work/bin/php
 CRM_COMPOSER_PHAR=$HOME/composer.phar
 CONFIG
 run_fake_production() {
-    FAKE_DB=kozer1234_julia_crm FAKE_LIVE="$production" FAKE_DOMAIN=crm.julia-vit-repetitor.ru \
+    FAKE_DB=kozer1234_julia_crm FAKE_LIVE="$production" FAKE_DOMAIN=crm.julia-vit-repetitor.ru FAKE_SCHEME=https \
         bash "$script" "$1" "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1
 }
 run_fake_production dry-run || { cat "$work/log"; exit 1; }
