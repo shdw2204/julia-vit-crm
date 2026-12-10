@@ -10,6 +10,7 @@ report=${CRM_CI_REPORT_DIR:-"$PWD/ci-report"}
 [[ "$db_port" =~ ^[0-9]+$ ]]
 [[ -d "$root/vendor" ]] || { echo 'Install Composer dependencies first.' >&2; exit 1; }
 "$php_bin" -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);'
+"$php_bin" "$root/tests/audit/staging_grants.php"
 scratch=$(mktemp -d)
 mkdir -p "$report"
 raw="$scratch/smoke.log"
