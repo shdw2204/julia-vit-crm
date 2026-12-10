@@ -140,6 +140,10 @@ uuid=$(sed -n 's/^server_uuid=//p' "$stage/schema")
 mysql_identity=$(backup_mysql --batch --skip-column-names --database="$database" \
     -e 'SELECT CONCAT(DATABASE(), ":", @@server_uuid)' 2>/dev/null) || fail 'Backup account cannot read the expected database.'
 [[ "$mysql_identity" == "$database:$uuid" ]] || fail 'Backup server does not match the application database.'
+non_transactional=$(backup_mysql --batch --skip-column-names --database="$database" \
+    -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND COALESCE(engine,'') <> 'InnoDB'" 2>/dev/null) ||
+    fail 'Backup account cannot inspect table engines.'
+[[ "$non_transactional" == 0 ]] || fail 'All CRM tables must use InnoDB for a consistent dump.'
 run_private 'Migration status' php_from "$candidate" spark migrate:status
 grep -E '^(schema=(ready|pending)|pending=[0-9-]+)$' "$stage/schema" || fail 'Schema status unavailable.'
 if [[ "$mode" == dry-run ]]; then
@@ -163,7 +167,7 @@ run_private 'Back up current code' tar -czf "$backup_tmp/code.tar.gz" --exclude=
 run_private 'Validate code archive' tar -tzf "$backup_tmp/code.tar.gz"
 grep -qx './spark' "$stage/command.log" || fail 'Code archive is incomplete.'
 if ! mysqldump --defaults-file="$cnf" --single-transaction --no-tablespaces --routines --triggers --events \
-    "$database" 2>"$stage/dump.log" | gzip -n > "$backup_tmp/database.sql.gz"; then
+    --set-gtid-purged=OFF "$database" 2>"$stage/dump.log" | gzip -n > "$backup_tmp/database.sql.gz"; then
     fail 'MySQL dump failed. Check grants, client compatibility and storage space.'
 fi
 # gzip is read completely. A nonempty gzip file alone does not prove a usable dump.
@@ -171,12 +175,17 @@ gzip -t "$backup_tmp/database.sql.gz" &&
     gzip -dc "$backup_tmp/database.sql.gz" | awk '/^CREATE TABLE / { table=1 } /^-- Dump completed on / { footer=1 } END { exit !(table && footer) }' ||
     fail 'MySQL dump is empty or incomplete.'
 printf 'commit=%s\nprevious=%s\ndatabase=%s\n' "$sha" "$previous" "$database" > "$backup_tmp/manifest"
+if [[ "$mode" == prepare-migration ]]; then
+    printf 'prepared_release=%s\n' "$candidate" >> "$backup_tmp/manifest"
+fi
 (cd "$backup_tmp" && sha256sum code.tar.gz database.sql.gz manifest > SHA256SUMS && sha256sum -c SHA256SUMS) || fail 'Backup checksums failed.'
 [[ ! -e "$backups/$backup_id" ]] || fail 'Backup ID already exists.'
 mv -T -- "$backup_tmp" "$backups/$backup_id"
 backup_tmp=''
 printf 'Backup ID: %s\n' "$backup_id"
 if [[ "$mode" == prepare-migration ]]; then
+    keep=1
+    printf 'Prepared release ID: %s\n' "${candidate##*/}"
     echo 'Migration plan and backup ready. No migration or code switch was performed.'
     exit 0
 fi

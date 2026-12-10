@@ -45,12 +45,16 @@ fi
 STUB
 cat > "$work/bin/mysql" <<'STUB'
 #!/usr/bin/env bash
-printf 'kozer1234_julia_crm_test:%s\n' "${FAKE_BACKUP_UUID:-$FAKE_UUID}"
+if [[ "$*" == *information_schema.tables* ]]; then
+    printf '%s\n' "${FAKE_UNSAFE_ENGINE:-0}"
+else
+    printf 'kozer1234_julia_crm_test:%s\n' "${FAKE_BACKUP_UUID:-$FAKE_UUID}"
+fi
 STUB
 cat > "$work/bin/mysqldump" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-[[ "$*" == *'--single-transaction --no-tablespaces --routines --triggers --events kozer1234_julia_crm_test' ]]
+[[ "$*" == *'--single-transaction --no-tablespaces --routines --triggers --events --set-gtid-purged=OFF kozer1234_julia_crm_test' ]]
 case "${FAKE_DUMP:-}" in
     broken) exit 1 ;;
     empty) exit 0 ;;
@@ -89,6 +93,7 @@ grep -q 'not a verified symlink' "$work/log"
 rmdir "$FAKE_LIVE"
 mv "$FAKE_LIVE.link" "$FAKE_LIVE"
 FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
+FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
 FAKE_PENDING=yes rejected release 'Pending migrations'
 FAKE_DUMP=broken rejected release 'MySQL dump failed'
 FAKE_DUMP=empty rejected release 'empty or incomplete'
@@ -98,6 +103,9 @@ unchanged
 FAKE_PENDING=yes run prepare-migration || { cat "$work/log"; exit 1; }
 unchanged
 grep -q 'pending=2026-01-01-000019' "$work/log"
+prepared=$(sed -n 's/^Prepared release ID: //p' "$work/log")
+[[ "$prepared" == "$FAKE_SHA".* && -f "$base/releases/$prepared/spark" ]]
+grep -q "^prepared_release=$base/releases/$prepared$" "$backup"/*/manifest
 FAKE_HTTP_FAIL=yes rejected release 'previous code restored'
 run release || { cat "$work/log"; exit 1; }
 [[ "$(realpath "$FAKE_LIVE")" != "$old" ]]
