@@ -135,11 +135,7 @@ app tests/database/finance_smoke.php "${prefix}_finance"
 app spark crm:finance-check
 participant="$(app tests/audit/race.php setup)"
 [[ "$participant" =~ ^[0-9]+$ ]]
-app tests/audit/race.php "$participant" > "$scratch/race1" & first=$!
-app tests/audit/race.php "$participant" > "$scratch/race2" & second=$!
-wait "$first" "$second"
-cmp "$scratch/race1" "$scratch/race2"
-[[ "$(cat "$scratch/race1")" =~ ^[0-9]+$ ]]
+bash "$current/tests/audit/race.sh" "$php_bin" "$current/tests/audit/race.php" "$participant" "$scratch/race"
 [[ "$(db_count finance "SELECT COUNT(*) FROM finance_ledger WHERE kind='debit' AND participant_id=$participant")" == 1 ]]
 echo 'OK: two PHP processes did not debit the same participant twice'
 
