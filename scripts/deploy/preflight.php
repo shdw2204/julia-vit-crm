@@ -53,15 +53,24 @@ try {
         if (array_diff($visibleSchemas, $allowedSchemas) !== []) {
             throw new RuntimeException('Staging account can see an unexpected database.');
         }
-        $productionAccessible = false;
+        // Probe through the native MySQLi connection so only an explicit MySQL
+        // privilege-denial error counts as proof that production is inaccessible.
+        // Connection, protocol, syntax, and other failures must fail closed.
+        $productionError = 0;
         try {
-            $db->query('SHOW TABLES FROM `kozer1234_julia_crm`');
-            $productionAccessible = true;
-        } catch (Throwable) {
-            // Access denied is expected; the staging connection was already proven above.
+            $productionResult = $db->connID->query('SHOW TABLES FROM `kozer1234_julia_crm`');
+            if ($productionResult !== false) {
+                if ($productionResult instanceof mysqli_result) {
+                    $productionResult->free();
+                }
+                throw new RuntimeException('Staging account can access the production database.');
+            }
+            $productionError = (int) $db->connID->errno;
+        } catch (mysqli_sql_exception $error) {
+            $productionError = (int) $error->getCode();
         }
-        if ($productionAccessible) {
-            throw new RuntimeException('Staging account can access the production database.');
+        if (! in_array($productionError, [1044, 1142], true)) {
+            throw new RuntimeException('Production access probe did not return an explicit MySQL privilege denial.');
         }
     }
 
