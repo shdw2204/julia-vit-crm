@@ -146,6 +146,14 @@ final class NotificationEvents
         );
     }
 
+    public function learningPlan(int $recipient, int $assignment, int $history, string $event): void
+    {
+        $titles = ['assigned'=>'Назначен новый учебный план','upgraded'=>'Учебный план обновлён',
+            'commented'=>'Новый комментарий к учебному плану','deadline'=>'Изменён срок важной темы','completed'=>'Учебная программа завершена'];
+        $this->store->publish([$recipient], "learning-plan:$history:$event", 'results', $titles[$event],
+            'Подробности доступны в учебном плане.', 'learning_assignment', $assignment);
+    }
+
     public function feedback(int $recipient, int $thread, int $message, string $event): void
     {
         $titles = ['student_review'=>'Новый отзыв ученика о занятии', 'teacher_review'=>'Новый отзыв преподавателя о занятии',

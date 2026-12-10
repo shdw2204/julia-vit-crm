@@ -54,7 +54,7 @@ final class NotificationStore
     ): void {
         if (! isset(self::CATEGORIES[$category]) || ($critical && $category !== 'security')
             || mb_strlen($title) > 180 || mb_strlen($message) > 1000
-            || ($object !== null && ! in_array($object, ['lesson', 'finance', 'package', 'payment', 'accounts', 'sessions', 'homework_task', 'homework_work', 'progress_result', 'feedback_thread'], true))) {
+            || ($object !== null && ! in_array($object, ['lesson', 'finance', 'package', 'payment', 'accounts', 'sessions', 'homework_task', 'homework_work', 'progress_result', 'feedback_thread', 'learning_assignment'], true))) {
             throw new DomainException('Invalid notification.');
         }
 
@@ -175,6 +175,7 @@ final class NotificationStore
             'payment' => $teacher ? 'teacher/finance/payment/' . (int) $row['object_id'] : 'student/finance',
             'accounts' => $teacher ? 'teacher/accounts' : null,
             'sessions' => 'profile/timezone',
+            'learning_assignment' => $teacher ? null : 'student/learning/plan/' . (int) $row['object_id'],
             'feedback_thread' => ($teacher ? 'teacher' : 'student') . '/feedback/' . (int) $row['object_id'],
             'progress_result' => $teacher ? null : 'student/progress/result/' . (int) $row['object_id'],
             'homework_task' => $teacher ? 'teacher/homework/' . (int) $row['object_id'] : null,

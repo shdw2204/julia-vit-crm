@@ -24,7 +24,7 @@
                     <a class="nav-link" href="<?= site_url('teacher/calendar') ?>">Календарь</a>
                 <?php endif; ?>
                 <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
-                <a class="nav-link disabled" href="#" aria-disabled="true">Учебные планы</a>
+                <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/learning' : 'student/learning') ?>"><?= session('user_role') === 'teacher' ? 'Учебные планы' : 'Мой учебный план' ?></a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/homework' : 'student/homework') ?>">Домашние задания</a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/progress' : 'student/progress') ?>">Успеваемость</a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/feedback' : 'student/feedback') ?>">Обратная связь</a>

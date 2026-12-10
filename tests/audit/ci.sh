@@ -174,6 +174,8 @@ progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
 mv "$progress_migration" "$scratch/021.php"
 feedback_migration=app/Database/Migrations/2026-01-01-000022_CreateFeedback.php
 mv "$feedback_migration" "$scratch/022.php"
+learning_migration=app/Database/Migrations/2026-01-01-000023_CreateLearningPlans.php
+mv "$learning_migration" "$scratch/023.php"
 
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -242,5 +244,40 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql 'SELECT COUNT(*) FROM feedback_history' -BN "$db_name")" == 10 ]]
 [[ "$(sql "SELECT COUNT(*) FROM notification_inbox WHERE object_type='feedback_thread' AND in_app=0" -BN "$db_name")" == 3 ]]
 echo 'OK: exact thread, message, audit and channel preference counts after concurrent requests.' >> "$raw"
+
+# Update a populated 022 database and preserve all previous module records.
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status)
+    VALUES (26,1,1,2027,'Смешанная тестовая группа','active');
+    INSERT INTO students (id,full_name,created_by) VALUES (14,'Контрольный ученик другого преподавателя',4);
+    INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
+    VALUES (14,14,1,1,2027,'group',4);
+    UPDATE preparations SET format='group' WHERE id=13;
+    UPDATE group_memberships SET status='ended',left_at=UTC_TIMESTAMP(6) WHERE id=2 AND status='active';
+    INSERT INTO group_memberships (id,group_id,preparation_id,student_id,joined_at,created_by)
+    VALUES (3,25,12,11,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,1),
+           (4,26,13,12,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,1),
+           (5,26,14,14,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,4);" "$db_name" >> "$raw" 2>&1
+snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox,feedback_threads,feedback_messages,feedback_history'
+before_learning=$(sql "$snapshot_sql" -BN "$db_name")
+mv "$scratch/023.php" "$learning_migration"
+migrate
+[[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
+echo 'OK: migration 023 upgrades populated schema 022 with identical checksums for existing CRM records.' >> "$raw"
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/learning.py >> "$raw" 2>&1
+[[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM learning_links' -BN "$db_name")" == 4 ]]
+[[ "$(sql "SELECT COUNT(*) FROM group_memberships WHERE preparation_id=12 AND group_id=26 AND status='active'" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 5 ]]
+echo 'OK: exact plan, assignment, link and progress counts, and verified roster transfer.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
