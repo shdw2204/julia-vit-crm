@@ -172,6 +172,8 @@ homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
 progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
 mv "$progress_migration" "$scratch/021.php"
+feedback_migration=app/Database/Migrations/2026-01-01-000022_CreateFeedback.php
+mv "$feedback_migration" "$scratch/022.php"
 
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -214,5 +216,31 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql 'SELECT COUNT(*) FROM progress_history' -BN "$db_name")" == 5 ]]
 [[ "$(sql "SELECT COUNT(*) FROM homework_attempts WHERE grade_scale='points' AND grade_max=25 AND grade='18'" -BN "$db_name")" == 1 ]]
 echo 'OK: exact result, history and original homework attempt counts.' >> "$raw"
+
+# Upgrade a populated 021 schema after the homework and progress HTTP scenarios.
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+sql "INSERT INTO student_notes (student_id,created_by,title,content)
+     VALUES (10,1,'Внутренняя запись для аудита','Текст доступен преподавателю в карточке ученика');" "$db_name" >> "$raw" 2>&1
+snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox'
+before_feedback=$(sql "$snapshot_sql" -BN "$db_name")
+mv "$scratch/022.php" "$feedback_migration"
+migrate
+[[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_feedback" ]]
+[[ "$(sql 'SELECT COUNT(*) FROM feedback_threads' -BN "$db_name")" == 0 ]]
+echo 'OK: migration 022 upgrades populated schema 021 with identical checksums for existing history and notes.' >> "$raw"
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/feedback.py >> "$raw" 2>&1
+[[ "$(sql 'SELECT COUNT(*) FROM feedback_threads' -BN "$db_name")" == 3 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM feedback_messages' -BN "$db_name")" == 8 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM feedback_history' -BN "$db_name")" == 10 ]]
+[[ "$(sql "SELECT COUNT(*) FROM notification_inbox WHERE object_type='feedback_thread' AND in_app=0" -BN "$db_name")" == 3 ]]
+echo 'OK: exact thread, message, audit and channel preference counts after concurrent requests.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

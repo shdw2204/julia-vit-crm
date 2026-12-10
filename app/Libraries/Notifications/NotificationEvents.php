@@ -146,6 +146,14 @@ final class NotificationEvents
         );
     }
 
+    public function feedback(int $recipient, int $thread, int $message, string $event): void
+    {
+        $titles = ['student_review'=>'Новый отзыв ученика о занятии', 'teacher_review'=>'Новый отзыв преподавателя о занятии',
+            'recommendation'=>'Новая рекомендация преподавателя', 'reply'=>'Новый ответ в обсуждении'];
+        $this->store->publish([$recipient], "feedback:$thread:$message", 'feedback', $titles[$event],
+            'Сообщение доступно в разделе обратной связи.', 'feedback_thread', $thread);
+    }
+
     public function assessment(int $student, int $result, int $version): void
     {
         $this->store->publish(

@@ -4,6 +4,14 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
+$routes->get('student/feedback', 'Feedback::index/student', ['filter'=>'auth']);
+$routes->group('student/feedback', ['filter'=>'auth'], static function ($routes) {
+    $routes->get('review/(:num)', 'Feedback::form/student/$1');
+    $routes->post('review/(:num)', 'Feedback::create/student/$1');
+    $routes->get('(:num)', 'Feedback::show/student/$1');
+    $routes->post('(:num)/reply', 'Feedback::change/student/$1/replied');
+    $routes->post('(:num)/message/(:num)/edit', 'Feedback::change/student/$1/edited/$2');
+});
 $routes->get('student/progress', 'Progress::student', ['filter'=>'auth']);
 $routes->get('student/progress/result/(:num)', 'Progress::studentDetail/$1', ['filter'=>'auth']);
 $routes->get('homework/files/(:num)', 'Homework::download/$1', ['filter'=>'auth']);
@@ -36,6 +44,15 @@ $routes->post('auth/reset-password/(:segment)', 'Auth::resetPassword/$1');
 $routes->post('auth/logout', 'Auth::logout', ['filter'=>'auth']);
 
 $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
+    $routes->get('feedback', 'Feedback::index/teacher');
+    $routes->get('feedback/create', 'Feedback::form/teacher');
+    $routes->post('feedback/create', 'Feedback::create/teacher');
+    $routes->get('feedback/review/(:num)', 'Feedback::form/teacher/$1');
+    $routes->post('feedback/review/(:num)', 'Feedback::create/teacher/$1');
+    $routes->get('feedback/(:num)', 'Feedback::show/teacher/$1');
+    $routes->post('feedback/(:num)/reply', 'Feedback::change/teacher/$1/replied');
+    $routes->post('feedback/(:num)/message/(:num)/edit', 'Feedback::change/teacher/$1/edited/$2');
+    $routes->post('feedback/(:num)/process', 'Feedback::change/teacher/$1/processed');
     $routes->get('progress', 'Progress::teacher');
     $routes->get('progress/student/(:num)', 'Progress::teacher/$1');
     $routes->get('progress/create', 'Progress::form');
