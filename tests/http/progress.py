@@ -134,6 +134,9 @@ journal, _ = request(student, 'student/progress?preparation=11')
 for expected in [title, '18 из 25', '72,0%', 'Решение проверено']:
     assert expected in journal, (expected, journal.split('История результатов', 1)[-1][:3500])
 assert (root + work + '#attempt-') in journal
+assert title in request(teacher, 'teacher/progress?preparation=11')[0]
+assert title not in request(student, 'student/progress?preparation=11&group=25')[0]
+assert 'Практическая работа CRM' in request(teacher, 'teacher/progress?preparation=11&group=25')[0]
 assert title not in request(other, 'student/progress')[0]
 assert title not in request(foreign, 'teacher/progress')[0]
 print('OK: reviewed homework shows its original attempt, normalized score and comments only to authorized users')

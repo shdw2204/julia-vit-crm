@@ -28,27 +28,22 @@ final class ProgressRead
             $bind[] = $filters['lesson'];
         }
         if ($teacher || $filters['preparation'] > 0 || $filters['group'] > 0) {
-            // Validate preparation and group together against a single original assignment source.
-            $source = <<<'SQL'
-EXISTS (
-    SELECT 1 FROM JSON_TABLE(r.sources, '$[*]' COLUMNS (
-        preparation_id BIGINT PATH '$.preparation_id', group_id BIGINT PATH '$.group_id'
-    )) src JOIN preparations p ON p.id=src.preparation_id AND p.student_id=r.student_id
-    WHERE 1=1
-SQL;
+            // Match preparation and group in the same frozen assignment source.
+            $source = "EXISTS (SELECT 1 FROM preparations p WHERE p.student_id=r.student_id";
             if ($teacher) {
                 $source .= ' AND p.created_by=?';
                 $bind[] = $user;
             }
             if ($filters['preparation'] > 0) {
-                $source .= ' AND src.preparation_id=?';
+                $source .= ' AND p.id=?';
                 $bind[] = $filters['preparation'];
             }
+            $match = "JSON_OBJECT('preparation_id',p.id";
             if ($filters['group'] > 0) {
-                $source .= ' AND src.group_id=?';
+                $match .= ", 'group_id', CAST(? AS UNSIGNED)";
                 $bind[] = $filters['group'];
             }
-            $scope[] = $source . ')';
+            $scope[] = $source . " AND JSON_CONTAINS(r.sources,$match)))";
         }
         if ($filters['search'] !== '') {
             $scope[] = "(a.title LIKE ? ESCAPE '!' OR s.full_name LIKE ? ESCAPE '!')";
