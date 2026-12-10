@@ -279,7 +279,22 @@ if [[ "$target" == staging ]]; then
         "$php_bin" "$candidate/scripts/deploy/staging-grants.php" "$database"; then
         fail 'Backup account privileges are not isolated to the staging database.'
     fi
-    echo 'OK: staging application and backup database grants are isolated'
+    visible_schemas=$(backup_mysql --batch --skip-column-names -e 'SHOW DATABASES' 2>"$stage/backup-schemas.log") ||
+        fail 'Could not inspect databases visible to the staging backup account.'
+    while IFS= read -r schema_name; do
+        case "$schema_name" in
+            information_schema|performance_schema|mysql|sys|"$database") ;;
+            '') ;;
+            *) fail 'Staging backup account can see an unexpected database.' ;;
+        esac
+    done <<< "$visible_schemas"
+    if backup_mysql --batch --skip-column-names -e 'SHOW TABLES FROM `kozer1234_julia_crm`' \
+        >"$stage/production-access.log" 2>&1; then
+        fail 'Staging backup account can access the production database.'
+    fi
+    grep -Eq 'ERROR 1044|ERROR 1142' "$stage/production-access.log" ||
+        fail 'Production access probe failed for a reason other than an expected permission denial.'
+    echo 'OK: staging grants are constrained and production access is denied'
 fi
 non_transactional=$(backup_mysql --batch --skip-column-names --database="$database" \
     -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND COALESCE(engine,'') <> 'InnoDB'" 2>/dev/null) ||
