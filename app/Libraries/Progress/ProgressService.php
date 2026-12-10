@@ -157,8 +157,11 @@ final class ProgressService
                 [$prepId, $teacher])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
             $student = (int) $prep['student_id'];
             $nextVersion = $version + 1;
+            $group = $old !== null && $assessed === $old['assessed_at'] && $lesson === ($old['lesson_id'] === null ? null : (int) $old['lesson_id'])
+                ? $old['group_id']
+                : $this->group($prepId, $student, $lesson, $assessed);
             $values = $data + ['teacher_id' => $teacher, 'preparation_id' => $prepId, 'student_id' => $student,
-                'group_id' => $this->group($prepId, $student, $lesson, $assessed), 'version' => $nextVersion];
+                'group_id' => $group, 'version' => $nextVersion];
             $changed = $id === null
                 ? $this->db->table('progress_results')->insert($values)
                 : $this->db->table('progress_results')->where('id', $id)->update($values);

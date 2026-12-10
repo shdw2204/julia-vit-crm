@@ -2,6 +2,7 @@ import concurrent.futures
 from datetime import datetime, timedelta, timezone
 import re
 from threading import Barrier
+from urllib.parse import urlencode
 
 from homework import browser, login, post, request, root, student_path, version
 
@@ -65,7 +66,7 @@ page, _ = request(teacher, 'teacher/progress/create')
 two = create(page, fields | {'title': 'Самостоятельная работа', 'scale': 'five', 'score': '5',
                              'lesson_id': '', 'assessed_at': recent})
 page, _ = request(teacher, 'teacher/progress/create')
-old = create(page, fields | {'title': 'Предыдущий период', 'scale': 'percent', 'score': '60',
+old = create(page, fields | {'title': 'Контрольная за прошлый период', 'scale': 'percent', 'score': '60',
                              'lesson_id': '', 'assessed_at': past_period})
 assert re.fullmatch(r'teacher/progress/result/[0-9]+', two) and re.fullmatch(r'teacher/progress/result/[0-9]+', old)
 invalid, _ = request(teacher, 'teacher/progress/create')
@@ -75,8 +76,8 @@ start = (now - timedelta(days=6)).strftime('%Y-%m-%d')
 through = now.strftime('%Y-%m-%d')
 journal, _ = request(teacher, f'teacher/progress/student/10?preparation=11&group=25&from={start}&through={through}')
 assert '90,0%' in journal and '60,0%' in journal and 'Выше на 30,0 п. п.' in journal
-assert 'Уверенное чтение графиков' in journal and 'Дроби' in journal and 'Предыдущий период' not in journal
-data, _ = request(teacher, f'teacher/progress?lesson=100&search=Проверка')
+assert 'Уверенное чтение графиков' in journal and 'Дроби' in journal and 'Контрольная за прошлый период' not in journal
+data, _ = request(teacher, 'teacher/progress?' + urlencode({'lesson': 100, 'search': 'Проверка'}))
 assert 'Проверка по занятию' in data and 'Самостоятельная работа' not in data
 assert 'Добавлен результат проверки знаний' in request(student, 'notifications?category=results')[0]
 assert 'Добавлен результат проверки знаний' not in request(other, 'notifications?category=results')[0]
