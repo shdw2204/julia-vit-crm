@@ -12,7 +12,7 @@ $accepted = [
     ],
     [
         'GRANT USAGE ON *.* TO `kozer1234_julia_crm_test`@`localhost`',
-        'GRANT ALL PRIVILEGES ON `kozer1234\\_julia\\_crm\\_test`.* TO `kozer1234_julia_crm_test`@`localhost`',
+        'GRANT ALL PRIVILEGES ON `kozer1234\_julia\_crm\_test`.* TO `kozer1234_julia_crm_test`@`localhost`',
     ],
 ];
 foreach ($accepted as $grants) {
