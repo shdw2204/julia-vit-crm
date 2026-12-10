@@ -1,7 +1,7 @@
 name: CI
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/ci-sprinthost-release]
   push:
 permissions:
   contents: read
@@ -49,6 +49,7 @@ jobs:
           python3 -m py_compile tests/audit/staging_https.py
           find scripts/deploy -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
           bash scripts/deploy/test.sh
+          bash tests/audit/deploy-gates.sh
       - name: Install locked dependencies
         run: |
           composer validate --strict --no-interaction

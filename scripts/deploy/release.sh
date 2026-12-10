@@ -9,20 +9,42 @@ digest=${3:-}
 bundle=${4:-}
 target=${5:-}
 [[ "$target" =~ ^(production|staging)$ ]] || fail 'Unknown deployment target.'
-[[ "$mode" =~ ^(dry-run|prepare-migration|release)$ && "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid operation or SHA.'
+[[ "$mode" =~ ^(dry-run|prepare-migration|release|initialize-staging)$ && "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid operation or SHA.'
 home=$(realpath -e "$HOME")
 [[ "$home" =~ ^/[a-zA-Z0-9_./-]+$ && "$bundle" == "$home"/.crm-upload.*/bundle.tar.gz
     && -f "$bundle" && "$(realpath -e "$bundle")" == "$bundle" ]] || fail 'Invalid upload location.'
-private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" =~ ^(400|600)$ ]]; }
-if [[ "$target" == staging ]]; then
-    for production_path in "$home/domains/crm.julia-vit-repetitor.ru" "$home/.crm-deploy/production" "$home/.config/julia-vit-crm/deploy.production.conf"; do
-        [[ ! -e "$production_path" && ! -L "$production_path" ]] || fail 'Staging requires a hosting account without production files.'
-    done
+private_file() {
+    [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a:%h' "$1")" =~ ^(400|600):1$ ]]
+}
+initializing=0
+if [[ "$mode" == initialize-staging ]]; then
+    [[ "$target" == staging ]] || fail 'Initial layout conversion is available only for staging.'
+    initializing=1
 fi
 config="$home/.config/julia-vit-crm/deploy.$target.conf"
-private_file "$config" || fail 'Missing private deploy.conf (mode 600 or 400).'
-# Trusted account-owned configuration. It contains paths, not passwords.
-source "$config" >/dev/null 2>&1 || fail 'Could not load deploy.conf.'
+[[ "$(realpath -e "$(dirname "$config")")" == "$(dirname "$config")" ]] &&
+    private_file "$config" || fail 'Missing private deploy.conf (mode 600 or 400).'
+if [[ "$target" == staging ]]; then
+    # Staging settings are data. Never execute shell from the account configuration.
+    unset CRM_TARGET CRM_LAYOUT_VERIFIED CRM_WRITES_ENABLED CRM_PHP CRM_COMPOSER_PHAR \
+        CRM_STAGING_MYSQL_UUID CRM_STAGING_MAINTENANCE_CONFIRMED
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -z "$line" || "$line" == '#'* ]] && continue
+        [[ "$line" =~ ^([A-Z_]+)=([a-zA-Z0-9_./-]+)$ ]] || fail 'Invalid staging config line.'
+        key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
+        case "$key" in
+            CRM_TARGET|CRM_LAYOUT_VERIFIED|CRM_WRITES_ENABLED|CRM_PHP|CRM_COMPOSER_PHAR|CRM_STAGING_MYSQL_UUID|CRM_STAGING_MAINTENANCE_CONFIRMED)
+                [[ ! -v "$key" ]] || fail 'Duplicate staging config key.'
+                printf -v "$key" '%s' "$value"
+                ;;
+            *) fail 'Unknown staging config key.' ;;
+        esac
+    done < "$config"
+    [[ "${CRM_STAGING_MYSQL_UUID:-}" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] ||
+        fail 'Pin the staging MySQL server UUID in deploy.staging.conf.'
+else
+    source "$config" >/dev/null 2>&1 || fail 'Could not load deploy.conf.'
+fi
 [[ "${CRM_TARGET:-}" == "$target" ]] || fail 'Configuration target does not match the request.'
 case "$target" in
     production)
@@ -43,34 +65,74 @@ for tool in realpath stat flock sha256sum tar gzip mysql mysqldump curl cmp; do
     command -v "$tool" >/dev/null || fail "Missing tool: $tool."
 done
 
-base="$home/.crm-deploy/$CRM_TARGET"
+base="$home/.crm-deploy/$target"
 releases="$base/releases"
 shared="$base/shared"
-backups="$home/crm_backups/julia-vit-$CRM_TARGET"
+backups="$home/crm_backups/julia-vit-$target"
 safe_dir() { [[ -d "$1" && -O "$1" && "$(realpath -e "$1")" == "$1" ]]; }
-for dir in "$base" "$releases" "$shared" "$backups" "$shared/writable"; do
-    safe_dir "$dir" || fail 'Missing or unsafe release, shared, or backup directory.'
+safe_tree() {
+    local invalid
+    invalid=$(find "$1" ! -type d ! -type f -print -quit) && [[ -z "$invalid" ]] &&
+        invalid=$(find "$1" -type f -links +1 -print -quit) && [[ -z "$invalid" ]]
+}
+for dir in "$base" "$releases" "$shared" "$backups" "$(dirname "$live")"; do
+    safe_dir "$dir" || fail 'Missing or unsafe live parent, release, shared, or backup directory.'
 done
 [[ "$(stat -c '%a' "$base")" == 700 && "$(stat -c '%a' "$backups")" == 700 ]] || fail 'Deployment root and backup directory must be mode 700.'
-# Restrict the remote release workflow to the expected target, even if a key points to staging.
-if [[ "$mode" == release || "$mode" == prepare-migration ]]; then
-    [[ "${CRM_WRITES_ENABLED:-}" == yes ]] || fail 'Write operations are disabled on this account.'
+if [[ "$mode" != dry-run ]]; then
+    [[ "${CRM_WRITES_ENABLED:-}" == yes ]] || fail 'Write operations are disabled on this target.'
 fi
-[[ -L "$live" && "$(realpath -e "$(dirname "$live")")" == "$(dirname "$live")" ]] || fail 'Live path is not a verified symlink.'
-previous=$(realpath -e "$live")
-[[ "$(dirname "$previous")" == "$releases" ]] || fail 'Live symlink points outside its release directory.'
-private_file "$shared/.env" || fail 'The shared .env must be private.'
-[[ "$(realpath -e "$previous/.env")" == "$shared/.env" && "$(realpath -e "$previous/writable")" == "$shared/writable" ]] || fail 'Active version does not use this target’s shared data.'
+lock="$base/deploy.lock"
+if [[ -e "$lock" || -L "$lock" ]]; then private_file "$lock" || fail 'Unsafe deployment lock.'; fi
+exec 9>>"$lock"
+flock -n 9 || fail 'Another deployment holds the server lock.'
+if (( initializing )); then
+    [[ "${CRM_STAGING_MAINTENANCE_CONFIRMED:-}" == yes ]] || fail 'Stop staging writes and confirm staging maintenance.'
+    safe_dir "$live" && safe_dir "$live/writable" && safe_tree "$live" ||
+        fail 'Initial staging directory must contain only directories and unlinked regular files.'
+    [[ "$(stat -c '%d' "$live")" == "$(stat -c '%d' "$releases")" ]] || fail 'Initial staging and releases must share a filesystem.'
+    for path in "$shared/.env" "$shared/writable"; do
+        [[ ! -e "$path" && ! -L "$path" ]] || fail 'Shared staging data already exists. Review the initial layout.'
+    done
+    previous="$live"
+    env_file="$live/.env"
+else
+    [[ -L "$live" ]] || fail 'Live path is not a verified symlink. For first staging release use initialize-staging.'
+    previous=$(realpath -e "$live")
+    [[ "$(dirname "$previous")" == "$releases" ]] || fail 'Live symlink points outside its release directory.'
+    safe_dir "$shared/writable" || fail 'Missing or unsafe shared writable directory.'
+    [[ "$(realpath -e "$previous/.env")" == "$shared/.env" && "$(realpath -e "$previous/writable")" == "$shared/writable" ]] || fail 'Active version does not use this target’s shared data.'
+    if [[ "$target" == staging ]]; then
+        safe_tree "$shared/writable" || fail 'Unsafe links or special files in shared staging writable.'
+    fi
+    env_file="$shared/.env"
+fi
+private_file "$env_file" || fail 'The staging or shared .env must be private and unlinked.'
 cnf="$shared/backup.cnf"
 php_bin=${CRM_PHP:-/usr/bin/php84}
 composer=${CRM_COMPOSER_PHAR:-}
 private_file "$cnf" || fail 'Missing private backup.cnf.'
 [[ -x "$php_bin" && "$composer" == "$home/"* && -r "$composer" ]] || fail 'PHP or Composer is unavailable.'
+if [[ "$target" == staging ]]; then
+    # Do not let a client option file inherit credentials or commands from this Unix account.
+    awk '
+        /^[[:space:]]*($|[#;])/ { next }
+        /^[[:space:]]*\[client\][[:space:]]*$/ && !section++ { next }
+        section == 1 && /^[[:space:]]*(host|port|user|password|socket|protocol)[[:space:]]*=/ {
+            split($0, pair, "="); gsub(/[[:space:]]/, "", pair[1])
+            if (seen[pair[1]]++) bad=1
+            next
+        }
+        { bad=1 }
+        END { exit bad || !seen["user"] || !seen["password"] }
+    ' "$cnf" || fail 'Staging backup.cnf must contain only explicit staging client options.'
+    composer_real=$(realpath -e "$composer")
+    php_real=$(realpath -e "$php_bin")
+    [[ "$composer_real" == "$composer" && ( "$composer" == "$home/composer.phar" || "$composer" == "$home/bin/composer.phar" )
+        && "$php_real" != "$home/domains/"* && "$php_real" != "$home/.crm-deploy/"* ]] ||
+        fail 'Stage tooling must be outside application and release directories.'
+fi
 "$php_bin" -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);' 2>/dev/null || fail 'PHP 8.4 is required.'
-
-exec 9>"$base/deploy.lock"
-flock -n 9 || fail 'Another deployment holds the server lock.'
-[[ "$(realpath -e "$live")" == "$previous" ]] || fail 'Active release changed before lock acquisition.'
 [[ "$(sha256sum < "$bundle")" == "$digest  -" ]] || fail 'Bundle checksum mismatch.'
 candidate=''
 backup_tmp=''
@@ -78,6 +140,8 @@ backup_id=''
 switch_attempted=0
 link_tmp=''
 keep=0
+original=''
+shared_created=0
 stage=$(mktemp -d "$base/.work.XXXXXXXX")
 switch_to() {
     # The temporary symlink lives on the same filesystem as the live link.
@@ -90,7 +154,15 @@ finish() {
     set +e
     if (( switch_attempted && ! keep )); then
         rm -f -- "$link_tmp"
-        if [[ "$(realpath -e "$live")" == "$candidate" ]]; then
+        if (( initializing )) && [[ -n "$original" && -d "$original" ]]; then
+            if [[ -L "$live" && "$(realpath -e "$live")" == "$candidate" ]]; then rm -- "$live"; fi
+            if [[ ! -e "$live" && ! -L "$live" ]] && mv -T -- "$original" "$live"; then
+                printf 'Rollback: original staging directory restored.\n' >&2
+            else
+                printf 'Rollback failed. Use backup %s and the retained original staging directory.\n' "$backup_id" >&2
+                keep=1
+            fi
+        elif [[ "$(realpath -e "$live")" == "$candidate" ]]; then
             if switch_to "$previous"; then
                 printf 'Rollback: previous code restored. Database recovery requires a separate decision.\n' >&2
             else
@@ -98,6 +170,10 @@ finish() {
                 keep=1
             fi
         fi
+    fi
+    if (( shared_created && ! keep )); then
+        rm -f -- "$shared/.env"
+        rm -rf -- "$shared/writable"
     fi
     if [[ -n "$link_tmp" ]]; then rm -f -- "$link_tmp"; fi
     if [[ -n "$candidate" && "$keep" == 0 ]]; then rm -rf -- "$candidate"; fi
@@ -111,7 +187,13 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 
 candidate=$(mktemp -d "$releases/${sha}.XXXXXXXX")
-backup_mysql() { mysql --defaults-file="$cnf" "$@"; }
+client_options=(--defaults-file="$cnf")
+if [[ "$target" == staging ]]; then
+    # MySQL 8.0 still reads login paths with --defaults-file. Use an absent file in the private work directory.
+    export MYSQL_TEST_LOGIN_FILE="$stage/no-login-path.cnf"
+    unset MYSQL_PWD
+fi
+backup_mysql() { mysql "${client_options[@]}" "$@"; }
 run_private() {
     local label=$1
     shift
@@ -124,11 +206,20 @@ php_from() {
     (cd "$dir" && "$php_bin" "$@")
 }
 
+# Inspect archive entry types before extraction, including against a compromised upload.
+tar -tvzf "$bundle" | awk 'substr($0,1,1) !~ /^[-d]$/ {bad=1} END {exit bad}' ||
+    fail 'Bundle contains links or special files.'
 tar -xzf "$bundle" -C "$candidate" --no-same-owner --no-same-permissions || fail 'Bundle could not be extracted.'
 [[ -d "$candidate/app" && -f "$candidate/public/index.php" && -f "$candidate/composer.lock" && -f "$candidate/spark" ]] || fail 'Bundle is incomplete.'
 [[ ! -e "$candidate/vendor" && ! -e "$candidate/.env" && ! -e "$candidate/writable" ]] || fail 'Bundle includes local state.'
-ln -s -- "$shared/.env" "$candidate/.env"
-ln -s -- "$shared/writable" "$candidate/writable"
+if [[ "$target" == staging ]]; then
+    mkdir -p "$stage/writable"/{cache,debugbar,logs,session,uploads}
+    ln -s -- "$env_file" "$candidate/.env"
+    ln -s -- "$stage/writable" "$candidate/writable"
+else
+    ln -s -- "$env_file" "$candidate/.env"
+    ln -s -- "$shared/writable" "$candidate/writable"
+fi
 
 lock_before=$(sha256sum < "$candidate/composer.lock")
 run_private 'Composer production dependencies' php_from "$candidate" "$composer" install \
@@ -136,12 +227,15 @@ run_private 'Composer production dependencies' php_from "$candidate" "$composer"
 [[ "$(sha256sum < "$candidate/composer.lock")" == "$lock_before" ]] || fail 'Composer changed the lock file.'
 run_private 'Composer platform requirements' php_from "$candidate" "$composer" check-platform-reqs --no-dev
 run_private 'PHP lint' bash -o pipefail -c 'find "$1/app" "$1/public" "$1/scripts" -name "*.php" -print0 | xargs -0 -r -n1 "$2" -l && "$2" -l "$1/spark"' _ "$candidate" "$php_bin"
-run_private 'Read-only database and schema checks' php_from "$candidate" scripts/deploy/preflight.php "$database" "$target"
+run_private 'Read-only database and schema checks' php_from "$candidate" scripts/deploy/preflight.php "$database" "$target" "${CRM_STAGING_MYSQL_UUID:-}"
 cp "$stage/command.log" "$stage/schema"
 run_private 'CodeIgniter console and autoload' php_from "$candidate" spark list
 run_private 'MySQLi UTC session' php_from "$candidate" spark crm:db-session-check
 uuid=$(sed -n 's/^server_uuid=//p' "$stage/schema")
 [[ "$uuid" =~ ^[0-9a-f-]{36}$ ]] || fail 'Missing database identity.'
+if [[ "$target" == staging ]]; then
+    [[ "$uuid" == "$CRM_STAGING_MYSQL_UUID" ]] || fail 'Application server UUID does not match the staging pin.'
+fi
 mysql_identity=$(backup_mysql --batch --skip-column-names --database="$database" \
     -e 'SELECT CONCAT(DATABASE(), ":", @@server_uuid)' 2>/dev/null) || fail 'Backup account cannot read the expected database.'
 [[ "$mysql_identity" == "$database:$uuid" ]] || fail 'Backup server does not match the application database.'
@@ -175,11 +269,16 @@ fi
 
 backup_tmp=$(mktemp -d "$backups/.pending.XXXXXXXX")
 backup_id="$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}-${backup_tmp##*.}"
-run_private 'Back up current code' tar -czf "$backup_tmp/code.tar.gz" --exclude='./.env' \
-    --exclude='./writable' -C "$previous" .
-run_private 'Validate code archive' tar -tzf "$backup_tmp/code.tar.gz"
+excludes=(--exclude='./.env' --exclude='./writable')
+if (( initializing )); then excludes=(); fi
+run_private 'Back up current files' tar -czf "$backup_tmp/code.tar.gz" "${excludes[@]}" -C "$previous" .
+run_private 'Validate file archive' tar -tzf "$backup_tmp/code.tar.gz"
 grep -qx './spark' "$stage/command.log" || fail 'Code archive is incomplete.'
-if ! mysqldump --defaults-file="$cnf" --single-transaction --no-tablespaces --routines --triggers --events \
+if (( initializing )); then
+    grep -qx './.env' "$stage/command.log" && grep -qx './writable/' "$stage/command.log" ||
+        fail 'Initial backup is missing staging user data.'
+fi
+if ! mysqldump "${client_options[@]}" --single-transaction --no-tablespaces --routines --triggers --events \
     --set-gtid-purged=OFF "$database" 2>"$stage/dump.log" | gzip -n > "$backup_tmp/database.sql.gz"; then
     fail 'MySQL dump failed. Check grants, client compatibility and storage space.'
 fi
@@ -187,7 +286,9 @@ fi
 gzip -t "$backup_tmp/database.sql.gz" &&
     gzip -dc "$backup_tmp/database.sql.gz" | awk '/^CREATE TABLE / { table=1 } /^-- Dump completed on / { footer=1 } END { exit !(table && footer) }' ||
     fail 'MySQL dump is empty or incomplete.'
-printf 'commit=%s\nprevious=%s\ndatabase=%s\n' "$sha" "$previous" "$database" > "$backup_tmp/manifest"
+if (( initializing )); then original="$releases/legacy-$backup_id"; fi
+printf 'commit=%s\nprevious=%s\ndatabase=%s\nmode=%s\n' "$sha" "${original:-$previous}" "$database" "$mode" > "$backup_tmp/manifest"
+if (( initializing )); then printf 'original_live=%s\n' "$live" >> "$backup_tmp/manifest"; fi
 if [[ "$mode" == prepare-migration ]]; then
     printf 'prepared_release=%s\n' "$candidate" >> "$backup_tmp/manifest"
 fi
@@ -197,13 +298,36 @@ mv -T -- "$backup_tmp" "$backups/$backup_id"
 backup_tmp=''
 printf 'Backup ID: %s\n' "$backup_id"
 if [[ "$mode" == prepare-migration ]]; then
+    if [[ "$target" == staging ]]; then
+        rm -- "$candidate/.env" "$candidate/writable"
+        ln -s -- "$shared/.env" "$candidate/.env"
+        ln -s -- "$shared/writable" "$candidate/writable"
+    fi
     keep=1
     printf 'Prepared release ID: %s\n' "${candidate##*/}"
     echo 'Migration plan and backup ready. No migration or code switch was performed.'
     exit 0
 fi
 
+if (( initializing )); then
+    # Initial user state is published only after both backups have been validated.
+    # The original directory remains intact for rollback and later recovery.
+    mkdir "$stage/user-data"
+    run_private 'Copy staging user data' cp -a -- "$live/.env" "$live/writable" "$stage/user-data/"
+    shared_created=1
+    mv -T -- "$stage/user-data/.env" "$shared/.env"
+    mv -T -- "$stage/user-data/writable" "$shared/writable"
+fi
+if [[ "$target" == staging ]]; then
+    rm -- "$candidate/.env" "$candidate/writable"
+    ln -s -- "$shared/.env" "$candidate/.env"
+    ln -s -- "$shared/writable" "$candidate/writable"
+fi
 switch_attempted=1
+if (( initializing )); then
+    [[ ! -e "$original" && ! -L "$original" ]] && mv -T -- "$live" "$original" ||
+        fail 'Could not preserve the original staging directory.'
+fi
 switch_to "$candidate" || fail 'Atomic symlink switch failed.'
 check_http() {
     local status
@@ -222,7 +346,7 @@ for attempt in 1 2 3; do
 done
 [[ "$healthy" == 1 ]] || fail 'HTTP health check failed.'
 echo 'OK: HTTP marker and login page'
-run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target"
+run_private 'Post-switch database diagnostics' php_from "$live" scripts/deploy/preflight.php "$database" "$target" "${CRM_STAGING_MYSQL_UUID:-}"
 grep -qx 'schema=ready' "$stage/command.log" &&
     grep -qx "server_uuid=$uuid" "$stage/command.log" || fail 'Post-switch database state changed.'
 keep=1

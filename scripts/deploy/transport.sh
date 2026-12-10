@@ -5,7 +5,8 @@ mode=${1:?mode required}
 sha=${2:?commit required}
 target=${3:?target required}
 [[ "$target" =~ ^(production|staging)$ ]]
-[[ "$mode" =~ ^(dry-run|prepare-migration|release)$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+[[ "$mode" =~ ^(dry-run|prepare-migration|release|initialize-staging)$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+[[ "$mode" != initialize-staging || "$target" == staging ]]
 [[ "$(git rev-parse HEAD)" == "$sha" ]]
 [[ "${CRM_SSH_HOST:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "${CRM_SSH_USER:-}" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
 port=${CRM_SSH_PORT:-22}

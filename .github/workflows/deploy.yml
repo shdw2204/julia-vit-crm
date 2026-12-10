@@ -17,7 +17,7 @@ on:
         required: true
         type: choice
         default: dry-run
-        options: [dry-run, prepare-migration, release]
+        options: [dry-run, initialize-staging, prepare-migration, release]
 permissions: {}
 
 jobs:
@@ -31,6 +31,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       COMMIT: ${{ inputs.commit }}
       TARGET: ${{ inputs.target }}
+      MODE: ${{ inputs.mode }}
       STAGING_ARMED: ${{ vars.CRM_STAGING_DEPLOY_ARMED }}
       PRODUCTION_ARMED: ${{ vars.CRM_DEPLOY_ARMED }}
     steps:
@@ -42,6 +43,7 @@ jobs:
             production) armed="$PRODUCTION_ARMED" ;;
             *) echo 'Unknown deployment target.'; exit 1 ;;
           esac
+          [[ "$MODE" != initialize-staging || "$TARGET" == staging ]] || { echo 'Initial layout conversion is for staging only.'; exit 1; }
           [[ "$armed" == yes ]] || { echo 'Target deployment is disabled.'; exit 1; }
           [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$COMMIT" == "$GITHUB_SHA" ]]
           gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \

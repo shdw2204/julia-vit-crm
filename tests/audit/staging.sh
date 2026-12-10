@@ -16,7 +16,6 @@ work=$(mktemp -d)
 home="$work/home"
 base="$home/.crm-deploy/staging"
 shared="$base/shared"
-old="$base/releases/initial"
 db=kozer1234_julia_crm_test
 canary=kozer1234_julia_crm
 scope='kozer1234\_julia\_crm\_test'
@@ -50,18 +49,23 @@ canary_created=1
 sql "CREATE USER '$app_user'@'%' IDENTIFIED BY '$app_pass', '$backup_user'@'%' IDENTIFIED BY '$backup_pass';"
 users_created=1
 sql "GRANT ALL ON \`$scope\`.* TO '$app_user'@'%'; GRANT SELECT, SHOW VIEW, TRIGGER, EVENT ON \`$scope\`.* TO '$backup_user'@'%';"
-mkdir -p "$shared/writable"/{cache,debugbar,logs,session,uploads} "$home/.config/julia-vit-crm" "$old" \
-    "$home/crm_backups/julia-vit-staging" "$work/bin"
+mkdir -p "$shared" "$base/releases" "$home/.config/julia-vit-crm" "$home/crm_backups/julia-vit-staging" "$work/bin"
 domain=kozer1234.xsph.ru
 live="$home/domains/$domain/crm_app/julia_vit_crm"
-mkdir -p "$(dirname "$live")"
-ln -s "$old" "$live"
-ln -s "$shared/.env" "$old/.env"
-ln -s "$shared/writable" "$old/writable"
-printf 'preserve this synthetic upload\n' > "$shared/writable/uploads/probe"
+prod="$home/domains/crm.julia-vit-repetitor.ru/crm_app/julia_vit_crm"
+mkdir -p "$live/writable"/{cache,debugbar,logs,session,uploads} "$prod/writable" \
+    "$home/.crm-deploy/production" "$home/crm_backups/julia-vit-production"
+printf 'preserve this synthetic upload\n' > "$live/writable/uploads/probe"
+printf 'preserve another category of writable data\n' > "$live/writable/probe"
+printf 'synthetic production env\n' > "$prod/.env"
+printf 'synthetic production upload\n' > "$prod/writable/probe"
+printf 'synthetic production backup\n' > "$home/crm_backups/julia-vit-production/probe"
+printf 'synthetic production SSH configuration\n' > "$home/.config/julia-vit-crm/deploy.production.conf"
+sha256sum "$prod/.env" "$prod/writable/probe" "$home/crm_backups/julia-vit-production/probe" \
+    "$home/.config/julia-vit-crm/deploy.production.conf" > "$work/prod-checksums"
 cp "$composer" "$home/composer.phar"
-cp -R "$root"/{app,public,resources,spark,composer.json,composer.lock} "$old/"
-cat > "$shared/.env" <<ENV
+cp -R "$root"/{app,public,resources,spark,composer.json,composer.lock} "$live/"
+cat > "$live/.env" <<ENV
 CI_ENVIRONMENT = production
 app.baseURL = 'https://$domain/'
 app.indexPage = ''
@@ -80,19 +84,23 @@ port=$db_port
 user=$backup_user
 password=$backup_pass
 CNF
-env_hash=$(sha256sum < "$shared/.env")
-upload_hash=$(sha256sum < "$shared/writable/uploads/probe")
-(cd "$old" && "$php" "$home/composer.phar" install --no-dev --no-interaction --no-progress --no-plugins --no-scripts && "$php" spark migrate) > "$work/setup.log" 2>&1 || { echo 'Initial release setup failed.'; exit 1; }
+env_hash=$(sha256sum < "$live/.env")
+upload_hash=$(sha256sum < "$live/writable/uploads/probe")
+state_hash=$(sha256sum < "$live/writable/probe")
+(cd "$live" && "$php" "$home/composer.phar" install --no-dev --no-interaction --no-progress --no-plugins --no-scripts && "$php" spark migrate) > "$work/setup.log" 2>&1 || { echo 'Initial release setup failed.'; exit 1; }
 
 for server in "$app_user:$app_pass" "$backup_user:$backup_pass"; do
     { printf '[client]\nprotocol=tcp\nhost=127.0.0.1\nport=%s\nuser=%s\npassword=%s\n' \
         "$db_port" "${server%%:*}" "${server#*:}"; } > "$work/probe.cnf"
-    if "$mysql" --defaults-file="$work/probe.cnf" "$canary" -e 'SELECT * FROM sentinel' > "$work/denied" 2>&1; then
-        echo 'A staging account accessed the canary.'; exit 1
-    fi
-    grep -qi 'access denied' "$work/denied"
+    for statement in 'SELECT * FROM sentinel' 'UPDATE sentinel SET id=2'; do
+        if "$mysql" --defaults-file="$work/probe.cnf" "$canary" -e "$statement" > "$work/denied" 2>&1; then
+            echo 'A staging account accessed the canary.'; exit 1
+        fi
+        grep -qi 'access denied' "$work/denied"
+    done
 done
-echo 'OK: both staging accounts were denied access to the synthetic production schema'
+echo 'OK: both staging accounts were denied reads and writes to the synthetic production schema'
+uuid=$(sql 'SELECT @@server_uuid' -BN)
 
 port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 ssh_port=$(port)
@@ -132,6 +140,8 @@ cat > "$home/.config/julia-vit-crm/deploy.staging.conf" <<CONFIG
 CRM_TARGET=staging
 CRM_LAYOUT_VERIFIED=yes
 CRM_WRITES_ENABLED=yes
+CRM_STAGING_MAINTENANCE_CONFIRMED=yes
+CRM_STAGING_MYSQL_UUID=$uuid
 CRM_PHP=$php
 CRM_COMPOSER_PHAR=$home/composer.phar
 CONFIG
@@ -173,14 +183,52 @@ CRM_SSH_KEY=$(cat "$work/ssh-client")
 CRM_SSH_KNOWN_HOSTS="[$CRM_SSH_HOST]:$ssh_port $(cut -d' ' -f1,2 "$work/ssh-host.pub")"
 export CRM_SSH_KEY CRM_SSH_KNOWN_HOSTS
 run() { (cd "$work" && bash scripts/deploy/transport.sh "$1" "$sha" staging); }
+expect_failure() {
+    local mode=$1 expected=$2 log=$3
+    if run "$mode" > "$work/$log" 2>&1; then
+        printf 'Unexpected success: %s\n' "$log" >&2
+        exit 1
+    fi
+    grep -q "$expected" "$work/$log" || { cat "$work/$log"; exit 1; }
+}
+config="$home/.config/julia-vit-crm/deploy.staging.conf"
+expect_failure dry-run 'not a verified symlink' plain
+cp "$config" "$work/good-config"
+sed -i 's/^CRM_STAGING_MYSQL_UUID=.*/CRM_STAGING_MYSQL_UUID=00000000-0000-0000-0000-000000000000/' "$config"
+expect_failure initialize-staging 'Read-only database and schema checks failed' bad-uuid
+cp "$work/good-config" "$config"
+cp "$live/.env" "$work/good-env"
+sed -i "s/^database.default.database = .*/database.default.database = '$canary'/" "$live/.env"
+expect_failure initialize-staging 'Read-only database and schema checks failed' wrong-db
+cp "$work/good-env" "$live/.env"
+echo 'OK: wrong DB name and pinned UUID rejected before backups or switching'
+[[ -z "$(ls -A "$home/crm_backups/julia-vit-staging")" && ! -L "$live" ]]
+touch "$work/fail-login"
+expect_failure initialize-staging 'original staging directory restored' initial-rollback
+[[ -d "$live" && ! -L "$live" && ! -e "$shared/.env" && ! -e "$shared/writable" ]]
+[[ "$(sha256sum < "$live/writable/probe")" == "$state_hash" ]]
+rm "$work/fail-login"
+run initialize-staging
+[[ -L "$live" ]]
+shopt -s nullglob
+initial_backups=("$home/crm_backups/julia-vit-staging/"*)
+[[ "${#initial_backups[@]}" == 2 ]]
+for backup in "${initial_backups[@]}"; do
+    [[ "$(tar -xOzf "$backup/code.tar.gz" ./.env | sha256sum)" == "$env_hash" ]]
+    [[ "$(tar -xOzf "$backup/code.tar.gz" ./writable/uploads/probe | sha256sum)" == "$upload_hash" ]]
+done
+echo 'OK: verified initial snapshots contain .env and uploads, and initial failure restored the plain directory'
+
+# The existing stage application account may also be used for the dump.
+sed -i "s/^user=.*/user=$app_user/; s/^password=.*/password=$app_pass/" "$shared/backup.cnf"
 run dry-run
-[[ "$(realpath "$live")" == "$old" ]]
 run release
 active=$(realpath "$live")
-[[ "$active" != "$old" && -f "$active/vendor/autoload.php" ]]
+[[ -f "$active/vendor/autoload.php" ]]
 [[ "$(realpath "$live/.env")" == "$shared/.env" && "$(realpath "$live/writable")" == "$shared/writable" ]]
-[[ "$(sha256sum < "$live/.env")" == "$env_hash" && "$(sha256sum < "$live/writable/uploads/probe")" == "$upload_hash" ]]
-echo 'OK: real Composer install, HTTPS switch, shared .env and upload checksums'
+[[ "$(sha256sum < "$live/.env")" == "$env_hash" && "$(sha256sum < "$live/writable/uploads/probe")" == "$upload_hash"
+    && "$(sha256sum < "$live/writable/probe")" == "$state_hash" ]]
+echo 'OK: real Composer install, HTTPS switch, single staging MySQL account, unchanged .env and writable data'
 if CRM_SSH_KNOWN_HOSTS="[$CRM_SSH_HOST]:$ssh_port $(cut -d' ' -f1,2 "$work/ssh-client.pub")" run dry-run > "$work/untrusted" 2>&1; then
     echo 'Unexpectedly accepted a different SSH host key.'; exit 1
 fi
@@ -194,7 +242,8 @@ grep -q 'previous code restored' "$work/rollback"
 rm "$work/fail-login"
 "$work/bin/curl" -fsS "https://$domain/auth/login" > "$work/login"
 grep -qi '<form' "$work/login"
-[[ "$(sql "SELECT COUNT(*) FROM \`$canary\`.sentinel" -BN)" == 1 ]]
+[[ "$(sql "SELECT id FROM \`$canary\`.sentinel" -BN)" == 1 ]]
+sha256sum -c "$work/prod-checksums"
 for backup in "$home/crm_backups/julia-vit-staging/"*; do
     (cd "$backup" && sha256sum -c SHA256SUMS)
 done

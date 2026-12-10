@@ -16,6 +16,12 @@ old="$base/releases/original"
 mkdir -p "$HOME/.config/julia-vit-crm" "$old/public" "$base/shared/writable" "$backup" \
     "$(dirname "$FAKE_LIVE")" "$work/bin" "$work/source"/{app,public,scripts/deploy} "$HOME/.crm-upload.test"
 touch "$base/shared/"{.env,backup.cnf} "$HOME/composer.phar" "$old/spark" "$old/public/index.php"
+printf '[client]\nuser=staging\npassword=fixture\n' > "$base/shared/backup.cnf"
+production="$HOME/domains/crm.julia-vit-repetitor.ru/crm_app/julia_vit_crm"
+mkdir -p "$production/writable"
+printf 'production configuration\n' > "$production/.env"
+printf 'production upload\n' > "$production/writable/probe"
+sha256sum "$production/.env" "$production/writable/probe" > "$work/production"
 printf 'preserve\n' > "$base/shared/writable/example"
 ln -s "$base/shared/.env" "$old/.env"
 ln -s "$base/shared/writable" "$old/writable"
@@ -24,6 +30,8 @@ cat > "$HOME/.config/julia-vit-crm/deploy.staging.conf" <<CONFIG
 CRM_TARGET=staging
 CRM_LAYOUT_VERIFIED=yes
 CRM_WRITES_ENABLED=yes
+CRM_STAGING_MAINTENANCE_CONFIRMED=yes
+CRM_STAGING_MYSQL_UUID=$FAKE_UUID
 CRM_PHP=$work/bin/php
 CRM_COMPOSER_PHAR=$HOME/composer.phar
 CONFIG
@@ -96,9 +104,21 @@ if run dry-run; then exit 1; fi
 grep -q 'not a verified symlink' "$work/log"
 rmdir "$FAKE_LIVE"
 mv "$FAKE_LIVE.link" "$FAKE_LIVE"
-mkdir "$HOME/domains/crm.julia-vit-repetitor.ru"
-rejected dry-run 'hosting account without production files'
-rmdir "$HOME/domains/crm.julia-vit-repetitor.ru"
+ln -s "$production/writable/probe" "$base/shared/writable/escape"
+rejected dry-run 'Unsafe links or special files'
+rm "$base/shared/writable/escape"
+ln "$production/.env" "$base/shared/writable/shared-inode"
+rejected dry-run 'Unsafe links or special files'
+rm "$base/shared/writable/shared-inode"
+ln -s "$production/.env" "$base/deploy.lock.link"
+mv -T "$base/deploy.lock.link" "$base/deploy.lock"
+rejected dry-run 'Unsafe deployment lock'
+rm "$base/deploy.lock"
+printf '!include /tmp/ignored\n' >> "$base/shared/backup.cnf"
+rejected dry-run 'must contain only explicit staging client options'
+printf '[client]\nuser=staging\npassword=fixture\n' > "$base/shared/backup.cnf"
+if bash "$script" initialize-staging "$FAKE_SHA" "$digest" "$bundle" production > "$work/log" 2>&1; then exit 1; fi
+grep -q 'available only for staging' "$work/log"
 FAKE_GRANTS='fixture: global privileges' rejected dry-run 'Backup account privileges are not isolated'
 FAKE_BACKUP_UUID=wrong rejected dry-run 'Backup server does not match'
 FAKE_UNSAFE_ENGINE=1 rejected dry-run 'All CRM tables must use InnoDB'
@@ -127,4 +147,5 @@ for snapshot in "${snapshots[@]}"; do
     tar -tzf "$snapshot/code.tar.gz" > "$work/archive"
     if grep -Eq '^\./(\.env|writable)(/|$)' "$work/archive"; then exit 1; fi
 done
+sha256sum -c "$work/production" >/dev/null
 echo 'Deploy tests passed: layout, wrong DB, pending schema, dump errors, dry run, migration backup, rollback and successful release.'
