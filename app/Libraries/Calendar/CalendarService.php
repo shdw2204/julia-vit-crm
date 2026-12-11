@@ -132,9 +132,9 @@ final class CalendarService
 
     public function series(int $id, ?int $actor = null): array
     {
-        $query = $this->db->table('calendar_series')->where('id', $id);
+        $query = $this->db->table('calendar_series r')->where('r.id', $id);
         if (($actor ??= $this->viewer) !== null) {
-            $query->where('teacher_id', $actor);
+            $query->where(Ownership::series('r',$actor),null,false);
         }
         $series = $query->get()->getRowArray();
         if ($series === null) {
@@ -146,8 +146,9 @@ final class CalendarService
     public function seriesVersions(array $series): array
     {
         $root = $series['root_series_id'] ?? $series['id'];
-        return $this->db->table('calendar_series')->groupStart()->where('id', $root)
-            ->orWhere('root_series_id', $root)->groupEnd()->where('teacher_id', $series['teacher_id'])->orderBy('id')->get()->getResultArray();
+        return $this->db->table('calendar_series r')->groupStart()->where('r.id', $root)
+            ->orWhere('r.root_series_id', $root)->groupEnd()
+            ->where(Ownership::series('r',(int) $series['teacher_id']),null,false)->orderBy('r.id')->get()->getResultArray();
     }
 
     public function reviseSeries(int $id, array $input, int $actor, bool $fromSeries = false): int

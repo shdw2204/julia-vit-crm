@@ -125,7 +125,7 @@ class Calendar extends BaseController
     {
         $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())->where('active', 1)
             ->orderBy('weekday')->orderBy('starts_at')->get()->getResultArray();
-        $series = $this->db->table('calendar_series')->where('teacher_id', $this->teacher())->where('stopped_at', null)
+        $series = $this->db->table('calendar_series r')->where(Ownership::series('r',$this->teacher()),null,false)->where('stopped_at', null)
             ->where('generate_before_date', null)
             ->groupStart()->where('until_date', null)
             ->orWhere('until_date >=', $this->now->setTimezone(new DateTimeZone('UTC'))->modify('-1 day')->format('Y-m-d'))->groupEnd()
@@ -215,9 +215,10 @@ class Calendar extends BaseController
             ->join('users u', 'u.id = h.actor_id', 'left');
         $owner = $this->teacher();
         $lesson = Ownership::lesson('e', $owner);
+        $series = Ownership::series('s', $owner);
         $query->where("(h.actor_id IS NULL OR h.actor_id=$owner)", null, false)
             ->where("((h.entity_type='entry' AND EXISTS (SELECT 1 FROM calendar_entries e WHERE e.id=h.entity_id AND $lesson))
-             OR (h.entity_type='series' AND EXISTS (SELECT 1 FROM calendar_series s WHERE s.id=h.entity_id AND s.teacher_id=$owner))
+             OR (h.entity_type='series' AND EXISTS (SELECT 1 FROM calendar_series s WHERE s.id=h.entity_id AND ($series)))
              OR (h.entity_type='work_hours' AND EXISTS (SELECT 1 FROM calendar_work_hours w WHERE w.id=h.entity_id AND w.teacher_id=$owner)))", null, false);
         $type = in_array($type, ['entry', 'series', 'work_hours'], true) ? $type : null;
         if ($type !== null) {

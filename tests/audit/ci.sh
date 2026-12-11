@@ -259,7 +259,8 @@ wait "$http_pid" 2>/dev/null || true
 http_pid=''
 sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status,teacher_id)
     VALUES (26,1,1,2027,'Смешанная тестовая группа','active',NULL), (27,1,1,2027,'Вторая тестовая группа','active',1), (28,1,1,2027,'Пустая собственная группа','forming',4);
-    INSERT INTO students (id,full_name,created_by) VALUES (14,'Контрольный ученик другого преподавателя',4);
+    INSERT INTO users (id,email,password_hash,role,status,email_verified_at) VALUES (5,'foreign-pupil@example.test','$hash','student','active',UTC_TIMESTAMP());
+    INSERT INTO students (id,full_name,created_by,user_id) VALUES (14,'Контрольный ученик другого преподавателя',4,5);
     INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
     VALUES (14,14,1,1,2027,'group',4);
     UPDATE preparations SET format='group' WHERE id=13;
@@ -363,7 +364,7 @@ for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUT
     original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)
     [[ -n "$original" && "$original" == "$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$restore_schema' ORDER BY $object_column" -BN)" ]]
 done
-echo 'OK: cold restore of synthetic schema 023 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
+echo 'OK: cold restore of synthetic schema 024 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
 

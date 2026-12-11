@@ -209,7 +209,8 @@ final class NotificationStore
         }
         $rows = $this->db->table('notification_deliveries d')->select('d.notification_id,d.channel,d.status')
             ->join('notification_inbox n', 'n.id=d.notification_id')
-            ->where('n.user_id', $user)->whereIn('d.notification_id', $ids)->get()->getResultArray();
+            ->where('n.user_id', $user)->where('n.in_app',1)->where(self::visibleSql($user,'n'),null,false)
+            ->whereIn('d.notification_id', $ids)->get()->getResultArray();
         $states = [];
         foreach ($rows as $row) {
             $states[$row['notification_id']][$row['channel']] = $row['status'];
@@ -226,7 +227,8 @@ final class NotificationStore
             default => throw new DomainException('Invalid notification operation.'),
         };
         $args = $action === 'restore' ? [] : [self::utc(time())];
-        $sql = "UPDATE notification_inbox SET $values WHERE user_id=? AND in_app=1 AND $where";
+        $scope = self::visibleSql($user,'notification_inbox');
+        $sql = "UPDATE notification_inbox SET $values WHERE user_id=? AND in_app=1 AND $where AND $scope";
         $args[] = $user;
         if ($id !== null) {
             $sql .= ' AND id=?';

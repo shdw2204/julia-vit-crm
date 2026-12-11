@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Libraries\Calendar\CalendarService;
+use App\Libraries\Calendar\CalendarConfirmation;
 use App\Libraries\Finance\FinanceOwnership;
 use App\Libraries\Finance\FinanceRead;
 use App\Libraries\Finance\FinanceService;
@@ -64,6 +65,10 @@ $execute(1,'confirm',['id'=>(string) $payment]);
 $execute(1,'allocate',['id'=>(string) $payment,'preparation_id'=>'11','amount'=>'100.01','reason'=>'Scoped funding']);
 $tariff = $execute(1,'tariff',['name'=>'Scoped tariff','lesson_count'=>'3','validity_days'=>'30','amount'=>'100.01','reason'=>'Scoped tariff']);
 $package = $execute(1,'buy',['preparation_id'=>'11','tariff_id'=>(string) $tariff,'reason'=>'Scoped package']);
+$notice = new App\Libraries\Notifications\NotificationStore($db);
+if ($notice->history(1,'payment','',0) === [] || $notice->history(4,'payment','',0) !== []) {
+    throw new RuntimeException('An owner did not receive their finance notification, or another teacher received it.');
+}
 $firstRead = new FinanceRead($store,1);
 $secondRead = new FinanceRead($store,4);
 if (array_map('intval',array_column($firstRead->payments(false,PHP_INT_MAX),'id')) !== [$payment]
@@ -102,4 +107,47 @@ if ($first === null || $second === null || $first === $second) {
 }
 denied(fn () => $access->requireLesson($first, 4));
 denied(fn () => $access->requireLesson($second, 1));
+$db->query("INSERT INTO student_groups (id,teacher_id,subject_id,direction_id,exam_year,name,status)
+    VALUES (29,4,1,1,2027,'Owned series group','active')");
+$db->query("INSERT INTO group_memberships (group_id,preparation_id,student_id,joined_at,created_by)
+    VALUES (29,14,14,'2027-01-01',4)");
+$seriesInput = ['type'=>'lesson','frequency'=>'weekly','repeat_every'=>'1',
+    'starts_at'=>'2027-01-04T11:00','ends_at'=>'2027-01-04T12:00'];
+$calendar->create($seriesInput + ['target'=>'group:25','title'=>'Series one'], 1);
+$calendar->create($seriesInput + ['target'=>'group:29','title'=>'Series four'], 4);
+$series = $db->table('calendar_series')->select('id,teacher_id')->orderBy('teacher_id')->get()->getResultArray();
+$firstSeries = (int) $series[0]['id'];
+$secondSeries = (int) $series[1]['id'];
+$seriesStateQuery = 'CHECKSUM TABLE calendar_series,calendar_entries,calendar_participants,calendar_history,finance_ledger,notification_inbox,notification_deliveries';
+$seriesState = $db->query($seriesStateQuery)->getResultArray();
+denied(fn () => $calendar->stopSeries($firstSeries,['reason'=>'Foreign series'],4));
+denied(fn () => $calendar->reviseSeries($secondSeries,$seriesInput + [
+    'scope'=>'unfinished','title'=>'Foreign revision','reason'=>'Foreign series',
+    'expected_series'=>(string) $secondSeries,
+],1,true));
+if ($seriesState !== $db->query($seriesStateQuery)->getResultArray()) {
+    throw new RuntimeException('An unauthorized series change affected calendar history or notifications.');
+}
+$vacation = ['type'=>'vacation','title'=>'Owner vacation','starts_at'=>'2027-01-11T11:00','ends_at'=>'2027-01-11T12:00'];
+try {
+    $calendar->create($vacation,1);
+    throw new RuntimeException('Expected vacation preview.');
+} catch (CalendarConfirmation $preview) {
+    if (array_map('intval',array_column($preview->lessons,'teacher_id')) !== [1]) {
+        throw new RuntimeException('Vacation preview exposed another teacher’s event.');
+    }
+    $calendar->create($vacation + ['vacation_token'=>$preview->vacationToken],1);
+}
+$row = $db->table('calendar_entries')->where(['series_id'=>$secondSeries,'starts_at'=>'2027-01-11 11:00:00'])->get()->getRowArray();
+if (($row['status'] ?? '') !== 'scheduled') {
+    throw new RuntimeException('Vacation changed a different teacher’s schedule.');
+}
+$future = new CalendarService($db,$zone,new DateTimeImmutable('2027-02-01 09:00:00',$zone));
+if ($future->extend() === 0 || $db->query(
+    'SELECT e.id FROM calendar_entries e JOIN calendar_series r ON r.id=e.series_id WHERE NOT (e.teacher_id <=> r.teacher_id) LIMIT 1',
+)->getRowArray() !== null) {
+    throw new RuntimeException('Generated entries did not inherit their series owner.');
+}
+echo "OK: scoped vacation preview and changes, foreign series mutation denied and generated entries inherit owner.\n";
+
 echo "OK: upgraded ownership, quarantine, transaction rollback, and independent calendar windows.\n";

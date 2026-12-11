@@ -14,6 +14,7 @@ if '--create-empty-group' in sys.argv:
 
 student = login('student@example.test')
 other = login('other@example.test')
+foreign_pupil = login('foreign-pupil@example.test')
 
 assert 'Прошедшее занятие' in request(teacher, 'teacher/calendar/100')[0]
 request(foreign, 'teacher/calendar/100', 404)
@@ -22,6 +23,8 @@ request(teacher, 'teacher/preparations/14', 404)
 request(teacher, 'teacher/analytics/group/26/export', 404)
 request(foreign, 'teacher/analytics/group/25/export', 404)
 request(student, 'teacher/analytics/export', 302)
+request(foreign_pupil,'student/calendar/100',404)
+assert 'Ольга' not in request(foreign_pupil,'student/finance')[0]
 assert 'Проведено' in request(student, 'student/calendar/100')[0]
 assert 'Проведено' in request(other, 'student/calendar/100')[0]
 

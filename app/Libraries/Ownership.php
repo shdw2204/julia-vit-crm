@@ -28,16 +28,28 @@ final class Ownership
             WHERE own_gm.group_id=$alias.id AND (own_gm.student_id<>own_gp.student_id OR NOT ($prep)))";
     }
 
+    public static function series(string $alias, int $teacher): string
+    {
+        $prep = self::preparation('own_sp', $teacher);
+        $group = self::group('own_sg', $teacher);
+        return "$alias.teacher_id=$teacher
+            AND ($alias.root_series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_root
+                WHERE own_root.id=$alias.root_series_id AND own_root.teacher_id=$teacher))
+            AND ((EXISTS (SELECT 1 FROM preparations own_sp WHERE own_sp.id=$alias.preparation_id AND $prep))
+                OR (EXISTS (SELECT 1 FROM student_groups own_sg WHERE own_sg.id=$alias.group_id AND $group)))";
+    }
+
     public static function lesson(string $alias, int $teacher): string
     {
         $prep = self::preparation('own_lprep', $teacher);
         $group = self::group('own_lgroup', $teacher);
         $participant = self::preparation('own_pprep', $teacher);
+        $series = self::series('own_series', $teacher);
         return "$alias.teacher_id=$teacher
             AND ($alias.confirmed_by IS NULL OR $alias.confirmed_by=$teacher)
             AND ($alias.preparation_id IS NULL OR EXISTS (SELECT 1 FROM preparations own_lprep WHERE own_lprep.id=$alias.preparation_id AND $prep))
             AND ($alias.group_id IS NULL OR EXISTS (SELECT 1 FROM student_groups own_lgroup WHERE own_lgroup.id=$alias.group_id AND $group))
-            AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND own_series.teacher_id=$teacher))
+            AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND ($series)))
             AND NOT EXISTS (SELECT 1 FROM calendar_participants own_part JOIN preparations own_pprep ON own_pprep.id=own_part.preparation_id
                 WHERE own_part.entry_id=$alias.id AND (own_part.student_id<>own_pprep.student_id OR NOT ($participant)))";
     }
