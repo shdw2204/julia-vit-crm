@@ -195,6 +195,14 @@ wait "$http_pid" 2>/dev/null || true
 http_pid=''
 # New end-to-end flows have their own synthetic data and fake payment credentials.
 env_for final 'App\Database\MySQLi'
+for schema in kozer1234_julia_crm_test kozer1234_julia_crm "foreign_${prefix}_test" \
+    kozer1234_julia_crm_test_copy kozer1234_copy_julia_crm_test "crm_test_${prefix#crm_ci_}"; do
+    # CREATE without IF NOT EXISTS ensures cleanup can only remove schemas created by this run.
+    sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4" >> "$raw" 2>&1
+    schemas+=("$schema")
+    sql "GRANT SELECT ON \`${schema//_/\\_}\`.* TO '$prefix'@'%'" >> "$raw" 2>&1
+done
+app tests/database/robokassa_isolation_smoke.php "$prefix"
 export CRM_SYNTHETIC_ROBO_1 CRM_SYNTHETIC_ROBO_2
 CRM_SYNTHETIC_ROBO_1=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
 CRM_SYNTHETIC_ROBO_2=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
