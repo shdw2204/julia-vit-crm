@@ -55,9 +55,10 @@ class AccountManagement extends BaseController
 
     public function revokeSession(int $userId, int $sessionId)
     {
-        $this->ownedAccount($userId);
         $db = db_connect();
-        $changed = (new NotificationStore($db))->transaction(function () use ($db,$userId,$sessionId): bool {
+        $teacher = (int) session('user_id');
+        $changed = (new NotificationStore($db))->transaction(function () use ($db,$userId,$sessionId,$teacher): bool {
+            $this->lockedAccount($db,$userId,$teacher);
             $db->table('user_sessions')->where(['id'=>$sessionId,'user_id'=>$userId,'revoked_at'=>null])
                 ->where('expires_at >',gmdate('Y-m-d H:i:s'))->update(['revoked_at'=>gmdate('Y-m-d H:i:s')]);
             if ($db->affectedRows() !== 1) {
@@ -86,11 +87,7 @@ class AccountManagement extends BaseController
         $teacher = (int) session('user_id');
         try {
             $status = (new NotificationStore($db))->transaction(function () use ($db,$id,$action,$reason,$teacher): string {
-                // Use the same card → account lock order as archiving and restoration.
-                $card = $db->query('SELECT status FROM students WHERE user_id=? AND created_by=? FOR UPDATE',
-                    [$id,$teacher])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
-                $target = $db->query("SELECT status,email_verified_at,resume_status,blocked_at FROM users
-                    WHERE id=? AND role='student' FOR UPDATE", [$id])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+                [$card,$target] = $this->lockedAccount($db,$id,$teacher);
                 $previous = $target['status'];
                 $allowed = match ($action) {
                     'approve','reject' => ['pending'],
@@ -136,6 +133,16 @@ class AccountManagement extends BaseController
             },
         ];
         return redirect()->to(site_url('teacher/accounts'))->with('success',$messages[$action]);
+    }
+
+    private function lockedAccount($db, int $id, int $teacher): array
+    {
+        // Use the same card → account lock order as archiving and restoration.
+        $card = $db->query('SELECT status FROM students WHERE user_id=? AND created_by=? FOR UPDATE',
+            [$id,$teacher])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+        $target = $db->query("SELECT status,email_verified_at,resume_status,blocked_at FROM users
+            WHERE id=? AND role='student' FOR UPDATE", [$id])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+        return [$card,$target];
     }
 
     private function legacyResumeStatus($db, int $id, array $account): string

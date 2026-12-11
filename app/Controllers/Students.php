@@ -55,7 +55,7 @@ class Students extends BaseController
             return view('students/form', [
                 'pageTitle' => 'Новый ученик', 'student' => null, 'contacts' => [],
                 'errors' => $this->validator->getErrors(),
-                'oldContacts' => (array) $this->request->getPost('contacts'),
+                'oldContacts' => $this->submittedContacts(),
             ]);
         }
 
@@ -71,7 +71,7 @@ class Students extends BaseController
         $db->transBegin();
         $db->table('students')->insert($data);
         $studentId = (int) $db->insertID();
-        $this->insertContacts($db, $studentId, (array) $this->request->getPost('contacts'));
+        $this->insertContacts($db, $studentId, $this->submittedContacts());
         $this->writeHistory($db, $studentId, [], $data, 'Создание карточки ученика');
 
         if (! $db->transStatus()) {
@@ -150,7 +150,7 @@ class Students extends BaseController
             return view('students/form', [
                 'pageTitle' => 'Редактирование ученика', 'student' => $student,
                 'contacts' => [], 'errors' => $this->validator->getErrors(),
-                'oldContacts' => (array) $this->request->getPost('contacts'),
+                'oldContacts' => $this->submittedContacts(),
             ]);
         }
 
@@ -167,7 +167,7 @@ class Students extends BaseController
 
         $db->transBegin();
         $db->table('students')->where('id', $id)->update($after);
-        $this->replaceContacts($db, $id, (array) $this->request->getPost('contacts'));
+        $this->replaceContacts($db, $id, $this->submittedContacts());
         if ($before !== $after) {
             $this->writeHistory($db, $id, $before, $after, trim((string) $this->request->getPost('change_reason')) ?: null);
         }
@@ -295,6 +295,23 @@ class Students extends BaseController
     {
         return db_connect()->table('students')->where(['id'=>$student,'created_by'=>(int) session('user_id')])
             ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    private function submittedContacts(): array
+    {
+        $raw = $this->request->getPost('contacts');
+        if (! is_array($raw)) {
+            return [];
+        }
+        $rows = [];
+        foreach ($raw as $contact) {
+            if (! is_array($contact)) {
+                continue;
+            }
+            $rows[] = array_intersect_key(array_filter($contact,'is_string'),
+                array_flip(['full_name','relationship','phone','email','comment','is_primary']));
+        }
+        return $rows;
     }
 
     private function cleanContacts(array $contacts): array

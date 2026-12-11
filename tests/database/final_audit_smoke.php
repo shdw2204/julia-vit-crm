@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Libraries\Analytics\Scope;
 use App\Libraries\Calendar\CalendarService;
+use App\Libraries\Calendar\Schedule;
 use CodeIgniter\Boot;
 use Config\Database;
 use Config\Paths;
@@ -34,6 +36,22 @@ if (array_map('intval',array_column($participants,'student_id')) !== [30]
     throw new RuntimeException('Group confirmation did not preserve the UTC lesson and freeze its roster.');
 }
 echo "OK: confirmed the browser-created group lesson with a virtual clock and checked its frozen roster and history.\n";
+
+$berlin = new DateTimeZone('Europe/Berlin');
+$boundary = new DateTimeImmutable('2027-01-01 00:01', $berlin);
+[$weekStart,$weekEnd] = Schedule::week(null,$boundary);
+$month = new Scope($db,1,$berlin,['period'=>'month'],[],$boundary);
+$year = new Scope($db,1,$berlin,['period'=>'year'],[],$boundary);
+[$springStart,$springEnd] = Schedule::week('2027-03-28',$boundary);
+[$autumnStart,$autumnEnd] = Schedule::week('2027-10-31',$boundary);
+if (Schedule::utc($weekStart) !== '2026-12-27 23:00:00' || Schedule::utc($weekEnd) !== '2027-01-03 23:00:00'
+    || array_slice($month->windows(true),0,2) !== ['2027-01-01','2027-02-01']
+    || array_slice($year->windows(true),0,2) !== ['2027-01-01','2028-01-01']
+    || $springEnd->getTimestamp()-$springStart->getTimestamp() !== 167*3600
+    || $autumnEnd->getTimestamp()-$autumnStart->getTimestamp() !== 169*3600) {
+    throw new RuntimeException('Calendar or financial period boundaries no longer match their civil time zones.');
+}
+echo "OK: UTC projection across New Year and 167/169-hour weeks, with civil month and year finance windows.\n";
 
 $queries = [
     'student cards' => "SELECT id,full_name FROM students WHERE created_by=1 AND status='active' ORDER BY full_name,id LIMIT 31 OFFSET 690",

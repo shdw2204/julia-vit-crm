@@ -204,6 +204,7 @@ CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_
     FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
 [[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM account_action_logs WHERE target_user_id=2 AND action='revoke_session'" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
 [[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
     AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]

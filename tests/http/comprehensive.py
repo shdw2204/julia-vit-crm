@@ -44,6 +44,10 @@ form, _ = request(visitor,'auth/forgot-password')
 post(visitor,'auth/forgot-password',form,{'email':'student@example.test'},status=200)
 mail = BytesParser(policy=policy.default).parsebytes((Path(fixture) / 'mail.eml').read_bytes())
 path = re.search(r'auth/reset-password/[0-9a-f]{64}',mail.get_body().get_content())[0]
+invalid, _ = request(visitor, path)
+too_long = 'a' * 73
+rendered, _ = post(visitor, path, invalid, {'password':too_long,'confirm_password':too_long},status=200)
+assert 'не более 72 байт' in rendered
 clients = [browser(),browser()]
 forms = [request(client,path)[0] for client in clients]
 barrier = Barrier(2)

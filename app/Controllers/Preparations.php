@@ -132,8 +132,9 @@ class Preparations extends BaseController
         if($prep['format']!=='group' || $prep['status']!=='active') return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Группу можно создать только из активной групповой подготовки.');
         $name=trim((string)$this->request->getPost('name'));
         $color=trim((string)$this->request->getPost('color'))?:null;
-        $raw=trim((string)$this->request->getPost('max_members'));
-        $limit = $raw === '' ? null : filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
+        $raw = $this->request->getPost('max_members');
+        $raw = is_string($raw) ? trim($raw) : $raw;
+        $limit = $raw === '' || $raw === null ? null : filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
         if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||$limit===false)
             return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
 

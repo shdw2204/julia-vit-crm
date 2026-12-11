@@ -107,6 +107,12 @@ post(teacher, approval, accounts)
 form, _ = request(visitor, 'auth/login')
 post(visitor, 'auth/login', form, {'email': 'new-invite@example.test', 'password': password})
 assert 'Мой календарь' in request(visitor, '')[0]
+oversized = 'y' * 73
+registration_probe = browser()
+form, _ = request(registration_probe, 'auth/register')
+invalid, _ = post(registration_probe,'auth/register',form,{'full_name':'Synthetic oversized password',
+    'email':'oversized@example.test','password':oversized,'confirm_password':oversized},status=200)
+assert 'не более 72 байт' in invalid
 registration, _ = request(teacher, 'settings/registration')
 version = re.search(r'name="version" value="(\d+)"', registration)[1]
 post(teacher, 'settings/registration', registration, {'version': version, 'registration_enabled': '0'})
@@ -303,6 +309,13 @@ assert metrics['Финансы','Возвраты занятий'] == '−3,34 �
 assert metrics['Финансы','Использовано занятий'] == '0', metrics
 print('OK: test gateway package funded the original FIFO debit; refund and one-kopeck correction reconciled with CSV')
 
+# Invalid form data must be re-rendered with canonical numeric contact indexes.
+card_form, _ = request(teacher,'teacher/students/create')
+invalid, _ = post(teacher,'teacher/students/create',card_form,{'full_name':'',
+    'contacts[legacy][full_name]':'Audit form contact','contacts[legacy][phone][unexpected]':'ignored'},status=200)
+assert 'name="contacts[0][full_name]"' in invalid and 'Audit form contact' in invalid
+assert 'contacts[legacy]' not in invalid and 'unexpected' not in invalid
+
 # B: add the invited student's preparation to a new one-seat group and schedule it.
 path = 'teacher/preparations/create'
 page, _ = request(teacher,path)
@@ -405,6 +418,27 @@ assert 'Synthetic audit grade' in request(visitor,work)[0]
 assert 'Synthetic plan homework' in request(visitor,'student/progress')[0]
 assert reviewed() == before_reviews + 1
 print('OK: plan → linked homework → answer → graded review → student progress and scoped analytics')
+
+# Two authenticated teacher sessions revoke one synthetic student session.
+second_teacher = login('teacher@example.test', True)
+session_list = 'teacher/accounts/2/sessions'
+teacher_pages = [request(client, session_list)[0] for client in (teacher, second_teacher)]
+revoke = re.search(r'(teacher/accounts/2/sessions/[0-9]+/revoke)"', teacher_pages[0])[1]
+barrier = Barrier(2)
+
+
+def revoke_once(item):
+    client, page = item
+    barrier.wait(timeout=10)
+    post(client, revoke, page)
+    return request(client, session_list)[0]
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    outcomes = list(pool.map(revoke_once, zip((teacher, second_teacher), teacher_pages)))
+assert sum('Сеанс завершён.' in outcome for outcome in outcomes) == 1
+request(student,'student/calendar',302)
+print('OK: concurrent revocation records exactly one success and the prior session cannot reopen the calendar')
 
 # The synthetic login process uses the same local mail fixture as the other HTTP scenarios.
 def challenge():
