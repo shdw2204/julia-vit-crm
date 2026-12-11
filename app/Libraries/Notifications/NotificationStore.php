@@ -185,11 +185,27 @@ final class NotificationStore
         $payment = FinanceOwnership::payment('visible_payment', $user);
         $package = FinanceOwnership::package('visible_package', $user);
         $teacher = "EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')";
+        $studentPackage = FinanceOwnership::package('sp', 'card.created_by');
+        $studentPayment = FinanceOwnership::payment('pay', 'card.created_by');
+        $studentLedger = FinanceOwnership::ledger('fin', 'card.created_by');
+        $ledgerOwner = "(EXISTS (SELECT 1 FROM preparations own_p WHERE own_p.id=fin.preparation_id AND own_p.student_id=card.id)
+            OR (fin.preparation_id IS NULL AND EXISTS (SELECT 1 FROM finance_payments own_pay
+                WHERE own_pay.id=fin.payment_id AND own_pay.student_id=card.id)))";
         return "(CASE WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
             $table.object_type='lesson' AND EXISTS (SELECT 1 FROM calendar_entries visible_lesson
                 WHERE visible_lesson.id=$table.object_id AND ($lesson)
                 AND (CASE WHEN $teacher THEN visible_lesson.teacher_id=$user ELSE ($lessonStudent) END))
-            WHEN NOT ($teacher) THEN TRUE
+            WHEN NOT ($teacher) THEN CASE
+                WHEN $table.object_type='package' THEN EXISTS (SELECT 1 FROM students card
+                    JOIN preparations pp ON pp.student_id=card.id JOIN finance_packages sp ON sp.preparation_id=pp.id
+                    WHERE card.user_id=$user AND sp.id=$table.object_id AND ($studentPackage))
+                WHEN $table.object_type='payment' THEN EXISTS (SELECT 1 FROM students card
+                    JOIN finance_payments pay ON pay.student_id=card.id
+                    WHERE card.user_id=$user AND pay.id=$table.object_id AND ($studentPayment))
+                WHEN $table.object_type='finance' THEN EXISTS (SELECT 1 FROM students card
+                    JOIN finance_ledger fin ON fin.id=$table.object_id
+                    WHERE card.user_id=$user AND ($ledgerOwner) AND ($studentLedger))
+                ELSE TRUE END
             ELSE CASE $table.object_type
                 WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))
                 WHEN 'package' THEN EXISTS (SELECT 1 FROM finance_packages visible_package WHERE visible_package.id=$table.object_id AND ($package))

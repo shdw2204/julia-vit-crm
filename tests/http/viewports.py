@@ -12,10 +12,9 @@ from homework import login, request, root
 
 browser = shutil.which('chromium') or shutil.which('google-chrome')
 if not browser:
-    print('SKIP: Chromium unavailable for viewport geometry')
-    raise SystemExit(0)
+    raise SystemExit('Chromium is required for viewport geometry')
 
-sizes = [(360,800),(390,844),(768,1024),(1366,768),(1920,1080)]
+sizes = [(360,800),(390,844),(768,1024),(1280,800),(1920,1080)]
 teacher = login('teacher@example.test',True)
 student = login('student@example.test' if '--final' in sys.argv else 'other@example.test')
 if '--final' in sys.argv:
@@ -29,7 +28,22 @@ else:
              'studentSettings':request(student,'settings/profile')[0],
              'teacherCalendar':request(teacher,'teacher/calendar')[0],
              'studentCalendar':request(student,'student/calendar')[0],
-             'teacherInvitation':request(teacher,'teacher/students/12')[0]}
+             'teacherInvitation':request(teacher,'teacher/students/12')[0],
+             'teacherAccounts':request(teacher,'teacher/accounts')[0],
+             'teacherCards':request(teacher,'teacher/students')[0],
+             'teacherGroups':request(teacher,'teacher/preparations/12')[0],
+             'teacherFinance':request(teacher,'teacher/finance')[0],
+             'teacherPlans':request(teacher,'teacher/learning/plans')[0],
+             'teacherHomework':request(teacher,'teacher/homework')[0],
+             'teacherProgress':request(teacher,'teacher/progress')[0],
+             'teacherFeedback':request(teacher,'teacher/feedback')[0],
+             'teacherNotifications':request(teacher,'notifications')[0],
+             'teacherAudit':request(teacher,'settings/audit')[0],
+             'studentFinance':request(student,'student/finance')[0],
+             'studentHomework':request(student,'student/homework')[0],
+             'studentProgress':request(student,'student/progress')[0],
+             'studentFeedback':request(student,'student/feedback')[0],
+             'studentNotifications':request(student,'notifications')[0]}
 
 def inline(match):
     url = unescape(match[1])
@@ -51,8 +65,11 @@ window.addEventListener('load', () => {
     document.getElementById('result').textContent = [...document.querySelectorAll('iframe')].map(frame => {
         const d = frame.contentDocument;
         const overflow = Math.max(0, d.documentElement.scrollWidth - d.documentElement.clientWidth);
+        const activeNav = d.querySelector('nav[aria-label] a[href]');
+        activeNav?.focus();
+        const focusable = activeNav && d.activeElement === activeNav && activeNav.tabIndex >= 0;
         return frame.id + ':' + frame.contentWindow.innerWidth + ':' + overflow
-            + ':' + (d.querySelector('nav[aria-label]') && d.querySelector('button[type=submit]') ? 'navigation' : 'missing');
+            + ':' + (focusable && d.querySelector('button[type=submit]') ? 'navigation' : 'missing');
     }).join('|');
 });
 </script>''')

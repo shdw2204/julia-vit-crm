@@ -22,25 +22,33 @@ class CreateTeacher extends BaseCommand
             return EXIT_ERROR;
         }
 
-        if (mb_strlen($password) < 10) {
-            CLI::error('CRM_TEACHER_PASSWORD must contain at least 10 characters.');
+        if (mb_strlen($password) < 10 || strlen($password) > 72 || str_contains($password, "\0")) {
+            CLI::error('CRM_TEACHER_PASSWORD must contain at least 10 characters and at most 72 bytes.');
             return EXIT_ERROR;
         }
 
         $db = db_connect();
-        $existing = $db->table('users')->where('role', 'teacher')->countAllResults();
-        if ($existing > 0) {
-            CLI::error('A teacher account already exists. This command is for initial provisioning only.');
-            return EXIT_ERROR;
-        }
-
-        if ($db->table('users')->where('email', $email)->countAllResults() > 0) {
-            CLI::error('This email is already registered.');
-            return EXIT_ERROR;
-        }
-
-        $db->transBegin();
+        $lock = 'crm-create-teacher-' . substr(hash('sha256',$db->getDatabase()),0,40);
+        $acquired = false;
+        $started = false;
         try {
+            $acquired = (int) $db->query('SELECT GET_LOCK(?,0) AS acquired', [$lock])->getRowArray()['acquired'] === 1;
+            if (! $acquired) {
+                CLI::error('Initial provisioning is already in progress.');
+                return EXIT_ERROR;
+            }
+            if ($db->table('users')->where('role','teacher')->countAllResults() > 0) {
+                CLI::error('A teacher account already exists. This command is for initial provisioning only.');
+                return EXIT_ERROR;
+            }
+            if ($db->table('users')->where('email',$email)->countAllResults() > 0) {
+                CLI::error('This email is already registered.');
+                return EXIT_ERROR;
+            }
+            $started = $db->transBegin();
+            if (! $started) {
+                throw new \RuntimeException('Could not start provisioning transaction.');
+            }
             $db->table('users')->insert([
                 'email' => $email,
                 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
@@ -54,18 +62,26 @@ class CreateTeacher extends BaseCommand
                 throw new \RuntimeException('Database transaction failed.');
             }
 
-            $db->transCommit();
+            if (! $db->transCommit()) {
+                throw new \RuntimeException('Could not commit provisioning transaction.');
+            }
+            $started = false;
             CLI::write('Initial teacher account created.', 'green');
             CLI::write('Next login will require the email one-time code. Verify SMTP settings first.');
             return EXIT_SUCCESS;
-        } catch (\Throwable $e) {
-            $db->transRollback();
-            log_message('error', 'Initial teacher provisioning failed: {message}', ['message' => $e->getMessage()]);
+        } catch (\Throwable) {
+            if ($started) {
+                $db->transRollback();
+            }
+            log_message('error', 'Initial teacher provisioning failed.');
             CLI::error('Could not create teacher account. Check application logs.');
             return EXIT_ERROR;
         } finally {
             putenv('CRM_TEACHER_PASSWORD');
             unset($password);
+            if ($acquired) {
+                $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
+            }
         }
     }
 }

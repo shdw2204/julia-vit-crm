@@ -54,7 +54,7 @@ final class Security
             $this->db->table('users')->where('id',$user)->update(['password_hash'=>password_hash($next,PASSWORD_DEFAULT)]);
             $this->db->table('user_sessions')->where(['user_id'=>$user,'revoked_at'=>null])
                 ->where('session_token_hash !=',hash('sha256',$session))->update(['revoked_at'=>$now]);
-            $this->db->table('auth_tokens')->where(['user_id'=>$user,'purpose'=>'password_reset','consumed_at'=>null])
+            $this->db->table('auth_tokens')->where(['user_id'=>$user,'consumed_at'=>null])->whereIn('purpose',['password_reset','teacher_email_otp'])
                 ->update(['consumed_at'=>$now]);
             (new Events($this->db))->record($user,$user,'security','password_changed');
             $store->publish([$user],bin2hex(random_bytes(16)),'security','Пароль изменён',

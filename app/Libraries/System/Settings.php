@@ -59,9 +59,20 @@ final class Settings
         return array_intersect_key($this->scope($actor)['values'] + $this->global(),$fields);
     }
 
-    public function registrationOwner(): ?int
+    public function registrationEnabledForUpdate(): bool
     {
-        $settings = $this->global();
+        return $this->registrationSettingsForUpdate()['registration_enabled'];
+    }
+
+    private function registrationSettingsForUpdate(): array
+    {
+        $row = $this->db->query('SELECT values_json FROM system_preferences WHERE scope_id=0 FOR SHARE')->getRowArray();
+        return json_decode($row['values_json'] ?? '{}',true,flags: JSON_THROW_ON_ERROR) + self::DEFAULTS;
+    }
+
+    public function registrationOwner(bool $lock = false): ?int
+    {
+        $settings = $lock ? $this->registrationSettingsForUpdate() : $this->global();
         if (! $settings['registration_enabled']) {
             return null;
         }

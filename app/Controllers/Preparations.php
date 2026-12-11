@@ -132,16 +132,25 @@ class Preparations extends BaseController
         if($prep['format']!=='group' || $prep['status']!=='active') return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Группу можно создать только из активной групповой подготовки.');
         $name=trim((string)$this->request->getPost('name'));
         $color=trim((string)$this->request->getPost('color'))?:null;
-        $raw=trim((string)$this->request->getPost('max_members'));
-        $limit=$raw===''?null:(int)$raw;
-        if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||($limit!==null&&$limit<1))
+        $raw = $this->request->getPost('max_members');
+        $raw = is_string($raw) ? trim($raw) : $raw;
+        $limit = $raw === '' || $raw === null ? null : filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
+        if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||$limit===false)
             return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
 
-        FinanceStore::connect($db)->transaction(function () use ($db,$prep,$name,$color,$limit): void {
+        $created = FinanceStore::connect($db)->transaction(function () use ($db,$prepId,$name,$color,$limit): bool {
+            $prep = $this->owned($prepId);
+            if ($prep['format'] !== 'group' || $prep['status'] !== 'active') {
+                return false;
+            }
             $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
                 'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
             $this->recordEvent('groups','group_created',(int) $db->insertID());
+            return true;
         });
+        if (! $created) {
+            return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Подготовка уже изменилась.');
+        }
         return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
     }
 

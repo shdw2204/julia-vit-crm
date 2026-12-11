@@ -55,7 +55,7 @@ class Students extends BaseController
             return view('students/form', [
                 'pageTitle' => 'Новый ученик', 'student' => null, 'contacts' => [],
                 'errors' => $this->validator->getErrors(),
-                'oldContacts' => (array) $this->request->getPost('contacts'),
+                'oldContacts' => $this->submittedContacts(),
             ]);
         }
 
@@ -71,7 +71,7 @@ class Students extends BaseController
         $db->transBegin();
         $db->table('students')->insert($data);
         $studentId = (int) $db->insertID();
-        $this->insertContacts($db, $studentId, (array) $this->request->getPost('contacts'));
+        $this->insertContacts($db, $studentId, $this->submittedContacts());
         $this->writeHistory($db, $studentId, [], $data, 'Создание карточки ученика');
 
         if (! $db->transStatus()) {
@@ -150,7 +150,7 @@ class Students extends BaseController
             return view('students/form', [
                 'pageTitle' => 'Редактирование ученика', 'student' => $student,
                 'contacts' => [], 'errors' => $this->validator->getErrors(),
-                'oldContacts' => (array) $this->request->getPost('contacts'),
+                'oldContacts' => $this->submittedContacts(),
             ]);
         }
 
@@ -167,7 +167,7 @@ class Students extends BaseController
 
         $db->transBegin();
         $db->table('students')->where('id', $id)->update($after);
-        $this->replaceContacts($db, $id, (array) $this->request->getPost('contacts'));
+        $this->replaceContacts($db, $id, $this->submittedContacts());
         if ($before !== $after) {
             $this->writeHistory($db, $id, $before, $after, trim((string) $this->request->getPost('change_reason')) ?: null);
         }
@@ -209,7 +209,8 @@ class Students extends BaseController
         }
 
         if (! empty($student['user_id'])) {
-            $db->table('users')->where('id', $student['user_id'])->update(['status' => 'archived', 'archived_at' => $now]);
+            $db->query("UPDATE users SET resume_status=CASE WHEN status IN ('pending','active','rejected') THEN status
+                ELSE resume_status END, status='archived', archived_at=? WHERE id=? AND role='student'", [$now,$student['user_id']]);
             $db->table('user_sessions')->where('user_id', $student['user_id'])
                 ->where('revoked_at', null)->update(['revoked_at' => $now]);
         }
@@ -232,6 +233,12 @@ class Students extends BaseController
         }
 
         $db->transBegin();
+        $student = $db->query("SELECT user_id FROM students WHERE id=? AND created_by=? AND status='archived' FOR UPDATE",
+            [$id,(int) session('user_id')])->getRowArray();
+        if ($student === null) {
+            $db->transRollback();
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error','Карточка уже изменилась.');
+        }
         $db->table('students')->where('id', $id)->update(['status' => 'active', 'archived_at' => null]);
         if (! empty($student['user_id'])) {
             // Student profile restoration does not silently reactivate the login.
@@ -288,6 +295,23 @@ class Students extends BaseController
     {
         return db_connect()->table('students')->where(['id'=>$student,'created_by'=>(int) session('user_id')])
             ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    private function submittedContacts(): array
+    {
+        $raw = $this->request->getPost('contacts');
+        if (! is_array($raw)) {
+            return [];
+        }
+        $rows = [];
+        foreach ($raw as $contact) {
+            if (! is_array($contact)) {
+                continue;
+            }
+            $rows[] = array_intersect_key(array_filter($contact,'is_string'),
+                array_flip(['full_name','relationship','phone','email','comment','is_primary']));
+        }
+        return $rows;
     }
 
     private function cleanContacts(array $contacts): array

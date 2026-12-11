@@ -8,7 +8,7 @@ use App\Libraries\Ownership;
 
 final class FinanceOwnership
 {
-    public static function payment(string $alias, int $teacher): string
+    public static function payment(string $alias, int|string $teacher): string
     {
         $prep = Ownership::preparation('fap', $teacher);
         $historyPrep = Ownership::preparation('fphp', $teacher);
@@ -26,7 +26,7 @@ final class FinanceOwnership
                            AND fha.preparation_id=fph.preparation_id))))";
     }
 
-    public static function package(string $alias, int $teacher): string
+    public static function package(string $alias, int|string $teacher): string
     {
         $prep = Ownership::preparation('fkp', $teacher);
         $payment = self::payment('fkpym', $teacher);
@@ -37,7 +37,7 @@ final class FinanceOwnership
             AND NOT EXISTS (SELECT 1 FROM finance_ledger fkh WHERE fkh.package_id=$alias.id AND fkh.actor_id<>$teacher)";
     }
 
-    public static function allocation(string $alias, int $teacher): string
+    public static function allocation(string $alias, int|string $teacher): string
     {
         $prep = Ownership::preparation('farp', $teacher);
         $payment = self::payment('farpy', $teacher);
@@ -45,7 +45,7 @@ final class FinanceOwnership
             AND EXISTS (SELECT 1 FROM finance_payments farpy WHERE farpy.id=$alias.payment_id AND $payment)";
     }
 
-    public static function ledger(string $alias, int $teacher): string
+    public static function ledger(string $alias, int|string $teacher): string
     {
         $prep = Ownership::preparation('flp', $teacher);
         $lesson = Ownership::lesson('fle', $teacher);

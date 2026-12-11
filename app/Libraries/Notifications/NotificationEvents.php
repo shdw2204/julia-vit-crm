@@ -150,23 +150,26 @@ final class NotificationEvents
         $title = self::PAYMENTS[$kind] ?? self::PACKAGES[$kind];
         $users = isset($student['student_id']) ? $this->studentUsers([(int) $student['student_id']]) : [];
         $package = isset($values['package_id']) ? (int) $values['package_id'] : null;
-        $this->store->publish($users, "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
-            $package === null ? 'finance' : 'package', $package);
         $teacher = (int) ($student['created_by'] ?? 0);
         $scope = FinanceOwnership::ledger('l', $teacher);
         if ($teacher < 1 || $this->store->db->query("SELECT 1 FROM finance_ledger l WHERE l.id=? AND ($scope)", [$ledger])->getRowArray() === null) {
             return;
         }
+        $this->store->publish($users, "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
+            $package === null ? 'finance' : 'package', $package ?? $ledger);
         $this->store->publish([$teacher], "finance:$ledger", $category, $title, 'Подробности доступны в разделе финансов.',
             $payment > 0 ? 'payment' : ($package === null ? 'finance' : 'package'), $payment > 0 ? $payment : $package);
     }
 
     public function remaining(int $preparation, int $ledger, int $remaining): void
     {
-        $student = $this->store->db->table('preparations')->select('student_id')->where('id', $preparation)->get()->getRowArray();
+        $scope = FinanceOwnership::ledger('l','p.created_by');
+        $student = $this->store->db->query("SELECT p.student_id FROM preparations p
+            JOIN finance_ledger l ON l.preparation_id=p.id WHERE p.id=? AND l.id=? AND ($scope)",
+            [$preparation,$ledger])->getRowArray();
         if ($student !== null) {
             $this->store->publish($this->studentUsers([(int) $student['student_id']]), "remaining:$ledger", 'package',
-                'Остаток занятий изменился', "Доступно занятий: $remaining.", 'finance');
+                'Остаток занятий изменился', "Доступно занятий: $remaining.", 'finance', $ledger);
         }
     }
 

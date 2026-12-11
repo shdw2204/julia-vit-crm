@@ -90,6 +90,17 @@ $db->table('finance_packages')->insert([
 ]);
 $mixedPackage = (int) $db->insertID();
 $db->table('finance_funding')->insert(['package_id'=>$mixedPackage,'allocation_id'=>1,'preparation_id'=>11,'amount_cents'=>100]);
+$learnerRead = new FinanceRead($store);
+if (array_map('intval',array_column($learnerRead->packages(10),'id')) !== [$package]) {
+    throw new RuntimeException('Student package list included mixed funding.');
+}
+$notice->publish([2], 'legacy-mixed-package', 'package', 'Synthetic quarantined package', 'Fixture', 'package', $mixedPackage);
+$legacyNotice = (int) $db->table('notification_inbox')->select('id')->where('event_key', hash('sha256','legacy-mixed-package'))
+    ->get()->getRowArray()['id'];
+if ($notice->canDeliver($legacyNotice, 2) || in_array($legacyNotice, array_map('intval',array_column($notice->history(2,'package','',0),'id')),true)) {
+    throw new RuntimeException('Mixed package notice remained visible or deliverable.');
+}
+echo "OK: mixed package remains in history while student balances, lists and delivery omit it.\n";
 $slotRows = [['package_id'=>$package,'slot_no'=>2],['package_id'=>$package,'slot_no'=>3],
     ['package_id'=>$otherPackage,'slot_no'=>1],['package_id'=>$mixedPackage,'slot_no'=>1]];
 $db->table('finance_checks')->insert(['checked_at'=>'2026-01-02 00:00:00',

@@ -65,7 +65,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications homework ownership final; do
+for suffix in bootstrap calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -116,6 +116,22 @@ find app public tests scripts -name '*.php' -print0 | xargs -0 -n1 "$php_bin" -l
 "$php_bin" -l spark >> "$scratch/lint"
 echo "PHP lint passed for $(wc -l < "$scratch/lint") files." >> "$raw"
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_TEST_PASSWORD"
+
+env_for bootstrap
+migrate
+CRM_TEACHER_EMAIL='first-bootstrap@example.test' CRM_TEACHER_PASSWORD="$CRM_CI_TEST_PASSWORD" \
+    "$php_bin" spark crm:create-teacher >> "$raw" 2>&1 &
+first_bootstrap=$!
+CRM_TEACHER_EMAIL='second-bootstrap@example.test' CRM_TEACHER_PASSWORD="$CRM_CI_TEST_PASSWORD" \
+    "$php_bin" spark crm:create-teacher >> "$raw" 2>&1 &
+second_bootstrap=$!
+first_result=0
+second_result=0
+wait "$first_bootstrap" || first_result=$?
+wait "$second_bootstrap" || second_result=$?
+[[ "$first_result:$second_result" == 0:1 || "$first_result:$second_result" == 1:0 ]]
+[[ "$(sql "SELECT COUNT(*) FROM users WHERE role='teacher' AND status='active'" -BN "$db_name")" == 1 ]]
+echo 'OK: concurrent initial provisioning creates one teacher in a clean synthetic database.' >> "$raw"
 
 env_for calendar
 app spark list
@@ -204,6 +220,7 @@ CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_
     FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
 [[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM account_action_logs WHERE target_user_id=2 AND action='revoke_session'" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
 [[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
     AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]
@@ -212,6 +229,7 @@ CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_
 [[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/viewports.py --final >> "$raw" 2>&1
+app tests/database/final_audit_smoke.php "$db_name"
 app spark crm:finance-check
 echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
 kill -- "-$http_pid"
@@ -432,6 +450,8 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
+audit_migrations=(app/Database/Migrations/2026-01-01-000029_*.php app/Database/Migrations/2026-01-01-000030_*.php)
+for path in "${audit_migrations[@]}"; do mv "$path" "$scratch/"; done
 final_migrations=(app/Database/Migrations/2026-01-01-00002{6,7,8}_*.php)
 for path in "${final_migrations[@]}"; do mv "$path" "$scratch/"; done
 mv "$ownership_migration" "$scratch/024.php"
@@ -507,6 +527,14 @@ for path in "${final_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$final_before" ]]
 echo 'OK: migrations 026–028 upgrade populated 025 without changing finance or calendar history.' >> "$raw"
+sql "INSERT INTO notification_inbox(user_id,event_key,category,title,message,object_type,created_at)
+VALUES (2,SHA2('finance:1',256),'payment','Legacy scoped payment','Synthetic fixture','finance',UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+audit_before=$(sql "$ownership_history" -BN "$db_name")
+for path in "${audit_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$audit_before" ]]
+[[ "$(sql "SELECT object_id FROM notification_inbox WHERE user_id=2 AND event_key=SHA2('finance:1',256)" -BN "$db_name")" == 1 ]]
+echo 'OK: migrations 029–030 preserve populated finance and calendar history and link a historical finance notice.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
 
 # Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
@@ -581,4 +609,28 @@ EOF
     [[ "$(sql "SELECT CONCAT(status,':',artifact IS NULL) FROM system_backups WHERE id=2" -BN "$db_name")" == 'failed:1' ]]
     [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='backup' AND action='failed' AND object_id=2" -BN "$db_name")" == 1 ]]
     echo 'OK: backup rejects a private file whose size matches but whose known SHA-256 differs.' >> "$raw"
+    printf 'Private system restore fixture' > "writable/uploads/homework/$stored_file"
+    # Restore the same schema where a signed callback arrived while the gate was closed.
+    env_for final 'App\Database\MySQLi'
+    target="crm_restore_${prefix}_callback"
+    sql "CREATE DATABASE \`$target\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;" >> "$raw" 2>&1
+    schemas+=("$target")
+    cat >> .env <<EOF
+system.backupMysqlCnf = '$scratch/isolated-backup.cnf'
+system.backupRecipient = '$scratch/backup-public.gpg'
+system.releaseId = 'synthetic-callback-ci'
+system.restoreDatabase = '$target'
+system.restoreDatabaseUuid = '$uuid'
+system.restoreMysqlCnf = '$scratch/isolated-backup.cnf'
+system.restoreGpgHome = '$scratch/gpg'
+system.restoreIsolation = 'confirmed'
+EOF
+    payment_history='CHECKSUM TABLE robokassa_test_orders,finance_payments,finance_allocations,finance_packages,finance_slots,finance_ledger'
+    callback_before=$(sql "$payment_history" -BN "$db_name" | cut -f2)
+    app spark crm:backup
+    app spark crm:backup restore 1
+    [[ "$(sql "$payment_history" -BN "$target" | cut -f2)" == "$callback_before" ]]
+    [[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$target")" == 2 ]]
+    echo 'OK: restored the exact payment history for the same schema that recovered a callback during backup.' >> "$raw"
+
 fi
