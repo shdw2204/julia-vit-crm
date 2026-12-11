@@ -30,6 +30,7 @@
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/feedback' : 'student/feedback') ?>">Обратная связь</a>
                 <span class="nav-section">Управление</span>
                 <?php if (session('user_role') === 'teacher'): ?>
+                    <a class="nav-link" href="<?= site_url('teacher/analytics') ?>">Аналитика</a>
                     <a class="nav-link" href="<?= site_url('teacher/finance') ?>">Финансы</a>
                 <?php elseif (session('user_role') === 'student'): ?>
                     <a class="nav-link" href="<?= site_url('student/finance') ?>">Мои занятия и пакеты</a>

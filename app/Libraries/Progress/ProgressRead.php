@@ -27,7 +27,7 @@ final class ProgressRead
             $scope[] = 'a.lesson_id=?';
             $bind[] = $filters['lesson'];
         }
-        if ($teacher || $filters['preparation'] > 0 || $filters['group'] > 0) {
+        if ($teacher || $filters['preparation'] > 0 || $filters['group'] > 0 || ! empty($filters['subject']) || ! empty($filters['direction'])) {
             // Match preparation and group in the same frozen assignment source.
             $source = "EXISTS (SELECT 1 FROM preparations p WHERE p.student_id=r.student_id";
             if ($teacher) {
@@ -37,6 +37,12 @@ final class ProgressRead
             if ($filters['preparation'] > 0) {
                 $source .= ' AND p.id=?';
                 $bind[] = $filters['preparation'];
+            }
+            foreach (['subject'=>'subject_id','direction'=>'direction_id'] as $name=>$column) {
+                if (! empty($filters[$name])) {
+                    $source .= " AND p.$column=?";
+                    $bind[] = $filters[$name];
+                }
             }
             $match = "JSON_OBJECT('preparation_id',p.id";
             if ($filters['group'] > 0) {
@@ -61,6 +67,12 @@ final class ProgressRead
             if ($filters[$filter] > 0) {
                 $criteria[] = "r.$column=?";
                 $bind[] = $filters[$filter];
+            }
+        }
+        foreach (['subject'=>'subject_id','direction'=>'direction_id'] as $name=>$column) {
+            if (! empty($filters[$name])) {
+                $criteria[] = "p.$column=?";
+                $bind[] = $filters[$name];
             }
         }
         if ($filters['search'] !== '') {
@@ -113,6 +125,30 @@ SQL;
             [$from, $until, $from, $until, $from, $until, $from, $until, ...$homeBind],
         )->getRowArray();
         return $summary + $homework;
+    }
+
+    public function report(int $teacher, array $filters, array $period, array $buckets): array
+    {
+        $filters += ['student'=>0,'preparation'=>0,'group'=>0,'lesson'=>0,'search'=>''];
+        [$start,$end,$previous] = $period;
+        [$rows,$bind] = $this->rows($teacher,true,$filters,$start,$end);
+        [$windows,$bounds] = $buckets;
+        return [
+            'current'=>$this->summary($teacher,true,$filters,$start,$end),
+            'previous'=>$this->summary($teacher,true,$filters,$previous,$start),
+            'series'=>$this->db->query("WITH buckets AS ($windows), grades AS ($rows)
+                SELECT b.label, AVG(CASE WHEN g.source='assessment' THEN 100.000000*g.score/g.max_score END) AS assessment,
+                   AVG(CASE WHEN g.source='homework' AND g.decision='accepted' THEN 100.000000*g.score/g.max_score END) AS homework
+                FROM buckets b LEFT JOIN grades g ON g.happened_at>=b.lo AND g.happened_at<b.hi
+                GROUP BY b.label,b.lo ORDER BY b.lo",[...$bounds,...$bind])->getResultArray(),
+            'learners'=>array_column($this->db->query("SELECT student_id,
+                    AVG(CASE WHEN source='assessment' THEN 100.000000*score/max_score END) AS assessment,
+                    AVG(CASE WHEN source='homework' AND decision='accepted' THEN 100.000000*score/max_score END) AS homework
+                FROM ($rows) journal GROUP BY student_id",$bind)->getResultArray(),null,'student_id'),
+            'items'=>$this->db->query("SELECT source,source_id,full_name,title,happened_at,recipient_id,assignment_id,
+                  100.000000*score/NULLIF(max_score,0) AS percentage
+                FROM ($rows) journal ORDER BY happened_at DESC,source,source_id DESC LIMIT 50",$bind)->getResultArray(),
+        ];
     }
 
     public function journal(int $user, bool $teacher, array $filters, array $period): array

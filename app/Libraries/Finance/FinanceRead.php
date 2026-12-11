@@ -12,22 +12,16 @@ final class FinanceRead
 
     public function totals(): array
     {
-        return $this->store->db->query(<<<'SQL'
-WITH package_states AS (
-    SELECT k.id,
-      f.starts_on IS NOT NULL AND (f.scheduled_end_before IS NULL OR f.scheduled_end_before > ?) AS frozen,
-      CASE WHEN f.starts_on IS NOT NULL AND f.scheduled_end_before <= ?
-           THEN DATE_ADD(k.expires_before, INTERVAL DATEDIFF(f.scheduled_end_before,f.starts_on) DAY)
-           ELSE k.expires_before END AS expires_before
-    FROM finance_packages k LEFT JOIN finance_freezes f ON f.open_package_id=k.id
-    WHERE k.voided_at IS NULL
-), stock AS (
+        $states = self::packageStatesSql();
+        $cash = self::netSql('receipt');
+        $earned = self::netSql('lesson');
+        return $this->store->db->query(<<<SQL
+WITH package_states AS ($states), stock AS (
     SELECT s.amount_cents, k.frozen, (NOT k.frozen AND COALESCE(k.expires_before <= ?,0)) AS expired
     FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
 ), cash AS (
-    SELECT COALESCE(SUM(IF(kind IN ('received','receipt_correction'),amount_cents,0)),0) AS received,
-           COALESCE(SUM(IF(kind IN ('debit','return'),amount_cents,0)),0) AS earned
-    FROM finance_ledger
+    SELECT $cash AS received, $earned AS earned
+    FROM finance_ledger l
 )
 SELECT cash.*,
     (SELECT COUNT(*) FROM stock WHERE NOT expired) AS remaining_lessons,
@@ -36,6 +30,39 @@ SELECT cash.*,
     (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE expired) AS expired_cents
 FROM cash
 SQL, array_fill(0, 3, $this->store->today))->getRowArray();
+    }
+
+    public static function netSql(string $category): string
+    {
+        $kinds = match ($category) {
+            'receipt'=>"'received','receipt_correction'",
+            'allocation'=>"'allocated','allocation_reversed'",
+            'lesson'=>"'debit','return'",
+        };
+        return "COALESCE(SUM(CASE WHEN l.kind IN ($kinds) THEN l.amount_cents END),0)";
+    }
+
+    public static function packageStatesSql(): string
+    {
+        return <<<'SQL'
+    SELECT k.id, k.preparation_id,
+      f.starts_on IS NOT NULL AND (f.scheduled_end_before IS NULL OR f.scheduled_end_before > ?) AS frozen,
+      CASE WHEN f.starts_on IS NOT NULL AND f.scheduled_end_before <= ?
+           THEN DATE_ADD(k.expires_before, INTERVAL DATEDIFF(f.scheduled_end_before,f.starts_on) DAY)
+           ELSE k.expires_before END AS expires_before
+    FROM finance_packages k LEFT JOIN finance_freezes f ON f.open_package_id=k.id
+    WHERE k.voided_at IS NULL
+SQL;
+    }
+
+    public static function availableCreditSql(): string
+    {
+        return <<<'SQL'
+a.amount_cents - COALESCE((
+    SELECT SUM(f.amount_cents) FROM finance_funding f JOIN finance_packages k ON k.id=f.package_id
+    WHERE f.allocation_id=a.id AND k.voided_at IS NULL
+),0)
+SQL;
     }
 
     public function packages(?int $student = null): array
@@ -117,12 +144,9 @@ SQL, [$payment])->getResultArray();
 
     public function credits(): array
     {
-        $rows = $this->store->db->query(<<<'SQL'
-SELECT a.preparation_id,
-SUM(a.amount_cents - COALESCE((
-    SELECT SUM(f.amount_cents) FROM finance_funding f JOIN finance_packages k ON k.id=f.package_id
-    WHERE f.allocation_id=a.id AND k.voided_at IS NULL
-),0)) AS available
+        $available = self::availableCreditSql();
+        $rows = $this->store->db->query(<<<SQL
+SELECT a.preparation_id,SUM($available) AS available
 FROM finance_allocations a
 WHERE NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
 GROUP BY a.preparation_id
