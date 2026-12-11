@@ -4,6 +4,7 @@ from email import policy
 from email.parser import BytesParser
 from html import unescape
 from urllib.request import HTTPCookieProcessor
+from zoneinfo import ZoneInfo
 import runpy
 
 scope = runpy.run_path(str(Path(__file__).with_name('calendar_scenarios.py')))
@@ -229,7 +230,10 @@ assert reversed_amounts['Финансы','Отмены распределени�
 assert reversed_amounts['Финансы','Распределено с отменами'] == '300,01 ₽'
 assert reversed_amounts['Финансы','Поступления с корректировками'] == '650,03 ₽'
 form, _ = request(teacher,base+'/payments')
-student_payment = action('draft',form,amount='25.07',student_id='10',received_on=today.isoformat(),reference='STUDY-ANALYTICS')
+# This scenario switched the accounting zone to New York, which may still be on yesterday's Moscow date.
+accounting_today = datetime.now(ZoneInfo('America/New_York')).date()
+student_payment = action('draft',form,amount='25.07',student_id='10',received_on=accounting_today.isoformat(),reference='STUDY-ANALYTICS')
+assert re.fullmatch(base+r'/payment/[0-9]+', student_payment), student_payment
 form, _ = request(teacher,student_payment)
 action('confirm',form,id=student_payment.rsplit('/',1)[1])
 assert analytics_metrics('&student=10')['Финансы','Поступления с корректировками'] == '25,07 ₽'

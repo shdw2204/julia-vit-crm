@@ -23,15 +23,14 @@ http_pid=''
 http_group=0
 user_created=0
 container=${CRM_CI_MYSQL_CONTAINER:-}
-if [[ -z "$container" ]]; then
+if [[ -n "$container" ]]; then
+    mysql_admin_command=(docker exec -i "$container" mysql --default-character-set=utf8mb4 --protocol=socket -uroot)
+else
     cnf=$(realpath "${CRM_AUDIT_MYSQL_CNF:?Use an isolated MySQL server and set CRM_AUDIT_MYSQL_CNF.}")
+    mysql_admin_command=("$mysql_bin" --defaults-extra-file="$cnf" --default-character-set=utf8mb4)
 fi
 mysql_admin() {
-    if [[ -n "$container" ]]; then
-        docker exec -i "$container" mysql --default-character-set=utf8mb4 --protocol=socket -uroot "$@"
-    else
-        "$mysql_bin" --defaults-extra-file="$cnf" --default-character-set=utf8mb4 "$@"
-    fi
+    "${mysql_admin_command[@]}" "$@"
 }
 sql() { printf '%s\n' "$1" | mysql_admin "${@:2}"; }
 cleanup() {
@@ -240,6 +239,8 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 app tests/database/final_audit_smoke.php "$db_name"
 app spark crm:finance-check
 echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/student_contacts_history.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
 kill -- "-$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''

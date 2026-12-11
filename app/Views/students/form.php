@@ -2,6 +2,7 @@
 <?= $this->section('content') ?>
 <?php $editing = !empty($student); $action = $editing ? site_url('teacher/students/'.$student['id'].'/edit') : site_url('teacher/students/create'); ?>
 <div class="page-head"><div><h2><?= $editing?'Редактирование ученика':'Новый ученик' ?></h2><p class="muted">Персональные данные хранятся в карточке ученика, а не в профиле аккаунта.</p></div></div>
+<?php if ($error = session()->getFlashdata('error')): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
 <?php if (!empty($errors)): ?><div class="notice error"><?php foreach($errors as $error): ?><div><?= esc($error) ?></div><?php endforeach; ?></div><?php endif; ?>
 <form method="post" action="<?= $action ?>" class="student-form"><?= csrf_field() ?>
 <section class="panel"><h3>Основная информация</h3><div class="form-grid">
