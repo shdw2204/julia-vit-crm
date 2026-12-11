@@ -18,7 +18,7 @@
         'profile_name'=>'Имя','avatar'=>'Аватар','logo'=>'Логотип','icon'=>'Иконка сайта','display_name'=>'Отображаемое имя','contact_details'=>'Контактные данные','personal_timezone'=>'Личный часовой пояс',
         'crm_name'=>'Название CRM','project_name'=>'Название проекта','contact_email'=>'Контактный email',
         'system_timezone'=>'Системный часовой пояс','date_format'=>'Формат даты','time_format'=>'Формат времени',
-        'registration_enabled'=>'Самостоятельная регистрация','registration_recipient'=>'ID получателя заявок (0 — из конфигурации)',
+        'registration_enabled'=>'Разрешить регистрацию и приглашения','registration_recipient'=>'ID получателя заявок (0 — из конфигурации)',
         'upload_mib'=>'Предел загрузки файла (МБ)','mail_enabled'=>'Канал email','mail_host'=>'SMTP-сервер',
         'mail_port'=>'SMTP-порт','mail_crypto'=>'Шифрование SMTP','mail_user'=>'Имя пользователя SMTP',
         'mail_from'=>'Адрес отправителя','mail_name'=>'Имя отправителя','webhook_enabled'=>'Доставка через HTTPS webhook',
@@ -28,12 +28,12 @@
     $options = ['system_timezone'=>$zones,'personal_timezone'=>$zones,'date_format'=>['d.m.Y','Y-m-d','d/m/Y'],
         'time_format'=>['H:i','g:i A'],'mail_crypto'=>['tls','ssl']];
     ?>
-    <?php if ($section === 'registration'): ?><p>Регистрация <?= $registrationOpen ? 'открыта' : 'закрыта' ?>.</p><?php endif; ?>
+    <?php if ($section === 'registration'): ?><p>Самостоятельная регистрация <?= $registrationOpen ? 'открыта' : 'закрыта' ?>.</p><?php endif; ?>
     <?php if ($section === 'mail'): ?><p>Пароль SMTP управляется в защищённой конфигурации сервера.</p><?php endif; ?>
     <?php if ($section === 'integrations'): ?>
         <p>HTTPS webhook <?= env('notifications.webhookUrl') && env('notifications.webhookToken') ? 'настроен, доставка проверяется по журналу уведомлений' : 'ожидает настроек сервера' ?>.</p>
         <?php if ($externalStatus !== null): ?><p>Последняя попытка доставки <?= esc($externalStatus['outcome']) ?> · <?= esc($externalStatus['occurred_at']) ?> UTC</p><?php endif; ?>
-        <p>Robokassa хранит параметры установки. Приём платежей будет настроен отдельно.</p>
+        <p>Robokassa принимает тестовые заказы только в изолированной тестовой схеме с соответствующим именем в конфигурации.</p>
         <p>Секреты подписи <?= env('payments.robokassaPassword1') && env('payments.robokassaPassword2') ? 'заданы' : 'требуют настройки в окружении' ?>.</p>
     <?php endif; ?>
     <form method="post" enctype="multipart/form-data">

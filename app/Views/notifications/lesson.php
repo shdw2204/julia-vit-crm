@@ -3,12 +3,11 @@
 <?php
 $start = (new DateTimeImmutable($entry['starts_at'], new DateTimeZone('UTC')))->setTimezone($zone);
 $end = (new DateTimeImmutable($entry['ends_at'], new DateTimeZone('UTC')))->setTimezone($zone);
-$status = \App\Libraries\Calendar\CalendarService::STATUSES;
 $format = $displayFormat['date_format'] . ' ' . $displayFormat['time_format'];
 ?>
 <section class="card">
     <h2>Занятие</h2>
-    <p><?= esc($status[$entry['status']] ?? 'Требует уточнения') ?></p>
+    <p><?= esc($statusLabel) ?></p>
     <p><?= esc($start->format($format)) ?> — <?= esc($end->format($format)) ?> · <?= esc($zone->getName()) ?></p>
     <?php if ($entry['status'] === 'confirmed'): ?>
         <p><a href="<?= site_url('student/feedback') ?>?lesson=<?= (int) $entry['id'] ?>">Отзывы о занятии</a></p>

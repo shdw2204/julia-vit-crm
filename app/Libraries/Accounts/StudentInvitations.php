@@ -48,12 +48,17 @@ final class StudentInvitations
                 || $this->db->table('users')->where('email', $email)->countAllResults() > 0) {
                 throw new DomainException('Укажите корректный email, который ещё не используется в CRM.');
             }
-            $this->db->query(<<<'SQL'
+            if ($previous === null) {
+                $this->db->query(<<<'SQL'
 INSERT INTO student_invitations (student_id,email,token_hash,issued_at,expires_at,status,delivery)
-VALUES (?,?,UNHEX(?),UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 1 DAY,'pending','pending') AS submitted
-ON DUPLICATE KEY UPDATE email=submitted.email,token_hash=submitted.token_hash,issued_at=submitted.issued_at,
-    expires_at=submitted.expires_at,status='pending',delivery='pending',closed_at=NULL
+VALUES (?,?,UNHEX(?),UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 1 DAY,'pending','pending')
 SQL, [$student, $email, $hash]);
+            } else {
+                $this->db->query(<<<'SQL'
+UPDATE student_invitations SET email=?,token_hash=UNHEX(?),issued_at=UTC_TIMESTAMP(),
+    expires_at=UTC_TIMESTAMP()+INTERVAL 1 DAY,status='pending',delivery='pending',closed_at=NULL WHERE student_id=?
+SQL, [$email, $hash, $student]);
+            }
             (new Events($this->db))->record($teacher, $teacher, 'registration',
                 $resend ? 'invitation_resent' : 'invitation_issued', $student);
             return $email;

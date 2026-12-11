@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Ownership;
 use App\Libraries\UserTimeZone;
@@ -14,13 +13,17 @@ use DateTimeImmutable;
 
 final class StudentCalendar extends BaseController
 {
+    private const STATUSES = [
+        'scheduled' => 'Запланировано', 'confirmed' => 'Проведено', 'cancelled' => 'Отменено',
+        'conflict' => 'Требует уточнения', 'superseded' => 'Заменено',
+    ];
     public function index(): string
     {
         $user = (int) session('user_id');
         $zone = UserTimeZone::forUser(db_connect(), $user);
         $now = new DateTimeImmutable('now', $zone);
         [$from, $to] = Schedule::week($this->request->getGet('week'), $now);
-        $statuses = array_diff_key(CalendarService::STATUSES, ['superseded' => true]);
+        $statuses = array_diff_key(self::STATUSES, ['superseded' => true]);
         $status = $this->request->getGet('status');
         $status = is_string($status) && isset($statuses[$status]) ? $status : '';
 
@@ -42,7 +45,7 @@ final class StudentCalendar extends BaseController
         $user = (int) session('user_id');
         $db = db_connect();
         return view('notifications/lesson', [
-            'entry' => $entry,
+            'entry' => $entry, 'statusLabel' => self::STATUSES[$entry['status']],
             'zone' => UserTimeZone::forUser($db, $user),
             'displayFormat' => (new \App\Libraries\System\Settings($db))->display($user),
         ]);

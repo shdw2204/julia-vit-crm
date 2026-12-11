@@ -12,18 +12,18 @@ final class WriteGate
     /** Request and command guards live through shutdown handlers and transaction cleanup. */
     private static mixed $writer = null;
 
-    public static function enter(): bool
+    public static function enter(?string $writable = null): bool
     {
         if (is_resource(self::$writer)) {
             return true;
         }
 
-        $admission = self::open('admission');
+        $admission = self::open('admission', $writable);
         try {
             if (! flock($admission, LOCK_SH | LOCK_NB)) {
                 return false;
             }
-            $work = self::open('work');
+            $work = self::open('work', $writable);
             if (! flock($work, LOCK_SH | LOCK_NB)) {
                 fclose($work);
                 return false;
@@ -60,9 +60,9 @@ final class WriteGate
         }
     }
 
-    private static function open(string $name)
+    private static function open(string $name, ?string $writable = null)
     {
-        $directory = realpath(WRITEPATH);
+        $directory = realpath($writable ?? WRITEPATH);
         $public = realpath(FCPATH);
         if ($directory === false || $public === false || str_starts_with($directory . '/', $public . '/')) {
             throw new RuntimeException('Unsafe write gate directory.');

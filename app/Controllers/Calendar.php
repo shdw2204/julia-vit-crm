@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\Calendar\CalendarConfirmation;
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
+use App\Libraries\ListPage;
 use App\Libraries\UserTimeZone;
 use App\Libraries\Ownership;
 use CodeIgniter\Database\BaseConnection;
@@ -113,18 +114,30 @@ class Calendar extends BaseController
 
     public function settings(): string
     {
+        $hoursPage = new ListPage($this->request->getGet('hours'));
+        $seriesPage = new ListPage($this->request->getGet('series'));
         $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())->where('active', 1)
-            ->orderBy('weekday')->orderBy('starts_at')->get()->getResultArray();
-        $series = $this->db->table('calendar_series r')->where(Ownership::series('r',$this->teacher()),null,false)->where('stopped_at', null)
-            ->where('generate_before_date', null)
-            ->groupStart()->where('until_date', null)
-            ->orWhere('until_date >=', $this->now->setTimezone(new DateTimeZone('UTC'))->modify('-1 day')->format('Y-m-d'))->groupEnd()
-            ->orderBy('id', 'DESC')->get()->getResultArray();
+            ->orderBy('weekday')->orderBy('starts_at')->orderBy('id')
+            ->get($hoursPage->limit(), $hoursPage->offset())->getResultArray();
+        $seriesQuery = $this->db->table('calendar_series r')->where(Ownership::series('r',$this->teacher()),null,false)
+            ->where('stopped_at', null)->where('generate_before_date', null);
 
-        $series = array_filter($series, fn (array $rule): bool => $rule['until_date'] === null
-            || $rule['until_date'] >= $this->now->setTimezone(new DateTimeZone($rule['timezone']))->format('Y-m-d'));
-
-        return $this->render('settings', 'Настройки расписания', compact('hours', 'series'));
+        // Group the bounded set of time zones by their current civil date.
+        $dates = [];
+        $zones = (clone $seriesQuery)->select('timezone')->distinct()->get()->getResultArray();
+        foreach ($zones as $row) {
+            $zone = $row['timezone'];
+            $dates[$this->now->setTimezone(new DateTimeZone($zone))->format('Y-m-d')][] = $zone;
+        }
+        $seriesQuery->groupStart()->where('until_date', null);
+        foreach ($dates as $date => $names) {
+            $seriesQuery->orGroupStart()->whereIn('timezone', $names)->where('until_date >=', $date)->groupEnd();
+        }
+        $series = $seriesQuery->groupEnd()->orderBy('id', 'DESC')
+            ->get($seriesPage->limit(), $seriesPage->offset())->getResultArray();
+        $hours = $hoursPage->take($hours);
+        $series = $seriesPage->take($series);
+        return $this->render('settings', 'Настройки расписания', compact('hours', 'series', 'hoursPage', 'seriesPage'));
     }
 
     public function series(int $id): string
@@ -132,12 +145,13 @@ class Calendar extends BaseController
         $series = $this->findSeries($id);
         $versions = $this->calendar->seriesVersions($series);
         $latest = end($versions);
+        $pager = new ListPage($this->request->getGet('page'));
         $entries = $this->db->table('calendar_entries e')->whereIn('e.series_id', array_column($versions, 'id'))
             ->where(Ownership::lesson('e', $this->teacher()), null, false)
             ->where('status !=', 'superseded')->where('ends_at >=', Schedule::utc($this->now))
-            ->orderBy('starts_at')->get()->getResultArray();
-
-        return $this->render('series', $latest['title'], compact('series', 'versions', 'latest', 'entries'));
+            ->orderBy('starts_at')->orderBy('id')->get($pager->limit(), $pager->offset())->getResultArray();
+        $entries = $pager->take($entries);
+        return $this->render('series', $latest['title'], compact('series', 'versions', 'latest', 'entries', 'pager'));
     }
 
     public function editSeries(int $id, string $context): string

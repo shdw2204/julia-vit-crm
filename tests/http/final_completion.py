@@ -88,6 +88,14 @@ post(teacher, approval, accounts)
 form, _ = request(visitor, 'auth/login')
 post(visitor, 'auth/login', form, {'email': 'new-invite@example.test', 'password': password})
 assert 'Мой календарь' in request(visitor, '')[0]
+registration, _ = request(teacher, 'settings/registration')
+version = re.search(r'name="version" value="(\d+)"', registration)[1]
+post(teacher, 'settings/registration', registration, {'version': version, 'registration_enabled': '0'})
+request(browser(), 'auth/invitation/' + 'a' * 64, 403)
+unlinked, _ = request(teacher, 'teacher/students/32')
+assert 'Регистрация отключена' in unlinked
+post(teacher, 'teacher/students/32/invitation/send', unlinked, {'email': 'unavailable@example.test'})
+assert 'Регистрация временно недоступна' in request(teacher, 'teacher/students/32')[0]
 print('OK: invitation email, resend and rotation, revoke, expired/used links, CSRF, roles and concurrent card binding')
 
 week = 'student/calendar?week=2027-03-28'

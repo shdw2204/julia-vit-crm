@@ -1,4 +1,4 @@
-<?php if ($student['user_id'] === null && ($student['status'] === 'active' || $invitation !== null)): ?>
+<?php if ($invitation !== null || ($student['user_id'] === null && $student['status'] === 'active')): ?>
 <section class="card">
     <h2>Приглашение ученика</h2>
     <?php $action = site_url('teacher/students/' . (int) $student['id'] . '/invitation/'); ?>
@@ -22,7 +22,7 @@
     <?php endif; ?>
     <?php if (! $registrationEnabled): ?>
         <p>Регистрация отключена в настройках CRM.</p>
-    <?php elseif ($student['status'] === 'active'): ?>
+    <?php elseif ($student['status'] === 'active' && $student['user_id'] === null): ?>
         <form method="post" action="<?= $action ?>send">
             <?= csrf_field() ?>
             <label>Email ученика<input type="email" name="email" required maxlength="254"></label>

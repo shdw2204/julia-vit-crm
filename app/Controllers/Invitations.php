@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Libraries\Accounts\StudentInvitations;
+use App\Libraries\System\Settings;
+use CodeIgniter\Exceptions\PageNotFoundException;
 use DomainException;
 use Throwable;
 
@@ -27,13 +29,24 @@ final class Invitations extends BaseController
                 : $back->with('error', 'Доставка письма не подтверждена. Проверьте почту и повторите отправку.');
         } catch (DomainException $error) {
             return $back->with('error', $error->getMessage());
+        } catch (PageNotFoundException $error) {
+            throw $error;
+        } catch (Throwable) {
+            log_message('error', 'Student invitation operation failed.');
+            return $back->with('error', 'Операцию не удалось завершить. Обновите карточку и проверьте состояние приглашения.');
         }
     }
 
     public function accept(string $token)
     {
         $this->response->setHeader('Referrer-Policy', 'no-referrer')->setHeader('Cache-Control', 'no-store');
-        $invites = new StudentInvitations(db_connect());
+        $db = db_connect();
+        $invites = new StudentInvitations($db);
+        if (! (new Settings($db))->global()['registration_enabled']) {
+            return $this->response->setStatusCode(403)->setBody(view('auth/message', [
+                'title' => 'Регистрация временно недоступна', 'message' => 'Обратитесь к преподавателю.',
+            ]));
+        }
         if (! $invites->available($token)) {
             return $this->response->setStatusCode(410)->setBody(view('auth/message', [
                 'title' => 'Ссылка недоступна',
@@ -63,7 +76,8 @@ final class Invitations extends BaseController
                 'title' => 'Регистрация не завершена', 'message' => 'Обратитесь к преподавателю или попробуйте ещё раз.',
             ]));
         }
-        return redirect()->to(site_url('auth/invitation-accepted'), 303);
+        return redirect()->to(site_url('auth/invitation-accepted'), 303)
+            ->setHeader('Referrer-Policy', 'no-referrer')->setHeader('Cache-Control', 'no-store');
     }
 
     public function accepted(): string

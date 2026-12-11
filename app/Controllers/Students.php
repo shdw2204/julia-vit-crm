@@ -15,11 +15,10 @@ class Students extends BaseController
         if (! in_array($status, ['active', 'archived', 'all'], true)) $status = 'active';
 
         $builder = db_connect()->table('students s')
-            ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,COUNT(DISTINCT p.id) AS preparations_count')
+            ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,
+                (SELECT COUNT(*) FROM preparations p WHERE p.student_id=s.id AND p.created_by=s.created_by) AS preparations_count', false)
             ->join('users u', 'u.id=s.user_id', 'left')
-            ->join('preparations p', 'p.student_id=s.id AND p.created_by=' . (int) session('user_id'), 'left')
             ->where('s.created_by', (int) session('user_id'))
-            ->groupBy('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email')
             ->orderBy('s.full_name', 'ASC')->orderBy('s.id');
 
         if ($status !== 'all') $builder->where('s.status', $status);
@@ -97,8 +96,11 @@ class Students extends BaseController
         $contacts = $db->table('student_contacts')->where('student_id', $id)
             ->orderBy('is_primary', 'DESC')->orderBy('full_name', 'ASC')->get()->getResultArray();
 
+        $notePage = new \App\Libraries\ListPage($this->request->getGet('notes'));
+        $prepPage = new \App\Libraries\ListPage($this->request->getGet('preparations'));
         $notes = $db->table('student_notes')->where(['student_id'=>$id,'created_by'=>(int) session('user_id'),'status'=>'active'])
-            ->orderBy('is_pinned', 'DESC')->orderBy('updated_at', 'DESC')->get()->getResultArray();
+            ->orderBy('is_pinned', 'DESC')->orderBy('updated_at', 'DESC')->orderBy('id','DESC')
+            ->get($notePage->limit(), $notePage->offset())->getResultArray();
 
         $preparations = $db->table('preparations p')
             ->select('p.*,sub.name AS subject_name,sub.color AS subject_color,d.name AS direction_name,g.name AS group_name')
@@ -106,7 +108,8 @@ class Students extends BaseController
             ->join('directions d', 'd.id=p.direction_id')
             ->join('group_memberships gm', "gm.preparation_id=p.id AND gm.status='active'", 'left')
             ->join('student_groups g', 'g.id=gm.group_id', 'left')
-            ->where(['p.student_id'=>$id,'p.created_by'=>(int) session('user_id')])->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+            ->where(['p.student_id'=>$id,'p.created_by'=>(int) session('user_id')])->orderBy('p.created_at', 'DESC')->orderBy('p.id','DESC')
+            ->get($prepPage->limit(), $prepPage->offset())->getResultArray();
 
         $history = $db->table('student_profile_history h')
             ->select('h.*,u.email AS changed_by_email')->join('users u', 'u.id=h.changed_by')
@@ -114,10 +117,11 @@ class Students extends BaseController
 
         return view('students/show', [
             'pageTitle' => $student['full_name'],
-            'student' => $student, 'contacts' => $contacts, 'notes' => $notes,
+            'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
+            'notePage' => $notePage, 'prepPage' => $prepPage,
             'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
             'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],
-            'preparations' => $preparations, 'history' => $history,
+            'preparations' => $prepPage->take($preparations), 'history' => $history,
             'success' => session()->getFlashdata('success'),
             'error' => session()->getFlashdata('error'),
         ]);

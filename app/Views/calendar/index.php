@@ -78,7 +78,7 @@ foreach ($entries as $entry) {
                     <?php if ($entry['informational']): ?><small>Информационное</small><?php endif; ?>
                     <?php endif; ?>
                     <?php if ($entry['status'] !== 'scheduled'): ?>
-                        <small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small>
+                        <small><?= esc($statuses[$entry['status']]) ?></small>
                     <?php endif; ?>
                 </a>
             <?php endforeach; ?>

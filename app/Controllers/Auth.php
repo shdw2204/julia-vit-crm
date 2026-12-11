@@ -95,14 +95,19 @@ class Auth extends BaseController
             ->where('purpose', 'email_verification')->where('consumed_at', null)
             ->where('expires_at >', gmdate('Y-m-d H:i:s'))->get()->getRowArray();
 
-        if (! $row) {
+        $verified = $row !== null && (new NotificationStore($db))->transaction(static function () use ($db, $row): bool {
+            $now = gmdate('Y-m-d H:i:s');
+            $db->table('auth_tokens')->where(['id'=>$row['id'],'consumed_at'=>null])
+                ->where('expires_at >', $now)->update(['consumed_at'=>$now]);
+            if ($db->affectedRows() !== 1) {
+                return false;
+            }
+            $db->table('users')->where('id', $row['user_id'])->update(['email_verified_at'=>$now]);
+            return true;
+        });
+        if (! $verified) {
             return view('auth/message', ['title' => 'Ссылка недействительна', 'message' => 'Запросите новую ссылку подтверждения.']);
         }
-
-        $db->transBegin();
-        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
-        $db->table('users')->where('id', $row['user_id'])->update(['email_verified_at' => gmdate('Y-m-d H:i:s')]);
-        $db->transCommit();
 
         return view('auth/message', ['title' => 'Email подтверждён', 'message' => 'Аккаунт ожидает подтверждения преподавателем.']);
     }

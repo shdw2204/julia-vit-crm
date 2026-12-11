@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries\System;
 
+use App\Libraries\Notifications\NotificationStore;
 use CodeIgniter\Database\BaseConnection;
 use DomainException;
 use FilesystemIterator;
@@ -31,8 +32,7 @@ final class BackupWorker
     {
         foreach ($this->db->table('system_backups')->select('id')->where('status','running')->get()->getResultArray() as $stale) {
             $id = (int) $stale['id'];
-            $this->state($id, ['status'=>'failed','finished_at'=>gmdate('Y-m-d H:i:s')]);
-            (new Events($this->db))->record(0,null,'backup','interrupted',$id);
+            $this->transition($id, ['status'=>'failed','finished_at'=>gmdate('Y-m-d H:i:s')], 'interrupted');
         }
         $job = $this->db->table('system_backups')->where('status','queued')->orderBy('id')->get(1)->getRowArray();
         if ($job === null) {
@@ -40,8 +40,7 @@ final class BackupWorker
         }
         $id = (int) $job['id'];
         $requester = (int) $job['requested_by'];
-        $this->state($id,['status'=>'running']);
-        (new Events($this->db))->record(0,null,'backup','running',$id);
+        $this->transition($id, ['status'=>'running'], 'running');
         $dir = null;
         $result = null;
         $stage = 'initialization';
@@ -71,6 +70,11 @@ final class BackupWorker
                 throw new RuntimeException('Database identity differs.');
             }
             unlink("$dir/identity");
+            $events = $this->db->query("SELECT 1 FROM information_schema.events
+                WHERE event_schema=DATABASE() AND status='ENABLED' AND @@GLOBAL.event_scheduler='ON' LIMIT 1")->getRowArray();
+            if ($events !== null) {
+                throw new RuntimeException('An enabled database event can write outside the CRM gate.');
+            }
             $stage = 'database-dump';
             $inventory = self::inventory($cnf,$dbName,$dir);
             self::command(['mysqldump','--defaults-file='.$cnf,'--single-transaction','--no-tablespaces',
@@ -81,6 +85,7 @@ final class BackupWorker
                 throw new RuntimeException('Uploads directory unavailable.');
             }
             self::regularTree($uploads);
+            self::fileReferences($cnf, $dbName, $dir, $uploads);
             self::command(['tar','-C',rtrim(WRITEPATH,'/'),'--format=posix','-cf',"$dir/private.tar",'uploads']);
             $app = (string) env('system.releaseId','local');
             if (! preg_match('/^[a-zA-Z0-9._-]{1,64}$/D',$app)) {
@@ -95,18 +100,14 @@ final class BackupWorker
             self::command(['gpg','--batch','--no-tty','--trust-model','always','--recipient-file',$recipient,'--encrypt','--output',$result,"$dir/bundle.tar"]);
             chmod($result,0600);
             $sha = hash_file('sha256',$result) ?: throw new RuntimeException('Backup checksum failed.');
-            $this->state($id,['status'=>'created','artifact'=>$key,'bytes'=>filesize($result),'sha256'=>$sha,
-                'app_version'=>$app,'schema_version'=>$version,'finished_at'=>gmdate('Y-m-d H:i:s')]);
-            $stage = 'artifact-verification';
-            (new BackupQueue($this->db))->artifact($id);
-            (new Events($this->db))->record(0,null,'backup','created',$id,null,['sha256'=>$sha]);
+            $this->transition($id, ['status'=>'created','artifact'=>$key,'bytes'=>filesize($result),'sha256'=>$sha,
+                'app_version'=>$app,'schema_version'=>$version,'finished_at'=>gmdate('Y-m-d H:i:s')], 'created', ['sha256'=>$sha]);
             return $id;
         } catch (Throwable $error) {
             if ($result !== null && is_file($result)) {
                 unlink($result);
             }
-            $this->state($id,['status'=>'failed','artifact'=>null,'finished_at'=>gmdate('Y-m-d H:i:s')]);
-            (new Events($this->db))->record(0,null,'backup','failed',$id);
+            $this->transition($id, ['status'=>'failed','artifact'=>null,'finished_at'=>gmdate('Y-m-d H:i:s')], 'failed');
             log_message('error','System backup {id} failed at {stage}.',['id'=>$id,'stage'=>$stage]);
             throw new DomainException('Создание резервной копии завершилось ошибкой.');
         } finally {
@@ -187,6 +188,7 @@ final class BackupWorker
                     || $archive['schema_version'] !== $manifest['schema']) {
                     throw new RuntimeException('Restored database inventory differs.');
                 }
+                self::fileReferences($cnf, $target, $dir, "$dir/files/uploads");
                 $this->state($id,['status'=>'restored']);
                 (new Events($this->db))->record(0,null,'backup','restored',$id);
             } catch (Throwable $error) {
@@ -240,6 +242,42 @@ final class BackupWorker
             UNION ALL SELECT 'event',event_name FROM information_schema.events WHERE event_schema=DATABASE() ORDER BY 1,2";
         self::mysql($cnf,$db,$sql,"$dir/definitions");
         return ['records'=>$records,'database_objects'=>trim((string) file_get_contents("$dir/definitions"))];
+    }
+
+    private static function fileReferences(string $cnf, string $db, string $dir, string $uploads): void
+    {
+        self::mysql($cnf, $db, <<<'SQL'
+SELECT f.stored_name, f.byte_count, COALESCE(x.sha256,'-') FROM homework_files f
+LEFT JOIN private_file_facts x ON x.file_id=f.id AND x.source='homework' WHERE f.removed_at IS NULL
+UNION ALL
+SELECT f.stored_name, f.byte_count, COALESCE(x.sha256,'-') FROM learning_files f
+LEFT JOIN private_file_facts x ON x.file_id=f.id AND x.source='learning'
+SQL, "$dir/file-references");
+        $records = new \SplFileObject("$dir/file-references", 'r');
+        while (! $records->eof()) {
+            $line = rtrim($records->fgets(), "\r\n");
+            if ($line === '' && $records->eof()) {
+                break;
+            }
+            [$name, $size, $sha] = array_pad(explode("\t", $line), 3, '');
+            $path = "$uploads/homework/$name";
+            if (! preg_match('/^[a-f0-9]{64}$/D', $name) || ! ctype_digit($size)
+                || ! is_file($path) || is_link($path) || filesize($path) !== (int) $size
+                || ($sha !== '-' && ! hash_equals($sha, hash_file('sha256', $path) ?: ''))) {
+                throw new RuntimeException('Private file does not match the database inventory.');
+            }
+        }
+    }
+
+    private function transition(int $id, array $update, string $action, ?array $after = null): void
+    {
+        (new NotificationStore($this->db))->transaction(function () use ($id, $update, $action, $after): void {
+            $this->state($id, $update);
+            if ($action === 'created') {
+                (new BackupQueue($this->db))->artifact($id);
+            }
+            (new Events($this->db))->record(0, null, 'backup', $action, $id, after: $after);
+        });
     }
 
     private function state(int $id, array $update): void

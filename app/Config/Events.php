@@ -2,7 +2,6 @@
 
 namespace Config;
 
-use App\Libraries\System\WriteGate;
 use CodeIgniter\Debug\Toolbar\Collectors\Database;
 use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\FrameworkException;
@@ -26,12 +25,6 @@ use CodeIgniter\HotReloader\HotReloader;
  */
 
 Events::on('pre_system', static function (): void {
-    if (PHP_SAPI === 'cli' && realpath($_SERVER['argv'][0] ?? '') === ROOTPATH . 'spark'
-        && ($_SERVER['argv'][1] ?? '') !== 'crm:backup' && ! WriteGate::enter()) {
-        fwrite(STDERR, "CRM backup in progress. Retry this command.\n");
-        exit(75);
-    }
-
     if (ENVIRONMENT !== 'testing') {
         $value = ini_get('zlib.output_compression');
 

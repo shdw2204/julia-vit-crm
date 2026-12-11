@@ -14,6 +14,8 @@ final class IndexPagedLists extends Migration
         $this->db->query('ALTER TABLE students ADD INDEX crm_students_owner_name (created_by,full_name,id),
             ADD INDEX crm_students_owner_status_name (created_by,status,full_name,id)');
         $this->db->query('ALTER TABLE preparations ADD INDEX crm_preparations_owner_created (created_by,created_at,id)');
+        $this->db->query('ALTER TABLE student_notes ADD INDEX crm_notes_card_pinned (student_id,created_by,status,is_pinned,updated_at,id)');
+        $this->db->query('ALTER TABLE group_memberships ADD INDEX crm_members_group_joined (group_id,joined_at,id)');
         $this->db->query('ALTER TABLE learning_programs ADD INDEX crm_programs_owner_updated (teacher_id,updated_at,id)');
         $this->db->query('ALTER TABLE finance_packages ADD INDEX crm_packages_purchased (purchased_at,id),
             ADD INDEX crm_packages_preparation_purchased (preparation_id,purchased_at,id)');

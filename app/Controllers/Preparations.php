@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Ownership;
+use App\Libraries\ListPage;
 use App\Libraries\Finance\FinanceStore;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -10,7 +11,7 @@ class Preparations extends BaseController
 {
     public function index()
     {
-        $pager = new \App\Libraries\ListPage($this->request->getGet('page'));
+        $pager = new ListPage($this->request->getGet('page'));
         $rows = db_connect()->table('preparations p')
             ->select('p.*,s.full_name,sub.name AS subject_name,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
@@ -75,20 +76,26 @@ class Preparations extends BaseController
             ->join('directions d','d.id=p.direction_id')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)->get()->getRowArray();
         if(!$prep) throw PageNotFoundException::forPageNotFound();
 
-        $groups=$db->table('student_groups g')
-            ->select('g.*,COUNT(CASE WHEN gm.status="active" AND gp.created_by=' . $this->teacher() . ' THEN 1 END) AS members_count')
-            ->join('group_memberships gm','gm.group_id=g.id','left')
-            ->join('preparations gp','gp.id=gm.preparation_id','left')
-            ->where($this->groupScope(),null,false)
-            ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
-            ->where('g.exam_year',$prep['exam_year'])->groupBy('g.id')->orderBy('g.created_at','DESC')->get()->getResultArray();
+        $groupPage = new ListPage($this->request->getGet('groups'));
+        $memberPage = new ListPage($this->request->getGet('members'));
+        $cohort = $db->table('student_groups g')->where($this->groupScope(), null, false)
+            ->where('g.subject_id', $prep['subject_id'])->where('g.direction_id', $prep['direction_id'])
+            ->where('g.exam_year', $prep['exam_year']);
+        $available = (clone $cohort)->select('g.id,g.name')->whereIn('g.status', ['forming','active'])
+            ->orderBy('g.created_at', 'DESC')->orderBy('g.id','DESC')->get()->getResultArray();
+        $groups = $cohort->select("g.*,(SELECT COUNT(*) FROM group_memberships gm
+                JOIN preparations gp ON gp.id=gm.preparation_id
+                WHERE gm.group_id=g.id AND gm.status='active' AND gp.created_by=" . $this->teacher() . ') AS members_count', false)
+            ->orderBy('g.created_at', 'DESC')->orderBy('g.id','DESC')
+            ->get($groupPage->limit(), $groupPage->offset())->getResultArray();
 
         $members=$db->table('group_memberships gm')
             ->select('gm.*,g.name AS group_name,s.full_name,p.id AS student_preparation_id')
             ->join('student_groups g','g.id=gm.group_id')->join('students s','s.id=gm.student_id')
             ->join('preparations p','p.id=gm.preparation_id')->where($this->groupScope(),null,false)
             ->where(Ownership::preparation('p',$this->teacher()),null,false)->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
-            ->where('g.exam_year',$prep['exam_year'])->orderBy('gm.joined_at','DESC')->get()->getResultArray();
+            ->where('g.exam_year',$prep['exam_year'])->orderBy('gm.joined_at','DESC')->orderBy('gm.id','DESC')
+            ->get($memberPage->limit(), $memberPage->offset())->getResultArray();
 
         $eligible=$db->table('preparations p')->select('p.id AS preparation_id,s.full_name')
             ->join('students s','s.id=p.student_id')
@@ -96,9 +103,8 @@ class Preparations extends BaseController
             ->where('p.exam_year',$prep['exam_year'])->where('p.format','group')->where('p.status','active')
             ->where('s.status','active')->orderBy('s.full_name')->get()->getResultArray();
 
-        $available=array_values(array_filter($groups,static fn($g)=>in_array($g['status'],['forming','active'],true)));
-        return view('preparations/show',['pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groups,
-            'members'=>$members,'eligiblePreparations'=>$eligible,'availableGroups'=>$available,
+        return view('preparations/show',['pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
+            'members'=>$memberPage->take($members),'eligiblePreparations'=>$eligible,'availableGroups'=>$available,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
     }
 

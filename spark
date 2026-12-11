@@ -1,6 +1,7 @@
 #!/usr/bin/env php
 <?php
 
+use App\Libraries\System\WriteGate;
 use Config\Paths;
 
 define('FCPATH', __DIR__ . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR);
@@ -8,6 +9,19 @@ chdir(__DIR__);
 
 require FCPATH . '../app/Config/Paths.php';
 $paths = new Paths();
+
+require_once FCPATH . '../app/Libraries/System/WriteGate.php';
+if (($_SERVER['argv'][1] ?? '') !== 'crm:backup') {
+    try {
+        $admitted = WriteGate::enter($paths->writableDirectory);
+    } catch (RuntimeException) {
+        $admitted = false;
+    }
+    if (! $admitted) {
+        fwrite(STDERR, "CRM write gate unavailable or backup in progress. Retry this command.\n");
+        exit(75);
+    }
+}
 
 require rtrim($paths->systemDirectory, '\\/ ') . DIRECTORY_SEPARATOR . 'Boot.php';
 
