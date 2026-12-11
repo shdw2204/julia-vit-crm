@@ -294,7 +294,10 @@ sql "INSERT INTO finance_payments (id,amount_cents,received_on,reference,created
      VALUES (700,1001,'2000-01-01','ISO-OWNER-1',1,UTC_TIMESTAMP(),1,UTC_TIMESTAMP()),
             (701,2202,'2000-01-01','ISO-OWNER-4',4,UTC_TIMESTAMP(),NULL,NULL);
      INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,reason)
-     VALUES ('received',1,UTC_TIMESTAMP(),'2000-01-01',1001,700,'Synthetic ownership test');" "$db_name" >> "$raw" 2>&1
+     VALUES ('received',1,UTC_TIMESTAMP(),'2000-01-01',1001,700,'Synthetic ownership test');
+     INSERT INTO calendar_entries (id,teacher_id,type,title,group_id,starts_at,ends_at,status)
+     VALUES (702,1,'lesson','Доступное для подтверждения тестовое занятие',25,
+         UTC_TIMESTAMP()-INTERVAL 3 DAY,UTC_TIMESTAMP()-INTERVAL 2 DAY,'scheduled');" "$db_name" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/ownership.py --create-empty-group >> "$raw" 2>&1
 [[ "$(sql "SELECT CONCAT(g.teacher_id,':',COUNT(m.id)) FROM student_groups g LEFT JOIN group_memberships m ON m.group_id=g.id WHERE g.name='Проверка владельца новой группы' GROUP BY g.id" -BN "$db_name")" == '4:0' ]]
 before_iso=$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")
