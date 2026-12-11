@@ -162,7 +162,7 @@ for trial in {1..30}; do
     sleep .2
 done
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/finance.py >> "$raw" 2>&1
-[[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 0 ]]
+[[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 1 ]]
 # Upgrade an existing 019 schema with real fixture records before serving homework.
 kill "$http_pid"
 wait "$http_pid" 2>/dev/null || true
@@ -279,5 +279,24 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql "SELECT COUNT(*) FROM group_memberships WHERE preparation_id=12 AND group_id=26 AND status='active'" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 9 ]]
 echo 'OK: exact plan, assignment, link and progress counts, and verified roster transfer.' >> "$raw"
+
+# Analytics has no schema changes. Test against the populated main schema at version 023.
+sql "UPDATE calendar_participants SET attendance='present' WHERE entry_id=100 AND preparation_id=11;
+     UPDATE calendar_participants SET attendance='absent' WHERE entry_id=100 AND preparation_id=12;
+     INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status)
+     VALUES ('lesson','Контроль локальной границы',13,'2081-01-01 15:00:00','2081-01-01 16:00:00','scheduled');
+     UPDATE students SET full_name='=Формула из профиля' WHERE id=12;" "$db_name" >> "$raw" 2>&1
+before_reports=$(sql "$snapshot_sql" -BN "$db_name")
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py >> "$raw" 2>&1
+[[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_reports" ]]
+echo 'OK: read-only analytics and CSV leave existing module records unchanged.' >> "$raw"
+sql "INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status)
+     WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<750)
+     SELECT 'lesson','Нагрузка аналитики',IF(d.n<8,13,14),
+         TIMESTAMP('2080-08-03 10:00:00') + INTERVAL seq.n SECOND,
+         TIMESTAMP('2080-08-03 11:00:00') + INTERVAL seq.n SECOND,'scheduled'
+     FROM seq CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
+       UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d;" "$db_name" >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

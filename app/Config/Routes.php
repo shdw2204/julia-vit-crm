@@ -48,6 +48,12 @@ $routes->post('auth/reset-password/(:segment)', 'Auth::resetPassword/$1');
 $routes->post('auth/logout', 'Auth::logout', ['filter'=>'auth']);
 
 $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
+    $routes->get('analytics', 'Analytics::show');
+    $routes->get('analytics/export', 'Analytics::export');
+    $routes->get('analytics/(finance|progress)', 'Analytics::show/$1');
+    $routes->get('analytics/(finance|progress)/export', 'Analytics::export/$1');
+    $routes->get('analytics/(student|preparation|group)/(:num)', 'Analytics::show/$1/$2');
+    $routes->get('analytics/(student|preparation|group)/(:num)/export', 'Analytics::export/$1/$2');
     $routes->get('learning', 'Learning::library');
     $routes->post('learning/create', 'Learning::create');
     $routes->get('learning/program/(:num)', 'Learning::program/$1');

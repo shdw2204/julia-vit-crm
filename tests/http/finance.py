@@ -182,6 +182,46 @@ request(reset, 'notifications?category=security', contains='Пароль акк�
 request(student, 'notifications?category=security', contains='Здесь пока нет уведомлений')
 print('OK: real password reset closes the prior session and publishes only to its owner')
 
+# Reconcile the read-only finance analytics with real ledger operations on this fixture.
+from csv import reader
+from datetime import datetime, timezone, timedelta
+from io import StringIO
+from urllib.parse import urlencode
+
+form, _ = request(teacher, payment)
+action('correct_receipt', form, id=pay_number, amount='650.03', reason='Проверка точности копеек')
+form, _ = request(teacher, base+'/packages')
+package_id = re.search(r'<tr id="finance-package-([0-9]+)">(?:(?!</tr>).)*Пакет Ольги',form,re.S)[1]
+action('void_package', form, id=package_id, reason='Контроль исключения аннулированного пакета')
+now = datetime.now(timezone.utc).date()
+params = urlencode({'period':'custom','from':(now-timedelta(days=20)).isoformat(),'through':(now+timedelta(days=2)).isoformat()})
+
+
+def analytics_metrics(extra=''):
+    body, headers = request(teacher,'teacher/analytics/finance/export?'+params+extra)
+    assert 'text/csv' in headers['Content-Type']
+    return {(r[0],r[1]):r[2] for r in reader(StringIO(body.lstrip('\ufeff')),delimiter=';') if len(r)==5}
+
+
+figures = analytics_metrics()
+for label, expected in {
+    'Подтверждённые поступления':'650,01 ₽',
+    'Корректировки поступлений':'0,02 ₽',
+    'Поступления с корректировками':'650,03 ₽',
+    'Распределено с отменами':'550,01 ₽',
+    'Возвраты занятий':'−300,01 ₽',
+    'Стоимость использованных занятий':'300,01 ₽',
+    'Использовано занятий':'1',
+    'Свободные средства на подготовках':'250,00 ₽',
+    'Стоимость оставшихся занятий':'0,00 ₽',
+    'Аннулировано пакетов':'1',
+}.items():
+    assert figures['Финансы',label] == expected, (label,figures['Финансы',label],expected)
+prep = analytics_metrics('&preparation=11')
+assert prep['Финансы','Поступления с корректировками'] == 'Не атрибутируется'
+assert prep['Финансы','Распределено с отменами'] == '300,01 ₽'
+print('OK: analytics ledger cents, separate receipts and allocations, signed return and correction, voided package and credit')
+
 former_session = browser()
 for cookie in next(handler.cookiejar for handler in teacher.handlers if isinstance(handler, HTTPCookieProcessor)):
     next(handler.cookiejar for handler in former_session.handlers if isinstance(handler, HTTPCookieProcessor)).set_cookie(cookie)
