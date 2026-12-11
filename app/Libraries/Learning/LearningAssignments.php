@@ -20,7 +20,7 @@ final class LearningAssignments
 
     public function find(int $actor, bool $teacher, int $id, bool $lock = false): array
     {
-        $scope = $teacher ? 'p.created_by=? AND pr.teacher_id=?' : 's.user_id=?';
+        $scope = $teacher ? 'p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?' : 's.user_id=?';
         return $this->store->db->query("SELECT a.*,v.title,v.description,v.number,v.exam_year,v.subject_id,v.direction_id,
             s.full_name,s.user_id AS student_user,pr.teacher_id,pr.archived_at,g.group_id,g.created_at AS group_date,sg.name AS group_name
             FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
@@ -34,7 +34,7 @@ final class LearningAssignments
     {
         $params = [$teacher,$version['subject_id'],$version['direction_id'],$version['exam_year']];
         $eligible = $this->store->db->query("SELECT p.id,p.student_id,s.full_name FROM preparations p JOIN students s ON s.id=p.student_id
-            WHERE p.created_by=? AND p.subject_id=? AND p.direction_id=? AND p.exam_year=? AND p.status='active'
+            WHERE p.created_by=? AND s.created_by=p.created_by AND p.subject_id=? AND p.direction_id=? AND p.exam_year=? AND p.status='active'
             AND s.status='active' ORDER BY s.full_name,p.id",$params)->getResultArray();
         $groupScope = Ownership::group('g',$teacher);
         $groups = $this->store->db->query("SELECT g.id,g.name FROM student_groups g WHERE ($groupScope) AND EXISTS (
@@ -46,7 +46,7 @@ final class LearningAssignments
 
     public function list(int $actor, bool $teacher, array $filters): array
     {
-        $scope = [$teacher ? 'p.created_by=? AND pr.teacher_id=?' : 's.user_id=?'];
+        $scope = [$teacher ? 'p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?' : 's.user_id=?'];
         $bind = $teacher ? [$actor,$actor] : [$actor];
         foreach (['student'=>'a.student_id','preparation'=>'a.preparation_id','group'=>'g.group_id','batch'=>'g.id','program'=>'a.program_id'] as $name=>$column) {
             if (($filters[$name] ?? 0) > 0) {

@@ -32,7 +32,7 @@ final class FeedbackRead
     {
         return $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
-            ->where($teacher ? 'p.created_by' : 's.user_id', $user)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
+            ->where($teacher ? Ownership::preparation('p',$user) : 's.user_id=' . $user,null,false)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
     }
 
     public function groups(int $user, bool $teacher): array
@@ -131,8 +131,8 @@ final class FeedbackRead
 
     public function related(int $user, bool $teacher, int $student, int $preparation): array
     {
-        $assess = $teacher ? 'r.teacher_id=? AND p.created_by=?' : 's.user_id=?';
-        $homework = $teacher ? 'a.teacher_id=? AND p.created_by=?' : 's.user_id=?';
+        $assess = $teacher ? 'r.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
+        $homework = $teacher ? 'a.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
         $owner = $teacher ? [$user,$user] : [$user];
         return $this->db->query("SELECT * FROM (
             SELECT 'progress' AS source,r.id,r.title,r.assessed_at AS happened,NULL AS assignment_id,NULL AS recipient_id

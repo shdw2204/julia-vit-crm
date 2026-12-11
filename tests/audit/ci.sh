@@ -258,7 +258,7 @@ kill -- "-$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''
 sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status,teacher_id)
-    VALUES (26,1,1,2027,'Смешанная тестовая группа','active',NULL), (27,1,1,2027,'Вторая тестовая группа','active',1);
+    VALUES (26,1,1,2027,'Смешанная тестовая группа','active',NULL), (27,1,1,2027,'Вторая тестовая группа','active',1), (28,1,1,2027,'Пустая собственная группа','forming',4);
     INSERT INTO students (id,full_name,created_by) VALUES (14,'Контрольный ученик другого преподавателя',4);
     INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
     VALUES (14,14,1,1,2027,'group',4);
@@ -288,10 +288,15 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 9 ]]
 echo 'OK: exact plan, assignment, link and progress counts, and verified roster transfer.' >> "$raw"
 
-# Both accounts can use their own records. A foreign group and lesson stay inaccessible.
-before_iso=$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,notification_inbox,notification_deliveries' -BN "$db_name")
+# Both accounts can use their own records. A foreign payment, group and lesson stay inaccessible.
+sql "INSERT INTO finance_payments (id,amount_cents,received_on,reference,created_by,created_at,confirmed_by,confirmed_at)
+     VALUES (700,1001,'2000-01-01','ISO-OWNER-1',1,UTC_TIMESTAMP(),1,UTC_TIMESTAMP()),
+            (701,2202,'2000-01-01','ISO-OWNER-4',4,UTC_TIMESTAMP(),NULL,NULL);
+     INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,reason)
+     VALUES ('received',1,UTC_TIMESTAMP(),'2000-01-01',1001,700,'Synthetic ownership test');" "$db_name" >> "$raw" 2>&1
+before_iso=$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/ownership.py >> "$raw" 2>&1
-[[ "$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,notification_inbox,notification_deliveries' -BN "$db_name")" == "$before_iso" ]]
+[[ "$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")" == "$before_iso" ]]
 echo 'OK: rejected requests left groups, calendar, ledger and notification records unchanged.' >> "$raw"
 
 # Analytics has no schema changes. Test against the populated main schema at version 023.
@@ -372,13 +377,28 @@ INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format
 INSERT INTO group_memberships (group_id,preparation_id,student_id,status,joined_at,left_at,created_by)
 VALUES (27,11,10,'ended','2026-01-01','2026-01-02',1),(27,14,14,'ended','2026-01-01','2026-01-02',4);
 INSERT INTO finance_payments (id,amount_cents,received_on,created_by,created_at,confirmed_by,confirmed_at) VALUES (1,1101,'2026-01-01',1,'2026-01-01',1,'2026-01-01');
-INSERT INTO finance_allocations (payment_id,preparation_id,amount_cents) VALUES (1,11,100),(1,14,200);" "$db_name" >> "$raw" 2>&1
+INSERT INTO finance_allocations (payment_id,preparation_id,amount_cents) VALUES (1,11,100),(1,14,200);
+INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,allocation_id,preparation_id,reason)
+VALUES ('received',1,'2026-01-01','2026-01-01',1101,1,NULL,NULL,'Legacy receipt'),
+       ('allocated',1,'2026-01-01','2026-01-01',100,1,1,11,'Owned legacy allocation'),
+       ('allocated',1,'2026-01-01','2026-01-01',200,1,2,14,'Mixed legacy allocation');
+INSERT INTO notification_inbox (id,user_id,event_key,category,title,message,object_type,object_id,created_at)
+VALUES (1,4,SHA2('legacy-payment',256),'payment','Legacy broadcast','Other teacher payment','payment',1,'2026-01-01'),
+       (2,1,SHA2('own-lesson',256),'lesson','Own lesson','Owned','lesson',100,'2026-01-01'),
+       (3,4,SHA2('wrong-lesson',256),'lesson','Legacy broadcast','Other teacher lesson','lesson',100,'2026-01-01');
+INSERT INTO notification_deliveries (notification_id,channel,available_at)
+VALUES (1,'email','2026-01-01'),(2,'email','2026-01-01'),(3,'email','2026-01-01');" "$db_name" >> "$raw" 2>&1
 ownership_history='CHECKSUM TABLE students,preparations,group_memberships,calendar_history,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_slots'
 before_ownership=$(sql "$ownership_history" -BN "$db_name")
+calendar_times="SELECT id,type,starts_at,ends_at,confirmed_at,confirmed_by FROM calendar_entries ORDER BY id"
+before_times=$(sql "$calendar_times" -BN "$db_name")
 mv "$scratch/024.php" "$ownership_migration"
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$before_ownership" ]]
+[[ "$(sql "$calendar_times" -BN "$db_name")" == "$before_times" ]]
 [[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM student_groups" -BN "$db_name")" == '1,NULL,NULL' ]]
 [[ "$(sql 'SELECT teacher_id FROM calendar_entries WHERE id=100' -BN "$db_name")" == 1 ]]
+[[ "$(sql 'SELECT GROUP_CONCAT(in_app ORDER BY id) FROM notification_inbox' -BN "$db_name")" == '0,1,0' ]]
+[[ "$(sql 'SELECT GROUP_CONCAT(status ORDER BY id) FROM notification_deliveries' -BN "$db_name")" == 'cancelled,pending,cancelled' ]]
 app tests/database/ownership_smoke.php "$db_name"
 echo 'OK: populated 023 upgrades to 024; mixed and ownerless groups are quarantined and original allocations and histories are intact.' >> "$raw"
