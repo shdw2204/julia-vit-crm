@@ -1,5 +1,6 @@
 UPDATE users SET timezone='Europe/Berlin' WHERE id=2;
 UPDATE student_groups SET teacher_id=1 WHERE id=25;
+UPDATE group_memberships SET joined_at='2026-01-01' WHERE group_id=25;
 UPDATE calendar_entries SET teacher_id=1 WHERE id=100;
 INSERT INTO users (id,email,password_hash,role,status,email_verified_at)
 SELECT 4,'foreign-teacher@example.test',password_hash,'teacher','active',UTC_TIMESTAMP() FROM users WHERE id=1;
@@ -17,7 +18,7 @@ INSERT INTO student_invitations (student_id,email,token_hash,issued_at,expires_a
 INSERT INTO calendar_series (id,teacher_id,title,preparation_id,anchor_local,timezone,duration_minutes,frequency,repeat_every)
 VALUES (80,1,'private-series-name',11,'2027-03-28 01:30:00','Europe/Berlin',60,'weekly',1);
 INSERT INTO calendar_entries (id,teacher_id,type,title,preparation_id,series_id,occurrence_local,starts_at,ends_at,status,conflict_note)
-VALUES (810,1,'lesson','private-lesson-title',11,80,'2027-03-28 01:30:00','2027-03-28 00:30:00','2027-03-28 01:30:00','scheduled','private-lesson-note');
+VALUES (810,1,'lesson','private-lesson-title',11,80,'2027-03-28 01:30:00','2027-03-28 00:30:00','2027-03-28 01:30:00','conflict','private-lesson-note');
 INSERT INTO calendar_entries (id,teacher_id,type,title,preparation_id,starts_at,ends_at,status) VALUES
     (811,1,'lesson','Only second student',12,'2027-03-28 10:00:00','2027-03-28 11:00:00','scheduled'),
     (813,1,'lesson','Cancelled lesson',11,'2027-03-28 12:00:00','2027-03-28 13:00:00','cancelled'),
@@ -34,3 +35,4 @@ INSERT INTO finance_tariffs (id,name,lesson_count,price_cents,validity_days) VAL
 INSERT INTO finance_tariff_owners VALUES (40,1),(41,4);
 INSERT INTO system_preferences (scope_id,version,values_json)
 VALUES (0,1,JSON_OBJECT('payment_available',true,'payment_test',true,'payment_merchant','SyntheticMerchant'));
+INSERT INTO system_backups (requested_by,status) VALUES (1,'queued');

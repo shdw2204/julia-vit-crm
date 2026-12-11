@@ -177,7 +177,7 @@ SQL, [$today, $today, $student, $today])->getResultArray();
         return array_column($rows, 'remaining', 'preparation_id');
     }
 
-    public function preparations(?int $student = null): array
+    public function preparations(?int $student = null, ?ListPage $pager = null): array
     {
         $query = $this->store->db->table('preparations p')
             ->select('p.id, p.status, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
@@ -189,7 +189,8 @@ SQL, [$today, $today, $student, $today])->getResultArray();
         if ($student !== null) {
             $query->where('p.student_id', $student);
         }
-        return $query->orderBy('s.full_name')->orderBy('sub.name')->orderBy('p.id')->get()->getResultArray();
+        return $query->orderBy('s.full_name')->orderBy('sub.name')->orderBy('p.id')
+            ->get($pager?->limit(), $pager?->offset() ?? 0)->getResultArray();
     }
 
     public function payments(bool $unallocated, int $before): array

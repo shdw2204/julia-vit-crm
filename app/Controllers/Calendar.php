@@ -98,18 +98,21 @@ class Calendar extends BaseController
         $open = in_array($entry['status'], ['scheduled', 'conflict'], true);
         $canConfirm = $entry['type'] === 'lesson' && $entry['status'] === 'scheduled'
             && $entry['ends_at'] <= Schedule::utc($this->now);
+        $pager = new ListPage($this->request->getGet('page'));
         $participants = $open
-            ? $this->calendar->roster($entry, $entry['starts_at'])
+            ? $this->calendar->roster($entry, $entry['starts_at'], $pager)
             : $this->db->table('calendar_participants cp')->select('cp.*, s.full_name')
                 ->join('students s', 's.id = cp.student_id')
                 ->select('fs.active_debit_id')->join('finance_slots fs', 'fs.active_participant_id=cp.id', 'left')
-                ->where('cp.entry_id', $id)->orderBy('s.full_name')->get()->getResultArray();
+                ->where('cp.entry_id', $id)->orderBy('s.full_name')->orderBy('cp.id')
+                ->get($pager->limit(), $pager->offset())->getResultArray();
+        $participants = $pager->take($participants);
         $group = $entry['group_id'] === null ? null
             : $this->db->table('student_groups')->select('name')->where('id', $entry['group_id'])->get()->getRowArray();
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
-        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series'));
+        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager'));
     }
 
     public function settings(): string

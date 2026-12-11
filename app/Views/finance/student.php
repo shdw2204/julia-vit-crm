@@ -23,11 +23,13 @@ $noticeLabels = [
             <p><?= esc($prep['subject'] . ' · ' . $prep['direction'] . ' · ' . $prep['exam_year']) ?>
                 · <strong><?= $balances[(int) $prep['id']] ?? 0 ?> зан.</strong></p>
         <?php endforeach; ?>
+        <?= view('layouts/list_page', ['pager' => $prepPage, 'path' => 'student/finance', 'pageKey' => 'preparations',
+            'filters' => array_filter(['page' => $pager->number, 'before' => $journalBefore])]) ?>
     </section>
     <h2>Пакеты занятий</h2>
     <?php require __DIR__ . '/packages.php'; ?>
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'student/finance',
-        'filters' => array_filter(['before' => $journalBefore])]) ?>
+        'filters' => array_filter(['before' => $journalBefore, 'preparations' => $prepPage->number])]) ?>
     <section class="panel finance-panel">
         <h2>Уведомления о пакетах</h2>
         <?php if ($notifications === []): ?><p>Уведомлений пока нет.</p><?php endif; ?>

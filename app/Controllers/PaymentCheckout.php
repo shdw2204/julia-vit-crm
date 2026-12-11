@@ -60,7 +60,7 @@ final class PaymentCheckout extends BaseController
         $message = $outcome === 'fail'
             ? 'Платёж не завершён на странице Robokassa. Проверьте состояние заказа.'
             : 'Обновите состояние заказа после подтверждения от Robokassa.';
-        return redirect()->to(site_url(self::PATH), 303)->with('success', $message);
+        return redirect()->to(site_url(self::PATH), 303)->with($outcome === 'fail' ? 'error' : 'success', $message);
     }
 
     public function result()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Libraries\Ownership;
+use App\Libraries\ListPage;
 
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Homework\HomeworkService;
@@ -174,8 +175,10 @@ SQL, [$teacher])->getResultArray();
     {
         $service = $this->service();
         $task = $service->teacherTask($this->user(), $id);
+        $pager = new ListPage($this->request->getGet('page'));
         return view('homework/task', [
-            'task' => $task, 'materials' => $service->materials($id), 'assigned' => $service->assigned($id), 'zone' => $this->zone(),
+            'task' => $task, 'materials' => $service->materials($id),
+            'assigned' => $pager->take($service->assigned($id, $pager)), 'pager' => $pager, 'zone' => $this->zone(),
             'history' => $service->db->table('homework_history')->where('assignment_id', $id)->orderBy('id', 'DESC')->get(100)->getResultArray(),
         ]);
     }

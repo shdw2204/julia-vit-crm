@@ -24,6 +24,10 @@ final class BackupWorker
         if (PHP_SAPI !== 'cli') {
             throw new DomainException('Создание резервной копии доступно через CLI.');
         }
+        $pending = $this->db->table('system_backups')->select('id')->whereIn('status', ['queued','running'])->get(1)->getRowArray();
+        if ($pending === null) {
+            return null;
+        }
         $queue = new BackupQueue($this->db);
         return WriteGate::snapshot(fn () => $queue->locked(fn () => $this->create()));
     }

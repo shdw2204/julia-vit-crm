@@ -107,10 +107,12 @@ class Finance extends BaseController
         $student = $this->studentId($store);
         $reader = new FinanceRead($store);
         $pager = new ListPage($this->request->getGet('page'));
+        $prepPage = new ListPage($this->request->getGet('preparations'));
         return $this->financeView('student', $store, [
             'pageTitle' => 'Мои занятия и пакеты', 'studentId' => $student,
             'testCheckout' => $student !== null && (new \App\Libraries\Finance\Robokassa($store))->isolated(),
-            'preparations' => $student === null ? [] : $reader->preparations($student),
+            'preparations' => $student === null ? [] : $prepPage->take($reader->preparations($student, $prepPage)),
+            'prepPage' => $prepPage,
             'packages' => $student === null ? [] : $reader->packages($student, $pager),
             'balances' => $student === null ? [] : $reader->studentBalances($student),
             'pager' => $pager, 'journalBefore' => $this->cursor('before'),

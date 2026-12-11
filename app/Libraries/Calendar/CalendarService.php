@@ -6,6 +6,7 @@ use App\Libraries\Finance\FinanceService;
 use App\Libraries\Finance\FinanceStore;
 use App\Libraries\UserTimeZone;
 use App\Libraries\Ownership;
+use App\Libraries\ListPage;
 use CodeIgniter\Database\BaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -505,13 +506,13 @@ final class CalendarService
         return $entry;
     }
 
-    public function roster(array $entry, string $at): array
+    public function roster(array $entry, string $at, ?ListPage $pager = null): array
     {
         if ($entry['preparation_id'] !== null) {
             return $this->db->table('preparations p')
                 ->select('p.id AS preparation_id, p.student_id, s.full_name, NULL AS membership_id', false)
                 ->join('students s', 's.id = p.student_id')->where('p.id', $entry['preparation_id'])
-                ->get()->getResultArray();
+                ->get($pager?->limit(), $pager?->offset() ?? 0)->getResultArray();
         }
         if ($entry['group_id'] === null) {
             return [];
@@ -522,7 +523,7 @@ final class CalendarService
             ->join('students s', 's.id = gm.student_id')
             ->where('gm.group_id', $entry['group_id'])->where('gm.joined_at <=', $at)
             ->groupStart()->where('gm.left_at', null)->orWhere('gm.left_at >', $at)->groupEnd()
-            ->orderBy('s.full_name')->orderBy('gm.joined_at', 'DESC')->orderBy('gm.id', 'DESC')->get()->getResultArray();
+            ->orderBy('s.full_name')->orderBy('gm.joined_at', 'DESC')->orderBy('gm.id', 'DESC')->get($pager?->limit(), $pager?->offset() ?? 0)->getResultArray();
     }
 
     private function freezeRoster(array $entry, string $at): array

@@ -530,6 +530,15 @@ EOF
     [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == restored ]]
     [[ "$(sql "SELECT facts.sha256 FROM private_file_facts facts JOIN homework_files f ON f.id=facts.file_id WHERE f.stored_name='$stored_file' AND facts.source='homework'" -BN "$target")" == "$file_sha" ]]
     echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
+    sql "INSERT INTO system_backups (requested_by,status) VALUES (1,'queued');" "$db_name" >> "$raw" 2>&1
+    printf 'Private system restore fixturE' > "writable/uploads/homework/$stored_file"
+    if app spark crm:backup; then
+        echo 'A changed private file was unexpectedly accepted into the backup.' >> "$raw"
+        exit 1
+    fi
+    [[ "$(sql "SELECT CONCAT(status,':',artifact IS NULL) FROM system_backups WHERE id=2" -BN "$db_name")" == 'failed:1' ]]
+    [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='backup' AND action='failed' AND object_id=2" -BN "$db_name")" == 1 ]]
+    echo 'OK: backup rejects a private file whose size matches but whose known SHA-256 differs.' >> "$raw"
 fi
 
 # New end-to-end flows have their own synthetic data and fake payment credentials.
@@ -558,6 +567,10 @@ CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_
 [[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
     FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
 [[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
+[[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
+    AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]
 [[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
 [[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
 [[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]

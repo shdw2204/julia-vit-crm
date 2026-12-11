@@ -124,6 +124,9 @@ ids = lambda html: set(re.findall(r'teacher/students/(\d+)"', html))
 assert len(ids(first)) == len(ids(second)) == 30 and ids(first).isdisjoint(ids(second))
 assert 'status=active' in first and 'q=Page-fixture' in first and 'rel="next"' in first
 assert 'rel="prev"' in second and 'rel="next"' in second
+last, _ = request(teacher, list_path + '&page=25')
+assert len(ids(last)) == 30 and 'rel="next"' not in last and 'rel="prev"' in last
+assert not ids(request(teacher, list_path + '&page=26')[0])
 assert not ids(request(teacher, list_path + '&page=9999')[0])
 assert not ids(request(teacher, "teacher/students?q=%27%20OR%201%3D1")[0])
 print('OK: bounded pages, stable same-name order, retained filters, empty deep page and literal search')
