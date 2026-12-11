@@ -1,3 +1,4 @@
+<?php $displayFormat = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id')); ?>
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <?php
@@ -43,7 +44,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
         <article class="card">
             <h3><?= esc($row['title']) ?></h3>
             <p><?= esc(NotificationStore::CATEGORIES[$row['category']]) ?> ·
-                <time datetime="<?= esc($date->format(DATE_ATOM), 'attr') ?>"><?= esc($date->format('d.m.Y H:i')) ?></time>
+                <time datetime="<?= esc($date->format(DATE_ATOM), 'attr') ?>"><?= esc($date->format($displayFormat['date_format'].' '.$displayFormat['time_format'])) ?></time>
                 <?= $row['read_at'] === null ? ' · Не прочитано' : '' ?>
             </p>
             <p><?= esc($row['message']) ?></p>

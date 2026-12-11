@@ -34,6 +34,7 @@ final class BackupWorker
             $this->state($id,['status'=>'running']);
             $dir = null;
             $result = null;
+            $oldMask = umask(0077);
             try {
                 if (! (new Settings($this->db))->operator($requester)) {
                     throw new RuntimeException('Backup operator changed.');
@@ -93,6 +94,7 @@ final class BackupWorker
                 log_message('error','System backup {id} failed. Check service capabilities, identity and permissions.',['id'=>$id]);
                 throw new DomainException('Создание резервной копии завершилось ошибкой.');
             } finally {
+                umask($oldMask);
                 if ($dir !== null && is_dir($dir)) {
                     foreach (new FilesystemIterator($dir) as $entry) {
                         unlink($entry->getPathname());
@@ -143,9 +145,9 @@ final class BackupWorker
                 $statement = "SELECT CONCAT_WS(':',DATABASE(),@@server_uuid,
                     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()),
                     (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE()),
-                    (SELECT COUNT(*) FROM information_schema.events WHERE event_schema=DATABASE()))";
+                    (SELECT COUNT(*) FROM information_schema.events WHERE event_schema=DATABASE()),@@GLOBAL.event_scheduler)";
                 self::mysql($cnf,$target,$statement,"$dir/target");
-                if (trim((string) file_get_contents("$dir/target")) !== "$target:$configuredUuid:0:0:0") {
+                if (! in_array(trim((string) file_get_contents("$dir/target")),["$target:$configuredUuid:0:0:0:OFF", "$target:$configuredUuid:0:0:0:DISABLED"],true)) {
                     throw new RuntimeException('Restore destination is not the expected empty schema.');
                 }
                 self::command(['gpg','--homedir',$keyring,'--batch','--no-tty','--decrypt',$archive['path']],null,"$dir/bundle.tar");

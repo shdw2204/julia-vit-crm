@@ -1,4 +1,4 @@
-from homework import login, post, request
+from homework import fixture, login, post, request
 
 teacher = login('teacher@example.test', True)
 foreign = login('foreign-teacher@example.test', True)
@@ -34,6 +34,11 @@ request(student,'settings/storage')
 form, _ = request(teacher,'settings/mail')
 post(teacher,'settings/mail',form,{'action':'test','address':'forbidden@example.test'})
 assert 'Укажите разрешённый адрес' in request(teacher,'settings/mail')[0]
+
+form, _ = request(teacher,'settings/mail')
+post(teacher,'settings/mail',form,{'action':'test','address':'system-check@example.test'})
+assert b'To: system-check@example.test' in (fixture/'mail.eml').read_bytes()
+
 
 old_session = login('student@example.test')
 form, _ = request(student,'settings/account')

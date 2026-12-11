@@ -248,6 +248,9 @@ class Auth extends BaseController
             $db->table('auth_tokens')->where(['user_id'=>$row['user_id'],'purpose'=>'password_reset','consumed_at'=>null])
                 ->update(['consumed_at'=>$now]);
             $db->table('user_sessions')->where(['user_id'=>$row['user_id'],'revoked_at'=>null])->update(['revoked_at'=>$now]);
+            if ($db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($db))->record((int) $row['user_id'],(int) $row['user_id'],'security','password_recovered');
+            }
             $store->publish([(int) $row['user_id']], 'password-reset:' . $row['id'], 'security',
                 'Пароль аккаунта изменён', 'Если это сделали не вы, обратитесь к администратору CRM.', 'sessions', critical: true);
             return true;
@@ -280,14 +283,20 @@ class Auth extends BaseController
             'logged_in' => true,
         ]);
         $sid = session_id();
-        db_connect()->table('user_sessions')->insert([
-            'user_id' => $user['id'],
-            'session_token_hash' => hash('sha256', $sid),
-            'ip_address' => $this->request->getIPAddress(),
-            'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
-            'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
-        ]);
-        db_connect()->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
+        $db = db_connect();
+        (new NotificationStore($db))->transaction(function () use ($db,$user,$sid): void {
+            $db->table('user_sessions')->insert([
+                'user_id' => $user['id'],
+                'session_token_hash' => hash('sha256', $sid),
+                'ip_address' => $this->request->getIPAddress(),
+                'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
+            ]);
+            $db->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
+            if ($db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($db))->record((int) $user['id'],(int) $user['id'],'security','signed_in');
+            }
+        });
         return redirect()->to(site_url('/'));
     }
 

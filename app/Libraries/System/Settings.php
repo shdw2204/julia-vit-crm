@@ -53,6 +53,12 @@ final class Settings
         return $this->scope(0)['values'] + self::DEFAULTS;
     }
 
+    public function display(int $actor): array
+    {
+        $fields = array_flip(['date_format','time_format']);
+        return array_intersect_key($this->scope($actor)['values'] + $this->global(),$fields);
+    }
+
     public function registrationOwner(): ?int
     {
         $settings = $this->global();

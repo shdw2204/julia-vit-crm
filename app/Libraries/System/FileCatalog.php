@@ -41,11 +41,11 @@ final class FileCatalog
                 FROM learning_assignments a JOIN students s ON s.id=a.student_id
                 JOIN learning_node_files n ON n.version_id=a.version_id JOIN learning_files f ON f.id=n.file_id
                 JOIN learning_nodes topic ON topic.version_id=n.version_id AND topic.node_key=n.node_key AND topic.active=1
-                JOIN learning_nodes parent ON parent.version_id=topic.version_id AND parent.node_key=topic.parent_key AND parent.active=1
+                LEFT JOIN learning_nodes parent ON parent.version_id=topic.version_id AND parent.node_key=topic.parent_key
                 LEFT JOIN learning_nodes ancestor ON ancestor.version_id=parent.version_id AND ancestor.node_key=parent.parent_key
                 JOIN learning_programs p ON p.id=a.program_id AND p.teacher_id=f.teacher_id
                 LEFT JOIN private_file_facts facts ON facts.source='learning' AND facts.file_id=f.id
-                WHERE s.user_id=$actor AND (parent.parent_key IS NULL OR ancestor.active=1) AND f.display_name LIKE ? ESCAPE '!'";
+                WHERE s.user_id=$actor AND (topic.parent_key IS NULL OR parent.active=1) AND (parent.parent_key IS NULL OR ancestor.active=1) AND f.display_name LIKE ? ESCAPE '!'";
         }
         $source = $input['source'] ?? '';
         $sql = match ($source) {'homework'=>$homework,'learning'=>$learning,default=>"$homework UNION ALL $learning"};

@@ -121,8 +121,11 @@ class Preparations extends BaseController
         if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||($limit!==null&&$limit<1))
             return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
 
-        $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
-            'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
+        FinanceStore::connect($db)->transaction(function () use ($db,$prep,$name,$color,$limit): void {
+            $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
+                'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
+            $this->auditGroup('group_created',(int) $db->insertID());
+        });
         return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
     }
 
@@ -156,6 +159,7 @@ class Preparations extends BaseController
         $db->table('group_memberships')->insert(['group_id'=>$groupId,'preparation_id'=>$studentPrepId,
             'student_id'=>$studentPrep['student_id'],'status'=>'active','joined_at'=>$this->membershipTimestamp(),
             'created_by'=>(int)session('user_id')]);
+        $this->auditGroup('member_added',$groupId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик добавлен в общую группу.');
     }
 
@@ -196,6 +200,7 @@ class Preparations extends BaseController
         $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
             'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
             'created_by'=>(int)session('user_id')]);
+        $this->auditGroup('member_moved',$targetId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
     }
 
@@ -218,7 +223,16 @@ class Preparations extends BaseController
             ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
             return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
         $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
+        $this->auditGroup('membership_ended',$membershipId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Участие завершено, история сохранена.');
+    }
+
+    private function auditGroup(string $action, int $object): void
+    {
+        $db = db_connect();
+        if ($db->tableExists('system_events')) {
+            (new \App\Libraries\System\Events($db))->record($this->teacher(),$this->teacher(),'groups',$action,$object);
+        }
     }
 
     private function teacher(): int

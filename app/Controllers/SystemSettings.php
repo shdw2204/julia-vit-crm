@@ -60,6 +60,10 @@ final class SystemSettings extends BaseController
             'sessions'=>$section === 'account' ? (new Security($db))->sessions($actor) : [],
             'audit'=>$audit,'files'=>$files,'operator'=>$operator,'zones'=>UserTimeZone::names(),
             'backups'=>$section === 'backups' ? $db->table('system_backups')->orderBy('id','DESC')->get(50)->getResultArray() : [],
+            'externalStatus'=>$section === 'integrations' ? $db->table('notification_delivery_log l')
+                ->select('l.occurred_at,l.outcome')->join('notification_deliveries d','d.id=l.delivery_id')
+                ->where('d.channel','external')->whereIn('l.outcome',['sent','failed','retry','uncertain'])
+                ->orderBy('l.id','DESC')->get(1)->getRowArray() : null,
             'registrationOpen'=>$section === 'registration' && $settings->registrationOwner() !== null,
         ]);
     }
@@ -85,6 +89,9 @@ final class SystemSettings extends BaseController
                 if ($address === '' || ! hash_equals((string) env('system.testMailRecipient',''),$address)
                     || ! filter_var($address,FILTER_VALIDATE_EMAIL)) {
                     throw new DomainException('Укажите разрешённый адрес проверки.');
+                }
+                if (! (new Security($db))->allow('mail_test',$this->request->getIPAddress(),$address)) {
+                    throw new DomainException('Лимит тестовых отправок исчерпан.');
                 }
                 $result = (new Mail())->send($address,'Проверка почты CRM','Тестовое сообщение CRM.');
                 (new Events($db))->record(0,$actor,'integration','mail_test',null,null,['result'=>$result]);

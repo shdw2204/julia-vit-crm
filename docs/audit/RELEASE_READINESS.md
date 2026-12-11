@@ -15,3 +15,5 @@
 [Инструкция Sprinthost](../operations/SPRINTHOST_DEPLOYMENT.md) · [Чек-лист выпуска](../operations/RELEASE_CHECKLIST.md) · [Справка Sprinthost по SSH](https://help.sprinthost.ru/services/ssh-commands)
 
 Перед повторным независимым ревью PR #18 сверить регрессии из раздела технического ревью реестра. Перед отдельным разрешением на staging проверить на восстановленной копии карантин серий и занятий, журнал отказов доставки, а также значения `registration.teacherOwner` и `finance.settingsOwner`. Отдельно убедиться, что очередь остановлена на время сверки или ручных правок. [Реестр](FINDINGS.md) · [Модель владения](../architecture/DATA_OWNERSHIP.md)
+
+Для системного модуля отдельно подтвердить права оператора, настройки транспорта, защищённое хранение ключей и [порядок резервирования и восстановления](../operations/BACKUP_RESTORE.md).

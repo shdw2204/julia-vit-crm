@@ -92,6 +92,7 @@ calendar.timezone = 'Europe/Moscow'
 finance.settingsOwner = 1
 registration.teacherOwner = 1
 system.operatorId = 1
+system.testMailRecipient = 'system-check@example.test'
 email.fromEmail = 'crm@example.test'
 email.fromName = 'CRM test'
 email.protocol = 'sendmail'
@@ -339,6 +340,7 @@ sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,sc
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
 
 # Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
@@ -371,11 +373,9 @@ for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUT
     original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)
     [[ -n "$original" && "$original" == "$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$restore_schema' ORDER BY $object_column" -BN)" ]]
 done
-echo 'OK: cold restore of synthetic schema 024 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
+echo 'OK: cold restore of the synthetic current schema and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
-
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
 
 # Independent populated 023 to 024 upgrade.
 env_for ownership 'App\Database\MySQLi'
@@ -450,3 +450,50 @@ migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$system_before" ]]
 echo 'OK: migration 025 preserves the filled 024 financial and historical records.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
+
+# Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
+if [[ -n "$container" ]]; then
+    backup_client="$scratch/backup-client"
+    mkdir -m 700 "$backup_client" "$scratch/gpg"
+    export CRM_TEST_BACKUP_CONTAINER="$container"
+    for client in mysql mysqldump; do
+        cat > "$backup_client/$client" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == --defaults-file=* && -f "${1#--defaults-file=}" ]]
+shift
+exec docker exec -i "${CRM_TEST_BACKUP_CONTAINER:?}" "${0##*/}" --protocol=socket -uroot "$@"
+WRAPPER
+        chmod 700 "$backup_client/$client"
+    done
+    printf '[client]\n' > "$scratch/isolated-backup.cnf"
+    chmod 600 "$scratch/isolated-backup.cnf"
+    export PATH="$backup_client:$PATH"
+    target="crm_restore_${prefix}"
+    sql "SET GLOBAL event_scheduler=OFF;
+        CREATE DATABASE \`$target\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;" >> "$raw" 2>&1
+    schemas+=("$target")
+    uuid=$(sql 'SELECT @@server_uuid' -BN)
+    gpg --homedir "$scratch/gpg" --batch --passphrase '' --quick-generate-key 'Synthetic CRM <archive@example.test>' rsa2048 encr 1d >> "$raw" 2>&1
+    gpg --homedir "$scratch/gpg" --batch --export archive@example.test > "$scratch/backup-public.gpg"
+    cat >> .env <<EOF
+system.backupOffline = 'confirmed'
+system.backupMysqlCnf = '$scratch/isolated-backup.cnf'
+system.backupRecipient = '$scratch/backup-public.gpg'
+system.releaseId = 'synthetic-ci'
+system.restoreDatabase = '$target'
+system.restoreDatabaseUuid = '$uuid'
+system.restoreMysqlCnf = '$scratch/isolated-backup.cnf'
+system.restoreGpgHome = '$scratch/gpg'
+system.restoreIsolation = 'confirmed'
+EOF
+    sql "CREATE PROCEDURE system_backup_probe() SELECT 1;
+        CREATE EVENT system_backup_probe_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 YEAR DO SELECT 1;" "$db_name" >> "$raw" 2>&1
+    app spark crm:backup
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == created ]]
+    app spark crm:backup verify 1
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == verified ]]
+    app spark crm:backup restore 1
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == restored ]]
+    echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
+fi

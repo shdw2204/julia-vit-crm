@@ -19,6 +19,11 @@ final class Audit
         $scope = "(e.owner_id=$actor OR e.actor_id=$actor" . ($operator ? ' OR e.owner_id=0' : '') . ')';
         $sources = ["SELECT e.id,e.occurred_at AS at,e.actor_id,e.category,e.action,e.object_id,e.before_state,e.after_state
             FROM system_events e WHERE $scope" . ($teacher ? '' : " AND e.category IN ('security','settings','files')")];
+        $notice = \App\Libraries\Notifications\NotificationStore::visibleSql($actor,'n');
+        $sources[] = "SELECT d.id,d.occurred_at,NULL,'notifications',d.outcome,n.object_id,NULL,
+            JSON_OBJECT('result',d.outcome)
+            FROM notification_delivery_log d JOIN notification_deliveries sent ON sent.id=d.delivery_id
+            JOIN notification_inbox n ON n.id=sent.notification_id WHERE n.user_id=$actor AND n.in_app=1 AND ($notice)";
         if (! $teacher) {
             return $sources;
         }

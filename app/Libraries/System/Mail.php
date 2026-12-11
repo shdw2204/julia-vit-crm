@@ -21,7 +21,12 @@ final class Mail
         }
         try {
             $mailer = Services::email(null,false);
-            $host = (string) env('email.SMTPHost',$config['mail_host']);
+            $managedHost = (string) env('email.SMTPHost','');
+            $host = $managedHost ?: $config['mail_host'];
+            $allowedHosts = explode(',',(string) env('system.allowedSmtpHosts',''));
+            if ($managedHost === '' && $host !== '' && ! in_array($host,array_map('trim',$allowedHosts),true)) {
+                return 'failed';
+            }
             if ($host !== '' && env('email.protocol','smtp') === 'smtp') {
                 $mailer->initialize([
                     'protocol'=>'smtp','SMTPHost'=>$host,'SMTPPort'=>(int) env('email.SMTPPort',$config['mail_port']),

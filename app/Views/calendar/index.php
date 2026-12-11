@@ -1,3 +1,4 @@
+<?php $displayFormat = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id')); ?>
 <?php
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
@@ -24,7 +25,7 @@ foreach ($entries as $entry) {
 <?= $this->include('calendar/header') ?>
 <div class="calendar-toolbar">
     <div>
-        <h2><?= esc($from->format('d.m') . ' – ' . $to->modify('-1 day')->format('d.m.Y')) ?></h2>
+        <h2><?= esc($from->format('d.m') . ' – ' . $to->modify('-1 day')->format($displayFormat['date_format'])) ?></h2>
         <p class="muted"><?= esc($zone->getName()) ?></p>
     </div>
     <div class="calendar-actions">
@@ -61,7 +62,7 @@ foreach ($entries as $entry) {
                 <?php if ($start >= $tomorrow || $end <= $day) { continue; } ?>
                 <?php $empty = false; ?>
                 <a class="calendar-item calendar-<?= esc($entry['status'], 'attr') ?>" href="<?= site_url('teacher/calendar/' . (int) $entry['id']) ?>">
-                    <small><?= $entry['all_day'] && $entry['event_timezone'] === $zone->getName() ? 'Весь день' : esc(max($start, $day)->format('H:i') . '–' . ($end >= $tomorrow ? '24:00' : $end->format('H:i'))) ?></small>
+                    <small><?= $entry['all_day'] && $entry['event_timezone'] === $zone->getName() ? 'Весь день' : esc(max($start, $day)->format($displayFormat['time_format']) . '–' . ($end >= $tomorrow ? '24:00' : $end->format($displayFormat['time_format']))) ?></small>
                     <strong><?= esc($entry['title']) ?></strong>
                     <small><?= esc($entry['group_name'] ?? $entry['student_name'] ?? $types[$entry['type']]) ?></small>
                     <?php if ($entry['informational']): ?><small>Информационное</small><?php endif; ?>

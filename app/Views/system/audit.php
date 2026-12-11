@@ -1,3 +1,7 @@
+<?php
+$displayFormat = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id'));
+$timestampFormat = $displayFormat['date_format'].' '.$displayFormat['time_format'];
+?>
 <form method="get" class="form-grid">
     <?php foreach (['from'=>'От (UTC)','through'=>'По (UTC)','category'=>'Категория','action'=>'Действие','actor_id'=>'Инициатор','object_id'=>'Объект','q'=>'Поиск'] as $key=>$label): ?>
         <label><?= esc($label) ?><input name="<?= esc($key,'attr') ?>" type="<?= in_array($key,['from','through'],true) ? 'date' : 'text' ?>" value="<?= esc(is_string($audit['filters'][$key] ?? null) ? $audit['filters'][$key] : '','attr') ?>"></label>
@@ -7,7 +11,7 @@
 <p><a href="<?= site_url('settings/audit.csv').'?'.esc(http_build_query($audit['filters']),'attr') ?>">CSV · до 1000 записей</a></p>
 <?php if ($audit['rows'] === []): ?><p>Записей нет.</p><?php endif; ?>
 <?php foreach ($audit['rows'] as $row): ?>
-    <details><summary><?= esc($row['at']) ?> UTC · <?= esc($row['category']) ?> · <?= esc($row['action']) ?></summary>
+    <details><summary><?= esc((new DateTimeImmutable($row['at'],new DateTimeZone('UTC')))->format($timestampFormat)) ?> UTC · <?= esc($row['category']) ?> · <?= esc($row['action']) ?></summary>
         <p>Запись <?= (int) $row['id'] ?> · объект <?= esc((string) $row['object_id']) ?> · инициатор <?= esc((string) ($row['actor_id'] ?? 'система')) ?></p>
         <?php if ($row['before_state'] !== null): ?><p>Было · <?= esc($row['before_state']) ?></p><?php endif; ?>
         <?php if ($row['after_state'] !== null): ?><p>Стало · <?= esc($row['after_state']) ?></p><?php endif; ?>

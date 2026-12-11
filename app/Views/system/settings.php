@@ -32,6 +32,7 @@
     <?php if ($section === 'mail'): ?><p>Пароль SMTP управляется в защищённой конфигурации сервера.</p><?php endif; ?>
     <?php if ($section === 'integrations'): ?>
         <p>HTTPS webhook <?= env('notifications.webhookUrl') && env('notifications.webhookToken') ? 'настроен, доставка проверяется по журналу уведомлений' : 'ожидает настроек сервера' ?>.</p>
+        <?php if ($externalStatus !== null): ?><p>Последняя попытка доставки <?= esc($externalStatus['outcome']) ?> · <?= esc($externalStatus['occurred_at']) ?> UTC</p><?php endif; ?>
         <p>Robokassa хранит параметры установки. Приём платежей будет настроен отдельно.</p>
     <?php endif; ?>
     <form method="post" enctype="multipart/form-data">
