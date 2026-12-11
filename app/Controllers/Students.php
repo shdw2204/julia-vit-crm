@@ -68,17 +68,21 @@ class Students extends BaseController
             'created_by' => (int) session('user_id'),
         ];
 
-        $db->transBegin();
-        $db->table('students')->insert($data);
-        $studentId = (int) $db->insertID();
-        $this->insertContacts($db, $studentId, $this->submittedContacts());
-        $this->writeHistory($db, $studentId, [], $data, 'Создание карточки ученика');
-
-        if (! $db->transStatus()) {
+        try {
+            if (! $db->transBegin() || ! $db->table('students')->insert($data)) {
+                throw new \RuntimeException('Student insert failed.');
+            }
+            $studentId = (int) $db->insertID();
+            $this->insertContacts($db, $studentId, $this->submittedContacts());
+            $data['contacts'] = $this->contactSnapshot($db, $studentId);
+            $this->writeHistory($db, $studentId, [], $data, 'Создание карточки ученика');
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new \RuntimeException('Student creation could not be committed.');
+            }
+        } catch (\Throwable) {
             $db->transRollback();
             return redirect()->back()->withInput()->with('error', 'Не удалось создать карточку ученика.');
         }
-        $db->transCommit();
 
         return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Карточка ученика создана.');
     }
@@ -134,8 +138,8 @@ class Students extends BaseController
         if (! $student) throw PageNotFoundException::forPageNotFound();
         if ($student['status'] !== 'active') return redirect()->to(site_url("teacher/students/{$id}"));
 
-        $contacts = $db->table('student_contacts')->where('student_id', $id)->get()->getResultArray();
         if ($this->request->getMethod() !== 'POST') {
+            $contacts = $db->table('student_contacts')->where('student_id', $id)->get()->getResultArray();
             return view('students/form', [
                 'pageTitle' => 'Редактирование ученика', 'student' => $student,
                 'contacts' => $contacts, 'errors' => [], 'oldContacts' => [],
@@ -154,29 +158,50 @@ class Students extends BaseController
             ]);
         }
 
-        $before = [
-            'full_name' => $student['full_name'],
-            'birth_date' => $student['birth_date'],
-            'phone' => $student['phone'],
-        ];
         $after = [
             'full_name' => trim((string) $this->request->getPost('full_name')),
             'birth_date' => $this->request->getPost('birth_date') ?: null,
             'phone' => trim((string) $this->request->getPost('phone')) ?: null,
         ];
 
-        $db->transBegin();
-        $db->table('students')->where('id', $id)->update($after);
-        $this->replaceContacts($db, $id, $this->submittedContacts());
-        if ($before !== $after) {
-            $this->writeHistory($db, $id, $before, $after, trim((string) $this->request->getPost('change_reason')) ?: null);
-        }
-
-        if (! $db->transStatus()) {
+        try {
+            if (! $db->transBegin()) {
+                throw new \RuntimeException('Student edit transaction could not be started.');
+            }
+            // Serialize edits on the card before taking the previous contact snapshot.
+            $student = $this->owned($id, forUpdate: true);
+            if ($student['status'] !== 'active') {
+                $db->transRollback();
+                return redirect()->to(site_url("teacher/students/{$id}"));
+            }
+            $before = [
+                'full_name' => $student['full_name'],
+                'birth_date' => $student['birth_date'],
+                'phone' => $student['phone'],
+            ];
+            $oldContacts = $this->contactSnapshot($db, $id);
+            if (! $db->table('students')->where('id', $id)->update($after)) {
+                throw new \RuntimeException('Student update failed.');
+            }
+            $this->replaceContacts($db, $id, $this->submittedContacts());
+            $newContacts = $this->contactSnapshot($db, $id);
+            if ($oldContacts !== $newContacts) {
+                $before['contacts'] = $oldContacts;
+                $after['contacts'] = $newContacts;
+            }
+            if ($before !== $after) {
+                $this->writeHistory($db, $id, $before, $after, trim((string) $this->request->getPost('change_reason')) ?: null);
+            }
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new \RuntimeException('Student edit could not be committed.');
+            }
+        } catch (PageNotFoundException $error) {
+            $db->transRollback();
+            throw $error;
+        } catch (\Throwable) {
             $db->transRollback();
             return redirect()->back()->withInput()->with('error', 'Не удалось сохранить изменения.');
         }
-        $db->transCommit();
         return redirect()->to(site_url("teacher/students/{$id}"))->with('success', 'Карточка ученика обновлена.');
     }
 
@@ -291,10 +316,11 @@ class Students extends BaseController
         return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Заметка архивирована.');
     }
 
-    private function owned(int $student): array
+    private function owned(int $student, bool $forUpdate = false): array
     {
-        return db_connect()->table('students')->where(['id'=>$student,'created_by'=>(int) session('user_id')])
-            ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+        $sql = 'SELECT * FROM students WHERE id=? AND created_by=?' . ($forUpdate ? ' FOR UPDATE' : '');
+        return db_connect()->query($sql, [$student, (int) session('user_id')])->getRowArray()
+            ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function submittedContacts(): array
@@ -339,22 +365,43 @@ class Students extends BaseController
     private function insertContacts($db, int $studentId, array $contacts): void
     {
         foreach ($this->cleanContacts($contacts) as $contact) {
-            $db->table('student_contacts')->insert(['student_id' => $studentId] + $contact);
+            if (! $db->table('student_contacts')->insert(['student_id' => $studentId] + $contact)) {
+                throw new \RuntimeException('Student contact insert failed.');
+            }
         }
     }
 
     private function replaceContacts($db, int $studentId, array $contacts): void
     {
-        $db->table('student_contacts')->where('student_id', $studentId)->delete();
+        if (! $db->table('student_contacts')->where('student_id', $studentId)->delete()) {
+            throw new \RuntimeException('Student contact replacement failed.');
+        }
         $this->insertContacts($db, $studentId, $contacts);
+    }
+
+    private function contactSnapshot($db, int $studentId): array
+    {
+        $contacts = $db->table('student_contacts')->select('full_name,relationship,phone,email,comment,is_primary')
+            ->where('student_id', $studentId)->get()->getResultArray();
+        foreach ($contacts as &$contact) {
+            foreach (['relationship', 'phone', 'email', 'comment'] as $field) {
+                $value = trim((string) $contact[$field]);
+                $contact[$field] = $value === '' ? null : $value;
+            }
+            $contact['is_primary'] = (int) $contact['is_primary'];
+        }
+        unset($contact);
+        // Compare the entire normalized rows. IDs and submission order are immaterial.
+        usort($contacts, static fn (array $a, array $b): int => strcmp(serialize($a), serialize($b)));
+        return $contacts;
     }
 
     private function writeHistory($db, int $studentId, array $old, array $new, ?string $reason): void
     {
         $db->table('student_profile_history')->insert([
             'student_id' => $studentId, 'changed_by' => (int) session('user_id'),
-            'old_values' => json_encode($old, JSON_UNESCAPED_UNICODE),
-            'new_values' => json_encode($new, JSON_UNESCAPED_UNICODE),
+            'old_values' => json_encode($old, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'new_values' => json_encode($new, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'change_reason' => $reason,
         ]);
     }
