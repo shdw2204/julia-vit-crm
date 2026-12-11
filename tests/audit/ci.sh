@@ -561,5 +561,7 @@ CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_
 [[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
 [[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
 [[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/viewports.py --final >> "$raw" 2>&1
 app spark crm:finance-check
 echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"

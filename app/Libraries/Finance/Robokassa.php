@@ -123,8 +123,8 @@ final class Robokassa
         if (! $this->isolated() || $password === '') {
             return null;
         }
-        foreach ($fields as $key => $value) {
-            if (str_starts_with(strtolower($key), 'shp_') && $key !== 'Shp_crm') {
+        foreach (array_keys($fields) as $key) {
+            if (is_string($key) && str_starts_with(strtolower($key), 'shp_') && $key !== 'Shp_crm') {
                 return null;
             }
         }

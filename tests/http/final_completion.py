@@ -102,7 +102,7 @@ week = 'student/calendar?week=2027-03-28'
 html, _ = request(student, week)
 assert 'Europe/Berlin' in html and '01:30–03:30' in html
 assert 'Перенесено' in html and 'Повторяется' in html and 'Отменено' in html
-assert all(f'student/calendar/{number}"' in html for number in [810, 813])
+assert all(f'student/calendar/{number}"' in html for number in [810, 813, 815])
 assert all(f'student/calendar/{number}"' not in html for number in [811, 812, 814])
 assert 'private-staff-title' not in html and 'private-lesson-note' not in html
 assert '2027-03-29' in html
@@ -113,7 +113,8 @@ for number in [811, 812, 814]:
     request(student, f'student/calendar/{number}', 404)
 request(other, 'student/calendar/810', 404)
 request(teacher, 'student/calendar', 404)
-assert 'student/calendar/811"' in request(other, week)[0]
+other_week, _ = request(other, week)
+assert all(f'student/calendar/{number}"' in other_week for number in [811, 815])
 print('OK: personal DST calendar, repeated/moved/cancelled lessons, frozen roster, weekly navigation and data isolation')
 
 list_path = 'teacher/students?status=active&q=Page-fixture'

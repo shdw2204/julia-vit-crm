@@ -24,6 +24,8 @@ INSERT INTO calendar_entries (id,teacher_id,type,title,preparation_id,starts_at,
     (814,NULL,'lesson','Quarantined lesson',11,'2027-03-28 19:00:00','2027-03-28 20:00:00','scheduled');
 INSERT INTO calendar_entries (id,teacher_id,type,title,starts_at,ends_at,status)
 VALUES (812,1,'personal','private-staff-title','2027-03-28 12:00:00','2027-03-28 13:00:00','scheduled');
+INSERT INTO calendar_entries (id,teacher_id,type,title,group_id,starts_at,ends_at,status)
+VALUES (815,1,'lesson','Shared fixture lesson',25,'2027-03-28 15:00:00','2027-03-28 16:00:00','scheduled');
 INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
 VALUES ('entry',810,'rescheduled',1,UTC_TIMESTAMP(),JSON_OBJECT('id',810));
 INSERT INTO calendar_participants (entry_id,preparation_id,student_id) VALUES (813,11,10);

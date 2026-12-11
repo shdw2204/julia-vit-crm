@@ -26,7 +26,7 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
             <button class="button secondary" type="submit">Применить</button>
         </form>
         <?php if ($filters['group'] || $filters['batch']): ?>
-            <p>Сводка по странице · участников <?= count($rows) ?> · прохождение <?= esc($percent($summary)) ?>
+            <p><?= $pager->number === 1 && ! $pager->hasNext() ? 'Групповая сводка' : 'Групповая сводка по странице' ?> · участников <?= count($rows) ?> · прохождение <?= esc($percent($summary)) ?>
                 · просрочено тем <?= (int) $summary['overdue'] ?> · завершено позже срока <?= (int) $summary['late_done'] ?></p>
         <?php endif; ?>
     <?php endif; ?>
