@@ -46,10 +46,16 @@ cleanup() {
     if [[ "$user_created" == 1 ]]; then sql "DROP USER IF EXISTS '$prefix'@'%'" >> "$raw" 2>&1; fi
     python3 - "$raw" "$report/smoke.log" <<'PY'
 import os
+import re
 import sys
 from pathlib import Path
 src, dst = map(Path, sys.argv[1:])
 log = src.read_text(errors="replace").replace(os.environ["CRM_CI_TEST_PASSWORD"], "[redacted]")
+for key in ('CRM_SYNTHETIC_ROBO_1', 'CRM_SYNTHETIC_ROBO_2'):
+    secret = os.environ.get(key)
+    if secret:
+        log = log.replace(secret, '[redacted]')
+log = re.sub(r'(auth/invitation/)[0-9a-f]{64}', r'\1[redacted]', log)
 dst.write_text(log)
 PY
     if [[ "$rc" != 0 ]]; then tail -90 "$report/smoke.log" >&2; else cat "$report/smoke.log"; fi
@@ -59,7 +65,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications homework ownership; do
+for suffix in calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -168,10 +174,52 @@ for trial in {1..30}; do
 done
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/finance.py >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 1 ]]
-# Upgrade an existing 019 schema with real fixture records before serving homework.
 kill "$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''
+# New end-to-end flows have their own synthetic data and fake payment credentials.
+env_for final 'App\Database\MySQLi'
+export CRM_SYNTHETIC_ROBO_1 CRM_SYNTHETIC_ROBO_2
+CRM_SYNTHETIC_ROBO_1=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+CRM_SYNTHETIC_ROBO_2=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+cat >> .env <<EOF
+payments.robokassaTestDatabase = '$db_name'
+payments.robokassaPassword1 = '$CRM_SYNTHETIC_ROBO_1'
+payments.robokassaPassword2 = '$CRM_SYNTHETIC_ROBO_2'
+EOF
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "UPDATE users SET password_hash='$hash';" "$db_name" >> "$raw" 2>&1
+mysql_admin "$db_name" < tests/http/final_completion.sql >> "$raw" 2>&1
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+http_group=1
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/final_completion.py >> "$raw" 2>&1
+[[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
+    FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
+[[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
+[[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
+    AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
+[[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/viewports.py --final >> "$raw" 2>&1
+app spark crm:finance-check
+echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+http_group=0
+
+# Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
@@ -183,6 +231,8 @@ learning_migration=app/Database/Migrations/2026-01-01-000023_CreateLearningPlans
 mv "$learning_migration" "$scratch/023.php"
 ownership_migration=app/Database/Migrations/2026-01-01-000024_AddDataOwnership.php
 mv "$ownership_migration" "$scratch/024.php"
+paged_migration=app/Database/Migrations/2026-01-01-000028_IndexPagedLists.php
+mv "$paged_migration" "$scratch/028.php"
 
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -274,6 +324,7 @@ sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,statu
 snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox,feedback_threads,feedback_messages,feedback_history'
 before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
+mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
 echo 'OK: migration 023 upgrades populated schema 022 with identical checksums for existing CRM records.' >> "$raw"
@@ -381,6 +432,8 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
+final_migrations=(app/Database/Migrations/2026-01-01-00002{6,7,8}_*.php)
+for path in "${final_migrations[@]}"; do mv "$path" "$scratch/"; done
 mv "$ownership_migration" "$scratch/024.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -449,6 +502,11 @@ mv "$scratch/025.php" "$system_migration"
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$system_before" ]]
 echo 'OK: migration 025 preserves the filled 024 financial and historical records.' >> "$raw"
+final_before=$(sql "$ownership_history" -BN "$db_name")
+for path in "${final_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$final_before" ]]
+echo 'OK: migrations 026–028 upgrade populated 025 without changing finance or calendar history.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
 
 # Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
@@ -477,7 +535,6 @@ WRAPPER
     gpg --homedir "$scratch/gpg" --batch --passphrase '' --quick-generate-key 'Synthetic CRM <archive@example.test>' rsa2048 encr 1d >> "$raw" 2>&1
     gpg --homedir "$scratch/gpg" --batch --export archive@example.test > "$scratch/backup-public.gpg"
     cat >> .env <<EOF
-system.backupOffline = 'confirmed'
 system.backupMysqlCnf = '$scratch/isolated-backup.cnf'
 system.backupRecipient = '$scratch/backup-public.gpg'
 system.releaseId = 'synthetic-ci'
@@ -515,4 +572,13 @@ EOF
     [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == restored ]]
     [[ "$(sql "SELECT facts.sha256 FROM private_file_facts facts JOIN homework_files f ON f.id=facts.file_id WHERE f.stored_name='$stored_file' AND facts.source='homework'" -BN "$target")" == "$file_sha" ]]
     echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
+    sql "INSERT INTO system_backups (requested_by,status) VALUES (1,'queued');" "$db_name" >> "$raw" 2>&1
+    printf 'Private system restore fixturE' > "writable/uploads/homework/$stored_file"
+    if app spark crm:backup; then
+        echo 'A changed private file was unexpectedly accepted into the backup.' >> "$raw"
+        exit 1
+    fi
+    [[ "$(sql "SELECT CONCAT(status,':',artifact IS NULL) FROM system_backups WHERE id=2" -BN "$db_name")" == 'failed:1' ]]
+    [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='backup' AND action='failed' AND object_id=2" -BN "$db_name")" == 1 ]]
+    echo 'OK: backup rejects a private file whose size matches but whose known SHA-256 differs.' >> "$raw"
 fi

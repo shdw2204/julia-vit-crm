@@ -12,7 +12,7 @@ $back = 'payment/' . $id;
 <?= $this->section('content') ?>
 <?= $this->include('finance/navigation') ?>
 <section class="panel finance-panel">
-    <h2>Robokassa · <?= esc($payment['received_on']) ?></h2>
+    <h2><?= str_starts_with($payment['reference'] ?? '', 'RK-TEST:') ? 'Тестовая оплата Robokassa' : 'Robokassa' ?> · <?= esc($payment['received_on']) ?></h2>
     <p><?= esc($student['full_name'] ?? 'Ученик при поступлении не указан') ?></p>
     <?php if ($payment['reference'] !== null): ?><p>Номер платежа <?= esc($payment['reference']) ?></p><?php endif; ?>
     <p>Первоначальная сумма <strong><?= esc(Money::label($payment['amount_cents'])) ?></strong></p>
@@ -59,5 +59,6 @@ $back = 'payment/' . $id;
             <?php endif; ?>
         </article>
     <?php endforeach; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/finance/' . $back]) ?>
 </section>
 <?= $this->endSection() ?>

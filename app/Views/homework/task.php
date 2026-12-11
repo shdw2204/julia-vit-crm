@@ -48,6 +48,7 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
         <li><a href="<?= site_url("$url/work/" . (int) $row['id']) ?>"><?= esc($row['full_name']) ?></a>
             · <?= esc(HomeworkService::STATES[HomeworkService::displayState($task['status'], $row['status'], $task['due_at'])]) ?></li>
     <?php endforeach; ?></ul>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => $url]) ?>
     <h3>Журнал действий</h3>
     <ul><?php foreach ($history as $event): ?>
         <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>

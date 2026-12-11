@@ -36,6 +36,20 @@ final class Schedule
         return self::localDateTime($value . ' 12:00', $zone)->setTime(0, 0);
     }
 
+    public static function week(mixed $day, DateTimeImmutable $now): array
+    {
+        try {
+            $selected = is_string($day) ? self::date($day, $now->getTimezone()) : $now;
+            if ((int) $selected->format('Y') > 9998) {
+                $selected = $now;
+            }
+        } catch (DomainException) {
+            $selected = $now;
+        }
+        $from = $selected->modify('monday this week')->setTime(0, 0);
+        return [$from, $from->modify('+7 days')];
+    }
+
     public static function utc(DateTimeImmutable $date): string
     {
         return $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');

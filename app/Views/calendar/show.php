@@ -150,6 +150,7 @@ $type = $entry['type'] === 'lesson'
                 <?php endif; ?>
             </article>
         <?php endforeach; ?>
+        <?= view('layouts/list_page', ['pager' => $pager, 'path' => $path]) ?>
     </section>
 <?php endif; ?>
 <?= $this->endSection() ?>

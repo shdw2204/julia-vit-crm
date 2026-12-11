@@ -41,5 +41,6 @@ use App\Libraries\Calendar\Schedule;
             <span class="status-pill"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
         </div>
     <?php endforeach; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/calendar/series/' . (int) $series['id']]) ?>
 </section>
 <?= $this->endSection() ?>

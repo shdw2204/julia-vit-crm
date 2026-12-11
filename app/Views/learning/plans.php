@@ -13,22 +13,20 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
     <?php if ($teacher): ?>
         <p><a href="<?= site_url('teacher/learning') ?>">Библиотека программ</a></p>
         <form method="get" class="progress-filters" action="<?= site_url($base) ?>">
-            <?php foreach (['student'=>['Ученик','student_id','full_name'],'preparation'=>['Подготовка','preparation_id','full_name'],
-                'group'=>['Группа','group_id','group_name'],'program'=>['Программа','program_id','title']] as $key=>[$label,$id,$field]): ?>
+            <?php if ($filters['batch']): ?><input type="hidden" name="batch" value="<?= $filters['batch'] ?>"><?php endif; ?>
+            <?php foreach (['student'=>'Ученик','preparation'=>'Подготовка','group'=>'Группа','program'=>'Программа'] as $key=>$label): ?>
                 <label><?= esc($label) ?> <select name="<?= esc($key,'attr') ?>"><option value="">Все</option>
-                    <?php foreach (array_column($options,$field,$id) as $value=>$name): ?>
-                        <?php if ($value && $name !== null): ?>
-                            <option value="<?= (int) $value ?>" <?= $filters[$key] === (int) $value ? 'selected' : '' ?>>
-                                <?= esc($name) ?><?= $key === 'preparation' ? ' · №' . (int) $value : '' ?>
-                            </option>
-                        <?php endif; ?>
+                    <?php foreach ($options[$key] as $choice): ?>
+                        <option value="<?= (int) $choice['id'] ?>" <?= $filters[$key] === (int) $choice['id'] ? 'selected' : '' ?>>
+                            <?= esc($choice['name']) ?><?= $key === 'preparation' ? ' · №' . (int) $choice['id'] : '' ?>
+                        </option>
                     <?php endforeach; ?>
                 </select></label>
             <?php endforeach; ?>
             <button class="button secondary" type="submit">Применить</button>
         </form>
         <?php if ($filters['group'] || $filters['batch']): ?>
-            <p>Групповая сводка · участников <?= count($rows) ?> · прохождение <?= esc($percent($summary)) ?>
+            <p><?= $pager->number === 1 && ! $pager->hasNext() ? 'Групповая сводка' : 'Групповая сводка по странице' ?> · участников <?= count($rows) ?> · прохождение <?= esc($percent($summary)) ?>
                 · просрочено тем <?= (int) $summary['overdue'] ?> · завершено позже срока <?= (int) $summary['late_done'] ?></p>
         <?php endif; ?>
     <?php endif; ?>
@@ -43,5 +41,6 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
             <?php endif; ?>
         </article>
     <?php endforeach; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => $base, 'filters' => array_filter($filters)]) ?>
 </section>
 <?= $this->endSection() ?>

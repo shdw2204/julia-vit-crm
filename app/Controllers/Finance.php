@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\Finance\FinanceRead;
 use App\Libraries\Finance\FinanceOwnership;
 use App\Libraries\Ownership;
+use App\Libraries\ListPage;
 use App\Libraries\Finance\FinanceService;
 use App\Libraries\Finance\FinanceStore;
 use App\Libraries\UserTimeZone;
@@ -29,6 +30,7 @@ class Finance extends BaseController
         $reader = new FinanceRead($store, (int) session('user_id'));
         $before = $this->cursor('before') ?: PHP_INT_MAX;
         $after = $this->cursor('after');
+        $pager = new ListPage($this->request->getGet('page'));
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
@@ -40,17 +42,17 @@ class Finance extends BaseController
                     ? $store->db->table('students')->select('id, full_name')->where('created_by', (int) session('user_id'))->orderBy('full_name')->get()->getResultArray() : [],
             ],
             'packages', 'expired' => [
-                'packages' => $reader->packages(),
+                'packages' => $reader->packages(page: $pager, expired: $tab === 'expired'),
                 'prepOptions' => $tab === 'packages' ? $reader->preparations() : [],
-                'tariffs' => $tab === 'packages' ? $reader->tariffs() : [],
+                'tariffs' => $tab === 'packages' ? $reader->tariffs(currentOnly: true) : [],
                 'credits' => $tab === 'packages' ? $reader->credits() : [],
             ],
             'journal' => ['events' => $reader->journal($before)],
             'corrections' => ['waiting' => $reader->waiting($after), 'events' => $reader->journal($before)],
-            'tariffs' => ['tariffs' => $reader->tariffs()],
+            'tariffs' => ['tariffs' => $pager->take($reader->tariffs($pager)), 'currentTariffs' => $reader->tariffs(currentOnly: true)],
         };
         return $this->financeView('teacher', $store, $data + [
-            'pageTitle' => 'Финансы · ' . self::TABS[$tab], 'tabs' => self::TABS, 'tab' => $tab,
+            'pageTitle' => 'Финансы · ' . self::TABS[$tab], 'tabs' => self::TABS, 'tab' => $tab, 'pager' => $pager,
         ]);
     }
 
@@ -64,11 +66,12 @@ class Finance extends BaseController
         } catch (DomainException $e) {
             throw PageNotFoundException::forPageNotFound($e->getMessage());
         }
+        $pager = new ListPage($this->request->getGet('page'));
         return $this->financeView('payment', $store, [
             'pageTitle' => 'Оплата №' . $id, 'tabs' => self::TABS, 'payment' => $payment,
             'balance' => (new \App\Libraries\Finance\Payments($store))->paymentBalance($id, (int) session('user_id')),
             'student' => $payment['student_id'] === null ? null : $store->row('students', (int) $payment['student_id']),
-            'allocations' => $reader->paymentAllocations($id), 'prepOptions' => $reader->preparations(),
+            'allocations' => $pager->take($reader->paymentAllocations($id, $pager)), 'pager' => $pager, 'prepOptions' => $reader->preparations(),
         ]);
     }
 
@@ -103,10 +106,16 @@ class Finance extends BaseController
         $store = FinanceStore::connect();
         $student = $this->studentId($store);
         $reader = new FinanceRead($store);
+        $pager = new ListPage($this->request->getGet('page'));
+        $prepPage = new ListPage($this->request->getGet('preparations'));
         return $this->financeView('student', $store, [
             'pageTitle' => 'Мои занятия и пакеты', 'studentId' => $student,
-            'preparations' => $student === null ? [] : $reader->preparations($student),
-            'packages' => $student === null ? [] : $reader->packages($student),
+            'testCheckout' => $student !== null && (new \App\Libraries\Finance\Robokassa($store))->isolated(),
+            'preparations' => $student === null ? [] : $prepPage->take($reader->preparations($student, $prepPage)),
+            'prepPage' => $prepPage,
+            'packages' => $student === null ? [] : $reader->packages($student, $pager),
+            'balances' => $student === null ? [] : $reader->studentBalances($student),
+            'pager' => $pager, 'journalBefore' => $this->cursor('before'),
             'events' => $student === null ? [] : $reader->journal($this->cursor('before') ?: PHP_INT_MAX, $student),
             'notifications' => $student === null ? [] : $reader->notifications($student),
         ]);

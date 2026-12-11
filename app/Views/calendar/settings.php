@@ -16,6 +16,8 @@
                 <button class="button secondary" type="submit">Отключить</button>
             </form>
         <?php endforeach; ?>
+        <?= view('layouts/list_page', ['pager' => $hoursPage, 'path' => 'teacher/calendar/settings',
+            'pageKey' => 'hours', 'filters' => ['series' => $seriesPage->number]]) ?>
         <form class="student-form" method="post" action="<?= site_url('teacher/calendar/hours') ?>">
             <?= csrf_field() ?>
             <label>День недели
@@ -54,6 +56,8 @@
                 </details>
             </article>
         <?php endforeach; ?>
+        <?= view('layouts/list_page', ['pager' => $seriesPage, 'path' => 'teacher/calendar/settings',
+            'pageKey' => 'series', 'filters' => ['hours' => $hoursPage->number]]) ?>
     </section>
 </div>
 <?= $this->endSection() ?>

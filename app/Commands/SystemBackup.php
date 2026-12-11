@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Libraries\System\BackupWorker;
+use App\Libraries\System\WriteGate;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use Throwable;
@@ -13,12 +14,16 @@ final class SystemBackup extends BaseCommand
 {
     protected $group = 'CRM';
     protected $name = 'crm:backup';
-    protected $description = 'Process one offline backup or verify an encrypted archive checksum.';
+    protected $description = 'Process one queued backup or verify an encrypted archive checksum.';
     protected $usage = 'crm:backup [verify|restore <id>]';
 
     public function run(array $params)
     {
         try {
+            if ($params !== [] && ! WriteGate::enter()) {
+                CLI::error('CRM backup in progress. Retry this command.');
+                return 75;
+            }
             $worker = new BackupWorker(db_connect());
             if ($params === []) {
                 $id = $worker->run();

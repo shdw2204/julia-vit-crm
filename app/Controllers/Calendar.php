@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\Calendar\CalendarConfirmation;
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
+use App\Libraries\ListPage;
 use App\Libraries\UserTimeZone;
 use App\Libraries\Ownership;
 use CodeIgniter\Database\BaseConnection;
@@ -35,17 +36,7 @@ class Calendar extends BaseController
 
     public function index(): string
     {
-        $day = $this->request->getGet('week');
-        try {
-            $selected = is_string($day) ? Schedule::date($day, $this->zone) : $this->now;
-            if ((int) $selected->format('Y') > 9998) {
-                $selected = $this->now;
-            }
-        } catch (DomainException) {
-            $selected = $this->now;
-        }
-        $from = $selected->modify('monday this week')->setTime(0, 0);
-        $to = $from->modify('+7 days');
+        [$from, $to] = Schedule::week($this->request->getGet('week'), $this->now);
         $status = $this->request->getGet('status');
         $status = is_string($status) && isset(CalendarService::STATUSES[$status]) ? $status : '';
 
@@ -107,34 +98,49 @@ class Calendar extends BaseController
         $open = in_array($entry['status'], ['scheduled', 'conflict'], true);
         $canConfirm = $entry['type'] === 'lesson' && $entry['status'] === 'scheduled'
             && $entry['ends_at'] <= Schedule::utc($this->now);
+        $pager = new ListPage($this->request->getGet('page'));
         $participants = $open
-            ? $this->calendar->roster($entry, $entry['starts_at'])
+            ? $this->calendar->roster($entry, $entry['starts_at'], $pager)
             : $this->db->table('calendar_participants cp')->select('cp.*, s.full_name')
                 ->join('students s', 's.id = cp.student_id')
                 ->select('fs.active_debit_id')->join('finance_slots fs', 'fs.active_participant_id=cp.id', 'left')
-                ->where('cp.entry_id', $id)->orderBy('s.full_name')->get()->getResultArray();
+                ->where('cp.entry_id', $id)->orderBy('s.full_name')->orderBy('cp.id')
+                ->get($pager->limit(), $pager->offset())->getResultArray();
+        $participants = $pager->take($participants);
         $group = $entry['group_id'] === null ? null
             : $this->db->table('student_groups')->select('name')->where('id', $entry['group_id'])->get()->getRowArray();
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
-        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series'));
+        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager'));
     }
 
     public function settings(): string
     {
+        $hoursPage = new ListPage($this->request->getGet('hours'));
+        $seriesPage = new ListPage($this->request->getGet('series'));
         $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())->where('active', 1)
-            ->orderBy('weekday')->orderBy('starts_at')->get()->getResultArray();
-        $series = $this->db->table('calendar_series r')->where(Ownership::series('r',$this->teacher()),null,false)->where('stopped_at', null)
-            ->where('generate_before_date', null)
-            ->groupStart()->where('until_date', null)
-            ->orWhere('until_date >=', $this->now->setTimezone(new DateTimeZone('UTC'))->modify('-1 day')->format('Y-m-d'))->groupEnd()
-            ->orderBy('id', 'DESC')->get()->getResultArray();
+            ->orderBy('weekday')->orderBy('starts_at')->orderBy('id')
+            ->get($hoursPage->limit(), $hoursPage->offset())->getResultArray();
+        $seriesQuery = $this->db->table('calendar_series r')->where(Ownership::series('r',$this->teacher()),null,false)
+            ->where('stopped_at', null)->where('generate_before_date', null);
 
-        $series = array_filter($series, fn (array $rule): bool => $rule['until_date'] === null
-            || $rule['until_date'] >= $this->now->setTimezone(new DateTimeZone($rule['timezone']))->format('Y-m-d'));
-
-        return $this->render('settings', 'Настройки расписания', compact('hours', 'series'));
+        // Group the bounded set of time zones by their current civil date.
+        $dates = [];
+        $zones = (clone $seriesQuery)->select('timezone')->distinct()->get()->getResultArray();
+        foreach ($zones as $row) {
+            $zone = $row['timezone'];
+            $dates[$this->now->setTimezone(new DateTimeZone($zone))->format('Y-m-d')][] = $zone;
+        }
+        $seriesQuery->groupStart()->where('until_date', null);
+        foreach ($dates as $date => $names) {
+            $seriesQuery->orGroupStart()->whereIn('timezone', $names)->where('until_date >=', $date)->groupEnd();
+        }
+        $series = $seriesQuery->groupEnd()->orderBy('id', 'DESC')
+            ->get($seriesPage->limit(), $seriesPage->offset())->getResultArray();
+        $hours = $hoursPage->take($hours);
+        $series = $seriesPage->take($series);
+        return $this->render('settings', 'Настройки расписания', compact('hours', 'series', 'hoursPage', 'seriesPage'));
     }
 
     public function series(int $id): string
@@ -142,12 +148,13 @@ class Calendar extends BaseController
         $series = $this->findSeries($id);
         $versions = $this->calendar->seriesVersions($series);
         $latest = end($versions);
+        $pager = new ListPage($this->request->getGet('page'));
         $entries = $this->db->table('calendar_entries e')->whereIn('e.series_id', array_column($versions, 'id'))
             ->where(Ownership::lesson('e', $this->teacher()), null, false)
             ->where('status !=', 'superseded')->where('ends_at >=', Schedule::utc($this->now))
-            ->orderBy('starts_at')->get()->getResultArray();
-
-        return $this->render('series', $latest['title'], compact('series', 'versions', 'latest', 'entries'));
+            ->orderBy('starts_at')->orderBy('id')->get($pager->limit(), $pager->offset())->getResultArray();
+        $entries = $pager->take($entries);
+        return $this->render('series', $latest['title'], compact('series', 'versions', 'latest', 'entries', 'pager'));
     }
 
     public function editSeries(int $id, string $context): string

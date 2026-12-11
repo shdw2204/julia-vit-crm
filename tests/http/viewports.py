@@ -3,6 +3,7 @@ from html import escape, unescape
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from urllib.request import urlopen
@@ -16,11 +17,19 @@ if not browser:
 
 sizes = [(360,800),(390,844),(768,1024),(1366,768),(1920,1080)]
 teacher = login('teacher@example.test',True)
-student = login('other@example.test')
-pages = {'teacher':request(teacher,'teacher/analytics')[0],
-         'student':request(student,'student/learning')[0],
-         'teacherSettings':request(teacher,'settings/branding')[0],
-         'studentSettings':request(student,'settings/profile')[0]}
+student = login('student@example.test' if '--final' in sys.argv else 'other@example.test')
+if '--final' in sys.argv:
+    pages = {'teacherInvitation':request(teacher,'teacher/students/30')[0],
+             'studentCheckout':request(student,'student/finance/checkout')[0],
+             'studentCalendar':request(student,'student/calendar?week=2027-03-28')[0]}
+else:
+    pages = {'teacher':request(teacher,'teacher/analytics')[0],
+             'student':request(student,'student/learning')[0],
+             'teacherSettings':request(teacher,'settings/branding')[0],
+             'studentSettings':request(student,'settings/profile')[0],
+             'teacherCalendar':request(teacher,'teacher/calendar')[0],
+             'studentCalendar':request(student,'student/calendar')[0],
+             'teacherInvitation':request(teacher,'teacher/students/12')[0]}
 
 def inline(match):
     url = unescape(match[1])
@@ -61,9 +70,9 @@ window.addEventListener('load', () => {
             print('Chromium timed out. Retrying once with a fresh profile.')
     data = re.search(r'<pre id="result">([^<]+)</pre>',run.stdout)[1]
     checks = data.split('|')
-    assert len(checks) == 20, data
+    assert len(checks) == len(pages) * len(sizes), data
     for check in checks:
         identifier,width,overflow,state = check.split(':')
         assert identifier.split('-')[1].startswith(width+'x') and state == 'navigation',check
         assert int(overflow) <= 1, check
-    print('OK: Chromium measured teacher analytics, student learning and both system settings pages at five viewports; CSS overflow px: '+data)
+    print('OK: Chromium measured five viewports per page for both roles; CSS overflow px: '+data)

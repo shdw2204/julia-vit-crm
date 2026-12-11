@@ -9,6 +9,7 @@ use App\Libraries\Calendar\Schedule;
 use App\Libraries\Notifications\NotificationEvents;
 use App\Libraries\Notifications\NotificationStore;
 use App\Libraries\UserTimeZone;
+use App\Libraries\ListPage;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use DomainException;
@@ -492,10 +493,10 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
         return $rows;
     }
 
-    public function assigned(int $assignment): array
+    public function assigned(int $assignment, ListPage $pager): array
     {
         return $this->db->table('homework_recipients r')->select('r.*,s.full_name')->join('students s', 's.id=r.student_id')
-            ->where('r.assignment_id', $assignment)->orderBy('s.full_name')->orderBy('r.id')->get()->getResultArray();
+            ->where('r.assignment_id', $assignment)->orderBy('s.full_name')->orderBy('r.id')->get($pager->limit(), $pager->offset())->getResultArray();
     }
 
     public function reviewWork(int $teacher, int $assignment, int $recipient): array

@@ -7,7 +7,7 @@
     <h2>Учебные программы</h2>
     <p><a href="<?= site_url('teacher/learning/plans') ?>">Назначения и прохождение</a></p>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
-    <?php if ($rows === []): ?><p>Программ пока нет. Создайте первую программу.</p><?php endif; ?>
+    <?php if ($rows === []): ?><p>На этой странице нет программ.</p><?php endif; ?>
     <?php foreach ($rows as $row): ?>
         <article class="card">
             <h3><a href="<?= site_url('teacher/learning/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
@@ -15,6 +15,7 @@
                 · <?= $row['archived_at'] !== null ? 'Архив' : ($row['published_at'] === null ? 'Черновик' : 'Опубликована') ?></p>
         </article>
     <?php endforeach; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/learning']) ?>
 </section>
 <section class="panel progress-screen">
     <h2>Создать программу</h2>
