@@ -12,4 +12,4 @@
 - Создать согласованную копию БД и приватных файлов с остановкой записей, сверить SHA-256, восстановить в отдельную БД и каталог. Проверить служебные объекты, скачивание материалов, шифрование, ротацию и доступы.
 - Сверить экран и клавиатуру на поддерживаемых устройствах, пройти A–F полностью, снять нагрузочные метрики staging.
 
-[Инструкция Sprinthost](../operations/SPRINTHOST_DEPLOYMENT.md) · [Чек-лист выпуска](../operations/RELEASE_CHECKLIST.md)
+[Инструкция Sprinthost](../operations/SPRINTHOST_DEPLOYMENT.md) · [Чек-лист выпуска](../operations/RELEASE_CHECKLIST.md) · [Справка Sprinthost по SSH](https://help.sprinthost.ru/services/ssh-commands)

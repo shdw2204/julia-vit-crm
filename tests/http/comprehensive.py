@@ -28,7 +28,7 @@ for path in ('teacher/students/10','teacher/students/10/edit','teacher/preparati
     request(other_teacher,path,404)
 for path in ('teacher/students/10/edit','teacher/students/10/archive','teacher/students/10/restore','teacher/students/10/notes',
              'teacher/students/10/notes/1/edit','teacher/students/10/notes/1/archive','teacher/preparations/11/status',
-             'teacher/preparations/11/groups','teacher/accounts/2/block','teacher/accounts/2/approve'):
+             'teacher/preparations/11/groups','teacher/accounts/2/block','teacher/accounts/2/approve','teacher/accounts/2/sessions/1/revoke'):
     form, _ = request(other_teacher,'profile/timezone')
     post(other_teacher,path,form,{'content':'Синтетическое содержимое','reason':'Тест владения','status':'archived'},status=404)
 form, _ = request(teacher,'profile/timezone')

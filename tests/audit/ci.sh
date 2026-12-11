@@ -334,7 +334,9 @@ tar -C writable -czf "$fixtures/uploads.tar.gz" uploads
 mysql_admin "$restore_schema" < "$fixtures/db.sql" >> "$raw" 2>&1
 tar -C "$fixtures/restored" -xzf "$fixtures/uploads.tar.gz"
 diff -r writable/uploads "$fixtures/restored/uploads" >> "$raw" 2>&1
-[[ "$(sql "$snapshot_sql" -BN "$db_name" | cut -f2-)" == "$(sql "$snapshot_sql" -BN "$restore_schema" | cut -f2-)" ]]
+restored_snapshot="$snapshot_sql,finance_payments,finance_allocations,finance_packages,finance_slots,finance_freezes,migrations,learning_assignments,learning_states,learning_history"
+[[ "$(sql "$restored_snapshot" -BN "$db_name" | cut -f2-)" == "$(sql "$restored_snapshot" -BN "$restore_schema" | cut -f2-)" ]]
+[[ "$(sql 'CALL audit_restore_probe()' -BN "$restore_schema")" == 1 ]]
 for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUTINE_NAME' 'EVENTS EVENT_SCHEMA EVENT_NAME'; do
     read -r relation schema_column object_column <<< "$spec"
     original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)

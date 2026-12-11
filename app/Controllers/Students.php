@@ -94,7 +94,7 @@ class Students extends BaseController
         $contacts = $db->table('student_contacts')->where('student_id', $id)
             ->orderBy('is_primary', 'DESC')->orderBy('full_name', 'ASC')->get()->getResultArray();
 
-        $notes = $db->table('student_notes')->where('student_id', $id)->where('status', 'active')
+        $notes = $db->table('student_notes')->where(['student_id'=>$id,'created_by'=>(int) session('user_id'),'status'=>'active'])
             ->orderBy('is_pinned', 'DESC')->orderBy('updated_at', 'DESC')->get()->getResultArray();
 
         $preparations = $db->table('preparations p')
@@ -245,10 +245,10 @@ class Students extends BaseController
     {
         $this->owned($studentId);
         $db = db_connect();
-        $note = $db->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)->where('status', 'active')->get()->getRowArray();
+        $note = $db->table('student_notes')->where('id', $noteId)->where(['student_id'=>$studentId,'created_by'=>(int) session('user_id'),'status'=>'active'])->get()->getRowArray();
         $content = trim((string) $this->request->getPost('content'));
         if (! $note || $content === '') return redirect()->to(site_url("teacher/students/{$studentId}"))->with('error', 'Заметка не найдена или текст пуст.');
-        $db->table('student_notes')->where('id', $noteId)->update([
+        $db->table('student_notes')->where(['id'=>$noteId,'student_id'=>$studentId,'created_by'=>(int) session('user_id'),'status'=>'active'])->update([
             'title' => trim((string) $this->request->getPost('title')) ?: null,
             'content' => $content, 'is_pinned' => $this->request->getPost('is_pinned') ? 1 : 0,
         ]);
@@ -258,8 +258,7 @@ class Students extends BaseController
     public function archiveNote(int $studentId, int $noteId)
     {
         $this->owned($studentId);
-        db_connect()->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)
-            ->where('status', 'active')->update(['status' => 'archived', 'archived_at' => gmdate('Y-m-d H:i:s')]);
+        db_connect()->table('student_notes')->where(['id'=>$noteId,'student_id'=>$studentId,'created_by'=>(int) session('user_id'),'status'=>'active'])->update(['status' => 'archived', 'archived_at' => gmdate('Y-m-d H:i:s')]);
         return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Заметка архивирована.');
     }
 

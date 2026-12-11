@@ -52,4 +52,5 @@ window.addEventListener('load', () => {
     for check in checks:
         identifier,width,overflow,state = check.split(':')
         assert identifier.split('-')[1].startswith(width+'x') and state == 'navigation',check
+        assert int(overflow) <= 1, check
     print('OK: Chromium measured real teacher analytics and student learning pages at five viewports; CSS overflow px: '+data)

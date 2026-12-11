@@ -55,6 +55,7 @@ jobs:
           composer validate --strict --no-interaction
           composer install --no-interaction --no-progress --prefer-dist
           composer check-platform-reqs
+          composer audit --locked --format=summary
           git diff --exit-code -- composer.lock
       - name: Calendar, finance, migrations, UTC and HTTP
         env:
