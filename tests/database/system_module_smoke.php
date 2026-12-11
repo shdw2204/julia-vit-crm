@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Libraries\System\Audit;
+use App\Libraries\System\BackupQueue;
+use App\Libraries\System\Security;
+use App\Libraries\System\Settings;
+use CodeIgniter\Boot;
+use Config\Database;
+use Config\Paths;
+
+define('FCPATH', dirname(__DIR__,2).'/public/');
+define('ENVIRONMENT', 'development');
+chdir(dirname(__DIR__,2));
+require 'app/Config/Paths.php';
+$paths = new Paths();
+require $paths->systemDirectory.'/Boot.php';
+Boot::bootConsole($paths);
+$db = Database::connect(null,false);
+if (PHP_SAPI !== 'cli' || $db->getDatabase() !== ($argv[1] ?? '') || ! str_ends_with($db->getDatabase(),'_ownership')) {
+    throw new RuntimeException('Run system checks on the disposable ownership schema.');
+}
+
+$settings = new Settings($db);
+if (! $settings->operator(1) || $settings->operator(2) || $settings->operator(4)) {
+    throw new RuntimeException('Unexpected operator scope.');
+}
+$settings->save(1,'registration',0,['registration_enabled'=>'0']);
+if ($settings->registrationOwner() !== null) {
+    throw new RuntimeException('Disabled registration was still allowed.');
+}
+$settings->save(1,'registration',1,['registration_enabled'=>'1','registration_recipient'=>'4']);
+if ($settings->registrationOwner() !== 4) {
+    throw new RuntimeException('Registration recipient override did not take effect.');
+}
+$security = new Security($db);
+for ($i=0; $i<5; $i++) {
+    if (! $security->allow('request','192.0.2.1','synthetic@example.test')) {
+        throw new RuntimeException('Recovery limited too soon.');
+    }
+}
+if ($security->allow('request','192.0.2.2','synthetic@example.test')) {
+    throw new RuntimeException('Recovery account cap did not hold across IP addresses.');
+}
+$queue = new BackupQueue($db);
+$queue->request(1);
+try {
+    $queue->request(1);
+    throw new RuntimeException('Backup queue accepted a concurrent request.');
+} catch (DomainException) {
+    if ($db->table('system_backups')->countAllResults() !== 1) {
+        throw new RuntimeException('Rejected backup request affected the queue.');
+    }
+}
+
+$db->query("INSERT INTO system_events (owner_id,actor_id,category,action,object_id)
+    WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM seq WHERE n<999),
+      hundreds AS (SELECT n FROM seq WHERE n<100)
+    SELECT IF(MOD(seq.n,2)=0,1,4),IF(MOD(seq.n,2)=0,1,4),'load_test','synthetic',100*seq.n+hundreds.n
+    FROM seq CROSS JOIN hundreds");
+$reader = new Audit($db);
+$started = hrtime(true);
+$first = $reader->page(1,true,true,['category'=>'load_test','page'=>'100']);
+$other = $reader->page(4,true,false,['category'=>'load_test','page'=>'1']);
+$stream = fopen('php://temp/maxmemory:1048576','w+b');
+$reader->csv($stream,1,true,true,['category'=>'load_test']);
+$bytes = ftell($stream);
+fclose($stream);
+$ms = (hrtime(true)-$started)/1000000;
+if (count($first['rows']) !== 40 || count($other['rows']) !== 40 || $bytes < 1000
+    || array_unique(array_map('intval',array_column($first['rows'],'actor_id'))) !== [1]
+    || array_unique(array_map('intval',array_column($other['rows'],'actor_id'))) !== [4]
+    || $ms > 10000) {
+    throw new RuntimeException("Scoped audit load test failed ($ms ms).");
+}
+printf("OK: 100000 synthetic audit rows, two pages and 1000-row CSV: %.1f ms, %d export bytes, %d PHP peak bytes.\n",
+    $ms,$bytes,memory_get_peak_usage(true));

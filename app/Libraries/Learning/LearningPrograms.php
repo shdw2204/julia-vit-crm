@@ -161,7 +161,7 @@ final class LearningPrograms
     public function editNode(int $teacher, int $id, array $input, array $uploads): void
     {
         $staged = [];
-        $storage = new HomeworkFiles();
+        $storage = new HomeworkFiles($this->store->db);
         try {
             $this->store->transaction(function () use ($teacher,$id,$input,$uploads,$storage,&$staged): void {
                 $program = $this->program($teacher,$id,true);
@@ -210,6 +210,7 @@ final class LearningPrograms
                 }
                 foreach ($staged as $file) {
                     $fileId = $this->store->insert('learning_files',$file + ['teacher_id'=>$teacher]);
+                    $storage->inspect('learning',$file + ['id'=>$fileId],$teacher,$teacher,true);
                     $this->store->insert('learning_node_files',$scope + ['file_id'=>$fileId]);
                 }
                 $this->store->update('learning_versions',['id'=>$vid],['revision'=>(int) $version['revision'] + 1,'updated_at'=>$this->store->now()]);

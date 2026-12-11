@@ -21,7 +21,8 @@ final class UserTimeZone
 
     public static function legacy(): DateTimeZone
     {
-        $name = config(\Config\Calendar::class)->timezone;
+        $settings = (new \App\Libraries\System\Settings(db_connect()))->global();
+        $name = $settings['system_timezone'] ?: config(\Config\Calendar::class)->timezone;
         return new DateTimeZone(self::valid($name) ? $name : 'Europe/Moscow');
     }
 

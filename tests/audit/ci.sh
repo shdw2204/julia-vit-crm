@@ -91,6 +91,7 @@ database.default.DBDriver = '${2:-MySQLi}'
 calendar.timezone = 'Europe/Moscow'
 finance.settingsOwner = 1
 registration.teacherOwner = 1
+system.operatorId = 1
 email.fromEmail = 'crm@example.test'
 email.fromName = 'CRM test'
 email.protocol = 'sendmail'
@@ -374,8 +375,12 @@ echo 'OK: cold restore of synthetic schema 024 and private uploads, application 
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
 
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
+
 # Independent populated 023 to 024 upgrade.
 env_for ownership 'App\Database\MySQLi'
+system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
+mv "$system_migration" "$scratch/025.php"
 mv "$ownership_migration" "$scratch/024.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -436,3 +441,12 @@ echo 'OK: migration 024 inherits owners only with matching series, target, creat
 [[ "$(sql 'SELECT GROUP_CONCAT(status ORDER BY id) FROM notification_deliveries' -BN "$db_name")" == 'cancelled,pending,cancelled' ]]
 app tests/database/ownership_smoke.php "$db_name"
 echo 'OK: populated 023 upgrades to 024; mixed and ownerless groups are quarantined and original allocations and histories are intact.' >> "$raw"
+
+
+# Upgrade the now populated 024 schema without altering business records.
+system_before=$(sql "$ownership_history" -BN "$db_name")
+mv "$scratch/025.php" "$system_migration"
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$system_before" ]]
+echo 'OK: migration 025 preserves the filled 024 financial and historical records.' >> "$raw"
+app tests/database/system_module_smoke.php "$db_name"

@@ -16,6 +16,44 @@ final class HomeworkFiles
         'jpeg' => 'image/jpeg', 'txt' => 'text/plain',
     ];
 
+    public function __construct(private readonly ?\CodeIgniter\Database\BaseConnection $db = null)
+    {
+    }
+
+    private function connection(): \CodeIgniter\Database\BaseConnection
+    {
+        return $this->db ?? db_connect();
+    }
+
+    /** Called after domain authorization. Legacy files acquire a checksum on first authorized use. */
+    public function inspect(string $source, array $row, int $actor, int $owner, bool $upload = false): string
+    {
+        $path = $this->path($row['stored_name']);
+        $db = $this->connection();
+        $available = is_file($path) && ! is_link($path) && filesize($path) === (int) $row['byte_count'];
+        if (! $db->tableExists('private_file_facts')) {
+            if (! $available) {
+                throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+            }
+            return $path;
+        }
+        $id = (int) $row['id'];
+        $events = new \App\Libraries\System\Events($db);
+        $hash = $available ? hash_file('sha256',$path) : false;
+        if ($hash !== false) {
+            $db->query('INSERT INTO private_file_facts(source,file_id,sha256,uploaded_by) VALUES (?,?,?,?)
+                ON DUPLICATE KEY UPDATE file_id=file_id',[$source,$id,$hash,$upload ? $actor : null]);
+            $known = $db->table('private_file_facts')->where(['source'=>$source,'file_id'=>$id])->get()->getRowArray();
+            if ($known !== null && hash_equals($known['sha256'],$hash)) {
+                $events->record($owner,$actor,'files',$upload ? 'uploaded' : 'downloaded',$id,null,
+                    ['source'=>$source,'sha256'=>$hash,'byte_count'=>(int) $row['byte_count']]);
+                return $path;
+            }
+        }
+        $events->record($owner,$actor,'files','integrity_error',$id,null,['source'=>$source]);
+        throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+    }
+
     /** @param list<UploadedFile> $uploads */
     public function stage(array $uploads): array
     {
@@ -24,10 +62,11 @@ final class HomeworkFiles
             throw new DomainException('За один раз можно прикрепить до пяти файлов.');
         }
         $saved = [];
+        $limit = ((new \App\Libraries\System\Settings($this->connection()))->global())['upload_mib'] * 1024 * 1024;
         try {
             foreach ($uploads as $file) {
-                if (! $file->isValid() || $file->hasMoved() || $file->getSize() < 1 || $file->getSize() > self::MAX_BYTES) {
-                    throw new DomainException('Файл недоступен или превышает 20 МБ.');
+                if (! $file->isValid() || $file->hasMoved() || $file->getSize() < 1 || $file->getSize() > min(self::MAX_BYTES,$limit)) {
+                    throw new DomainException('Файл недоступен или превышает действующий лимит.');
                 }
                 $ext = strtolower($file->getClientExtension());
                 $mime = self::TYPES[$ext] ?? null;

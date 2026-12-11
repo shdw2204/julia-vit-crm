@@ -2,6 +2,15 @@
 use CodeIgniter\Router\RouteCollection;
 /** @var RouteCollection $routes */
 $routes->get('/', 'Home::index', ['filter'=>'auth']);
+$routes->get('branding/(logo|icon)', 'SystemSettings::image/$1');
+$routes->group('settings', ['filter'=>'auth'], static function ($routes) {
+    $routes->get('', 'SystemSettings::show');
+    $routes->get('avatar', 'SystemSettings::image/avatar');
+    $routes->get('audit.csv', 'SystemSettings::export');
+    $routes->get('backup/(:num)', 'SystemSettings::backup/$1');
+    $routes->get('(:segment)', 'SystemSettings::show/$1');
+    $routes->post('(:segment)', 'SystemSettings::save/$1');
+});
 $routes->get('profile/timezone', 'Profile::index', ['filter'=>'auth']);
 $routes->post('profile/timezone', 'Profile::save', ['filter'=>'auth']);
 $routes->get('student/learning', 'Learning::plans/student', ['filter'=>'auth']);

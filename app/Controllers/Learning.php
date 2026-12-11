@@ -233,7 +233,7 @@ final class Learning extends BaseController
         $plans = new LearningAssignments($store);
         $plan = $plans->find($user,$role === 'teacher',$id);
         $plans->activeNode($plan,$key);
-        return $this->downloadResponse((new LearningResources($store))->file((int) $plan['version_id'],$file,$key));
+        return $this->downloadResponse((new LearningResources($store))->file((int) $plan['version_id'],$file,$user,$key));
     }
 
     public function previewFile(int $program, int $file)
@@ -242,7 +242,7 @@ final class Learning extends BaseController
         $store = new LearningStore(db_connect());
         $source = new LearningPrograms($store);
         $source->program($teacher,$program);
-        return $this->downloadResponse((new LearningResources($store))->file((int) $source->version($program)['id'],$file));
+        return $this->downloadResponse((new LearningResources($store))->file((int) $source->version($program)['id'],$file,$teacher));
     }
 
     private function downloadResponse(array $file)

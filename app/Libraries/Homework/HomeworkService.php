@@ -27,7 +27,7 @@ final class HomeworkService
 
     public function __construct(public readonly BaseConnection $db)
     {
-        $this->files = new HomeworkFiles();
+        $this->files = new HomeworkFiles($db);
     }
 
     private function now(): string
@@ -272,7 +272,7 @@ SQL, [$teacher, $teacher])->getResultArray();
             } else {
                 $this->update('homework_assignments', $id, $data + ['version' => (int) $task['version'] + 1]);
             }
-            $this->attach($id, null, $files);
+            $this->attach($id, null, $files, $teacher);
             $this->record($id, $teacher, $publish ? 'published' : ($task === null ? 'created' : 'edited'), details: [
                 'version' => $task === null ? 1 : (int) $task['version'] + 1, 'due_at' => $due,
             ]);
@@ -305,7 +305,7 @@ SQL, [$teacher, $teacher])->getResultArray();
         });
     }
 
-    private function attach(int $assignment, ?int $attempt, array $files): void
+    private function attach(int $assignment, ?int $attempt, array $files, int $actor): void
     {
         if ($files === []) {
             return;
@@ -314,8 +314,10 @@ SQL, [$teacher, $teacher])->getResultArray();
         if ($count + count($files) > 10) {
             throw new DomainException('К заданию или попытке можно прикрепить до десяти файлов.');
         }
+        $owner = (int) $this->db->table('homework_assignments')->select('teacher_id')->where('id',$assignment)->get()->getRowArray()['teacher_id'];
         foreach ($files as $file) {
-            $this->put('homework_files', $file + ['assignment_id' => $assignment, 'attempt_id' => $attempt]);
+            $id = $this->put('homework_files', $file + ['assignment_id' => $assignment, 'attempt_id' => $attempt]);
+            $this->files->inspect('homework',$file + ['id'=>$id],$actor,$owner,true);
         }
     }
 
@@ -366,7 +368,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
             $attempt = $draft ? (int) $previous['id'] : $this->put('homework_attempts', [
                 'recipient_id' => $recipient, 'attempt_no' => (int) ($previous['attempt_no'] ?? 0) + 1, 'answer' => '',
             ]);
-            $this->attach($assignment, $attempt, $files);
+            $this->attach($assignment, $attempt, $files, $user);
             if ($submit && $answer === '' && ! $this->db->table('homework_files')
                 ->where(['attempt_id' => $attempt, 'removed_at' => null])->countAllResults()) {
                 throw new DomainException('Добавьте текст ответа или файл.');
@@ -444,7 +446,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
 
     public function download(int $actor, bool $teacher, int $file): array
     {
-        $query = $this->db->table('homework_files f')->select('f.*')
+        $query = $this->db->table('homework_files f')->select('f.*,a.teacher_id')
             ->join('homework_assignments a', 'a.id=f.assignment_id')
             ->join('homework_attempts v', 'v.id=f.attempt_id', 'left')
             ->where('f.id', $file)->where('f.removed_at', null);
@@ -458,10 +460,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
                 ->orWhere('v.recipient_id=r.id', null, false)->groupEnd();
         }
         $row = $query->get(1)->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
-        $row['path'] = $this->files->path($row['stored_name']);
-        if (! is_file($row['path']) || is_link($row['path']) || filesize($row['path']) !== (int) $row['byte_count']) {
-            throw PageNotFoundException::forPageNotFound();
-        }
+        $row['path'] = $this->files->inspect('homework',$row,$actor,(int) $row['teacher_id']);
         $this->record((int) $row['assignment_id'], $actor, 'file_downloaded', details: ['file_id' => $file]);
         return $row;
     }
