@@ -1,5 +1,6 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
+<?= $this->include('students/invitation') ?>
 <?php if(!empty($success)): ?><div class="notice success"><?= esc($success) ?></div><?php endif; ?>
 <?php if(!empty($error)): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
 <div class="page-head"><div><a class="small-link" href="<?= site_url('teacher/students') ?>">← Все ученики</a><h2><?= esc($student['full_name']) ?></h2><p class="muted">Карточка ученика #<?= (int)$student['id'] ?></p></div><div class="head-actions"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>

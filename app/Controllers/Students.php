@@ -8,8 +8,10 @@ class Students extends BaseController
 {
     public function index()
     {
-        $query = trim((string) $this->request->getGet('q'));
-        $status = (string) $this->request->getGet('status');
+        $query = $this->request->getGet('q');
+        $query = is_string($query) ? trim($query) : '';
+        $status = $this->request->getGet('status');
+        $pager = new \App\Libraries\ListPage($this->request->getGet('page'));
         if (! in_array($status, ['active', 'archived', 'all'], true)) $status = 'active';
 
         $builder = db_connect()->table('students s')
@@ -18,7 +20,7 @@ class Students extends BaseController
             ->join('preparations p', 'p.student_id=s.id AND p.created_by=' . (int) session('user_id'), 'left')
             ->where('s.created_by', (int) session('user_id'))
             ->groupBy('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email')
-            ->orderBy('s.full_name', 'ASC');
+            ->orderBy('s.full_name', 'ASC')->orderBy('s.id');
 
         if ($status !== 'all') $builder->where('s.status', $status);
         if ($query !== '') {
@@ -28,7 +30,8 @@ class Students extends BaseController
 
         return view('students/index', [
             'pageTitle' => 'Ученики',
-            'students' => $builder->get()->getResultArray(),
+            'students' => $pager->take($builder->get($pager->limit(), $pager->offset())->getResultArray()),
+            'pager' => $pager,
             'query' => $query,
             'status' => $status,
             'success' => session()->getFlashdata('success'),
@@ -112,6 +115,8 @@ class Students extends BaseController
         return view('students/show', [
             'pageTitle' => $student['full_name'],
             'student' => $student, 'contacts' => $contacts, 'notes' => $notes,
+            'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
+            'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],
             'preparations' => $preparations, 'history' => $history,
             'success' => session()->getFlashdata('success'),
             'error' => session()->getFlashdata('error'),

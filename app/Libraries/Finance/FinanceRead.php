@@ -3,6 +3,7 @@
 namespace App\Libraries\Finance;
 
 use App\Libraries\Ownership;
+use App\Libraries\ListPage;
 use DateTimeImmutable;
 
 final class FinanceRead
@@ -111,7 +112,7 @@ a.amount_cents - COALESCE((
 SQL;
     }
 
-    public function packages(?int $student = null): array
+    public function packages(?int $student = null, ?ListPage $page = null, bool $expired = false): array
     {
         $query = $this->store->db->table('finance_packages k')->select(
             'k.*, p.student_id, s.full_name, sub.name AS subject, f.starts_on AS frozen_since, f.scheduled_end_before,
@@ -126,7 +127,18 @@ SQL;
         if ($student !== null) {
             $query->where('s.id', $student);
         }
-        $rows = $query->orderBy('k.purchased_at', 'DESC')->orderBy('k.id', 'DESC')->get()->getResultArray();
+        if ($expired) {
+            $today = $this->store->db->escape($this->store->today);
+            $query->where("k.voided_at IS NULL AND (f.starts_on IS NULL OR f.scheduled_end_before <= $today)
+                AND CASE WHEN f.starts_on IS NOT NULL THEN
+                    DATE_ADD(k.expires_before, INTERVAL DATEDIFF(f.scheduled_end_before,f.starts_on) DAY)
+                    ELSE k.expires_before END <= $today", null, false);
+        }
+        $rows = $query->orderBy('k.purchased_at', 'DESC')->orderBy('k.id', 'DESC')
+            ->get($page?->limit(), $page?->offset())->getResultArray();
+        if ($page !== null) {
+            $rows = $page->take($rows);
+        }
         foreach ($rows as &$row) {
             $due = $row['scheduled_end_before'];
             $frozen = $row['frozen_since'] !== null && ($due === null || $due > $this->store->today);
@@ -147,6 +159,22 @@ SQL;
         }
         unset($row);
         return $rows;
+    }
+
+    public function studentBalances(int $student): array
+    {
+        $states = self::packageStatesSql();
+        $today = $this->store->today;
+        $rows = $this->store->db->query(<<<SQL
+WITH package_states AS ($states)
+SELECT k.preparation_id, COUNT(*) AS remaining
+FROM preparations p JOIN package_states k ON k.preparation_id=p.id
+JOIN finance_slots s ON s.package_id=k.id
+WHERE p.student_id=? AND s.active_debit_id IS NULL AND NOT k.frozen
+AND (k.expires_before IS NULL OR k.expires_before>?)
+GROUP BY k.preparation_id
+SQL, [$today, $today, $student, $today])->getResultArray();
+        return array_column($rows, 'remaining', 'preparation_id');
     }
 
     public function preparations(?int $student = null): array
@@ -182,7 +210,7 @@ SQL;
         return $this->store->db->query($sql . ' ORDER BY p.id DESC LIMIT 51', [$before])->getResultArray();
     }
 
-    public function paymentAllocations(int $payment): array
+    public function paymentAllocations(int $payment, ListPage $page): array
     {
         if ($this->teacher !== null) {
             (new Ownership($this->store->db))->require('finance_payments', $payment, FinanceOwnership::payment('owned', $this->teacher));
@@ -194,8 +222,8 @@ COALESCE((SELECT SUM(f.amount_cents) FROM finance_funding f JOIN finance_package
     WHERE f.allocation_id=a.id AND k.voided_at IS NULL),0) AS used
 FROM finance_allocations a JOIN preparations p ON p.id=a.preparation_id
 JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
-WHERE a.payment_id=? ORDER BY a.id
-SQL, [$payment])->getResultArray();
+WHERE a.payment_id=? ORDER BY a.id LIMIT ? OFFSET ?
+SQL, [$payment,$page->limit(),$page->offset()])->getResultArray();
     }
 
     public function credits(): array
@@ -211,13 +239,16 @@ SQL)->getResultArray();
         return array_column($rows, 'available', 'preparation_id');
     }
 
-    public function tariffs(): array
+    public function tariffs(?ListPage $page = null, bool $currentOnly = false): array
     {
         $scope = $this->teacher === null ? '1=1' : 'm.teacher_id=' . $this->teacher;
-        return $this->store->db->query(<<<SQL
-SELECT t.*, EXISTS(SELECT 1 FROM finance_tariffs newer WHERE newer.previous_id=t.id) AS superseded
-FROM finance_tariffs t JOIN finance_tariff_owners m ON m.tariff_id=t.id WHERE $scope ORDER BY t.id DESC
-SQL)->getResultArray();
+        $superseded = 'EXISTS (SELECT 1 FROM finance_tariffs newer WHERE newer.previous_id=t.id)';
+        $query = $this->store->db->table('finance_tariffs t')->select("t.*, $superseded AS superseded", false)
+            ->join('finance_tariff_owners m', 'm.tariff_id=t.id')->where($scope, null, false);
+        if ($currentOnly) {
+            $query->where("NOT $superseded", null, false);
+        }
+        return $query->orderBy('t.id', 'DESC')->get($page?->limit(), $page?->offset())->getResultArray();
     }
 
     public function journal(int $before, ?int $student = null): array

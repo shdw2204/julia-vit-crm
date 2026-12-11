@@ -12,7 +12,7 @@ final class Payments
     {
     }
 
-    public function draft(array $input, int $actor): int
+    public function draft(array $input, int $actor, bool $robokassaTest = false): int
     {
         $access = new Ownership($this->store->db);
         $access->teacher($actor);
@@ -29,6 +29,9 @@ final class Payments
         $reference = null;
         if (trim($input['reference'] ?? '') !== '') {
             $reference = $this->store->text($input, 'reference', 120);
+            if (! $robokassaTest && str_starts_with(strtoupper($reference), 'RK-TEST:')) {
+                throw new DomainException('Этот префикс зарезервирован для тестовых оплат Robokassa.');
+            }
             if ($this->store->db->table('finance_payments')->where('reference', $reference)->countAllResults()) {
                 throw new DomainException('Оплата с этим номером Robokassa уже зарегистрирована.');
             }
@@ -39,7 +42,7 @@ final class Payments
         ]);
     }
 
-    public function confirm(int $id, int $actor): int
+    public function confirm(int $id, int $actor, string $reason = 'Ручное подтверждение поступления Robokassa.'): int
     {
         (new Ownership($this->store->db))->require('finance_payments', $id, FinanceOwnership::payment('owned', $actor));
         $payment = $this->store->row('finance_payments', $id);
@@ -49,7 +52,7 @@ final class Payments
         $this->store->update('finance_payments', ['id' => $id], [
             'confirmed_at' => $this->store->timestamp, 'confirmed_by' => $actor,
         ]);
-        $this->store->event('received', $actor, 'Ручное подтверждение поступления Robokassa.', [
+        $this->store->event('received', $actor, $reason, [
             'payment_id' => $id, 'amount_cents' => (int) $payment['amount_cents'], 'effective_on' => $payment['received_on'],
         ]);
         return $id;

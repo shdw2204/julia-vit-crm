@@ -13,7 +13,7 @@ final class SystemBackup extends BaseCommand
 {
     protected $group = 'CRM';
     protected $name = 'crm:backup';
-    protected $description = 'Process one offline backup or verify an encrypted archive checksum.';
+    protected $description = 'Process one queued backup or verify an encrypted archive checksum.';
     protected $usage = 'crm:backup [verify|restore <id>]';
 
     public function run(array $params)

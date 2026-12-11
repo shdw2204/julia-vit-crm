@@ -99,10 +99,9 @@ require __DIR__ . '/form_helpers.php';
             <?php $reasonField(); ?>
             <button type="submit" class="button primary">Купить за распределённые средства</button></form>
         </details>
-    <?php else: ?>
-        <?php $packages = array_filter($packages, static fn (array $row): bool => $row['state'] === 'expired'); ?>
     <?php endif; ?>
     <?php require __DIR__ . '/packages.php'; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/finance/' . $tab]) ?>
 
 <?php elseif ($tab === 'tariffs'): ?>
     <section class="panel finance-panel">
@@ -110,7 +109,7 @@ require __DIR__ . '/form_helpers.php';
         <?php $openForm('tariff', $tab); ?>
         <label>Действующий тариф для изменения
             <select name="previous_id"><option value="">Создать новый тариф</option>
-                <?php foreach ($tariffs as $tariff): if ($tariff['superseded']) { continue; } ?>
+                <?php foreach ($currentTariffs as $tariff): ?>
                     <option value="<?= (int) $tariff['id'] ?>"><?= esc($tariff['name']) ?> · №<?= (int) $tariff['id'] ?></option>
                 <?php endforeach; ?>
             </select>
@@ -124,6 +123,8 @@ require __DIR__ . '/form_helpers.php';
             · <?= $tariff['superseded'] ? 'Историческая версия' : 'Действует' ?>
         </p>
     <?php endforeach; ?>
+
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/finance/tariffs']) ?>
 
 <?php else: ?>
     <?php if ($tab === 'corrections'): ?>

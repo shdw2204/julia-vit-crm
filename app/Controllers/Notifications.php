@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Libraries\Calendar\CalendarService;
-use App\Libraries\Notifications\NotificationEvents;
 use App\Libraries\Notifications\NotificationStore;
 use App\Libraries\UserTimeZone;
 use CodeIgniter\Exceptions\PageNotFoundException;
-use DateTimeImmutable;
-use DateTimeZone;
 use DomainException;
 
 final class Notifications extends BaseController
@@ -69,23 +65,5 @@ final class Notifications extends BaseController
         } catch (DomainException $error) {
             return redirect()->to(site_url('notifications/settings'), 303)->with('error', $error->getMessage());
         }
-    }
-
-    public function lesson(int $id): string
-    {
-        if (session('user_role') !== 'student') {
-            throw PageNotFoundException::forPageNotFound();
-        }
-        $db = db_connect();
-        $row = $db->table('calendar_entries')->where(['id' => $id, 'type' => 'lesson'])->get()->getRowArray();
-        $user = (int) session('user_id');
-        $calendar = new CalendarService($db, new DateTimeZone('UTC'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
-        if ($row === null || ! in_array($user,
-            array_map('intval', (new NotificationEvents(new NotificationStore($db)))->studentHistoryUsers($calendar, $row)), true)) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-        return view('notifications/lesson', [
-            'entry' => $row, 'zone' => UserTimeZone::forUser($db, $user),
-        ]);
     }
 }

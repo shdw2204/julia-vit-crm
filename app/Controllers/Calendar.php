@@ -35,17 +35,7 @@ class Calendar extends BaseController
 
     public function index(): string
     {
-        $day = $this->request->getGet('week');
-        try {
-            $selected = is_string($day) ? Schedule::date($day, $this->zone) : $this->now;
-            if ((int) $selected->format('Y') > 9998) {
-                $selected = $this->now;
-            }
-        } catch (DomainException) {
-            $selected = $this->now;
-        }
-        $from = $selected->modify('monday this week')->setTime(0, 0);
-        $to = $from->modify('+7 days');
+        [$from, $to] = Schedule::week($this->request->getGet('week'), $this->now);
         $status = $this->request->getGet('status');
         $status = is_string($status) && isset(CalendarService::STATUSES[$status]) ? $status : '';
 

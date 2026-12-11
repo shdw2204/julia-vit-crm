@@ -10,12 +10,13 @@ class Preparations extends BaseController
 {
     public function index()
     {
+        $pager = new \App\Libraries\ListPage($this->request->getGet('page'));
         $rows = db_connect()->table('preparations p')
             ->select('p.*,s.full_name,sub.name AS subject_name,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
-            ->join('directions d','d.id=p.direction_id')->where(Ownership::preparation('p',$this->teacher()),null,false)->orderBy('p.created_at','DESC')->get()->getResultArray();
+            ->join('directions d','d.id=p.direction_id')->where(Ownership::preparation('p',$this->teacher()),null,false)->orderBy('p.created_at','DESC')->orderBy('p.id','DESC')->get($pager->limit(), $pager->offset())->getResultArray();
 
-        return view('preparations/index', ['pageTitle'=>'Подготовки','preparations'=>$rows,
+        return view('preparations/index', ['pageTitle'=>'Подготовки','preparations'=>$pager->take($rows),'pager'=>$pager,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
     }
 

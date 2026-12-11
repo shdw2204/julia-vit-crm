@@ -30,6 +30,8 @@ $personal = $settings->scope((int) session('user_id'))['values'];
                     <a class="nav-link" href="<?= site_url('teacher/accounts') ?>">Аккаунты учеников</a>
                     <a class="nav-link" href="<?= site_url('teacher/calendar') ?>">Календарь</a>
                     <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
+                <?php elseif (session('user_role') === 'student'): ?>
+                    <a class="nav-link" href="<?= site_url('student/calendar') ?>">Мой календарь</a>
                 <?php endif; ?>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/learning' : 'student/learning') ?>"><?= session('user_role') === 'teacher' ? 'Учебные планы' : 'Мой учебный план' ?></a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/homework' : 'student/homework') ?>">Домашние задания</a>

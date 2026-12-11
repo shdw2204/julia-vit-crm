@@ -1,12 +1,5 @@
 <?php
 require __DIR__ . '/form_helpers.php';
-$balances = [];
-foreach ($packages as $package) {
-    if (in_array($package['state'], ['active', 'ready'], true)) {
-        $prepId = (int) $package['preparation_id'];
-        $balances[$prepId] = ($balances[$prepId] ?? 0) + (int) $package['unused_lessons'];
-    }
-}
 $noticeLabels = [
     'remaining' => 'Осталось занятий', 'expiry' => 'Срок пакета истёк', 'freeze' => 'Пакет заморожен',
     'thaw' => 'Пакет разморожен', 'extension' => 'Срок пакета продлён',
@@ -22,6 +15,7 @@ $noticeLabels = [
 <?php if ($studentId === null): ?>
     <div class="notice">После привязки карточки ученика здесь появятся ваши подготовки и пакеты.</div>
 <?php else: ?>
+    <?php if ($testCheckout): ?><p><a href="<?= site_url('student/finance/checkout') ?>">Тестовая оплата Robokassa</a></p><?php endif; ?>
     <section class="panel finance-panel">
         <h2>Доступные занятия по подготовкам</h2>
         <?php if ($preparations === []): ?><p>Подготовок пока нет.</p><?php endif; ?>
@@ -32,6 +26,8 @@ $noticeLabels = [
     </section>
     <h2>Пакеты занятий</h2>
     <?php require __DIR__ . '/packages.php'; ?>
+    <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'student/finance',
+        'filters' => array_filter(['before' => $journalBefore])]) ?>
     <section class="panel finance-panel">
         <h2>Уведомления о пакетах</h2>
         <?php if ($notifications === []): ?><p>Уведомлений пока нет.</p><?php endif; ?>

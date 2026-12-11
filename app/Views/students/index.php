@@ -15,4 +15,5 @@
 <td><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></td>
 <td><a class="small-link" href="<?= site_url('teacher/students/'.$student['id']) ?>">Открыть →</a></td></tr><?php endforeach; ?>
 </tbody></table></div>
+<?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/students', 'filters' => ['q' => $query, 'status' => $status]]) ?>
 <?= $this->endSection() ?>

@@ -3,8 +3,11 @@
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
 
+$studentCalendar = $studentCalendar ?? false;
+$calendarPath = $studentCalendar ? 'student/calendar' : 'teacher/calendar';
+$statuses = $statuses ?? CalendarService::STATUSES;
 $types = ['lesson' => 'Занятие'] + CalendarService::BLOCKS;
-$weekUrl = static fn ($date) => site_url('teacher/calendar') . '?' . http_build_query([
+$weekUrl = static fn ($date) => site_url($calendarPath) . '?' . http_build_query([
     'week' => $date->format('Y-m-d'), 'status' => $status,
 ]);
 $dayNames = [1 => 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -22,16 +25,18 @@ foreach ($entries as $entry) {
 <link rel="stylesheet" href="<?= base_url('assets/css/calendar.css') ?>">
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
-<?= $this->include('calendar/header') ?>
+<?php if (! $studentCalendar): ?><?= $this->include('calendar/header') ?><?php endif; ?>
 <div class="calendar-toolbar">
     <div>
         <h2><?= esc($from->format('d.m') . ' – ' . $to->modify('-1 day')->format($displayFormat['date_format'])) ?></h2>
         <p class="muted"><?= esc($zone->getName()) ?></p>
     </div>
+    <?php if (! $studentCalendar): ?>
     <div class="calendar-actions">
         <a class="button primary" href="<?= site_url('teacher/calendar/create') ?>">+ Занятие</a>
         <a class="button secondary" href="<?= site_url('teacher/calendar/create') ?>?type=block">+ Отпуск или событие</a>
     </div>
+    <?php endif; ?>
 </div>
 <div class="calendar-toolbar">
     <div class="calendar-actions">
@@ -39,12 +44,12 @@ foreach ($entries as $entry) {
         <a class="button secondary" href="<?= esc($weekUrl($now), 'attr') ?>">Эта неделя</a>
         <a class="button secondary" href="<?= esc($weekUrl($to), 'attr') ?>" aria-label="Следующая неделя">→</a>
     </div>
-    <form class="calendar-actions" method="get" action="<?= site_url('teacher/calendar') ?>">
+    <form class="calendar-actions" method="get" action="<?= site_url($calendarPath) ?>">
         <label>Неделя <input type="date" name="week" value="<?= esc($from->format('Y-m-d'), 'attr') ?>"></label>
         <label>Статус
             <select name="status">
                 <option value="">Все</option>
-                <?php foreach (CalendarService::STATUSES as $value => $label): ?>
+                <?php foreach ($statuses as $value => $label): ?>
                     <option value="<?= esc($value, 'attr') ?>" <?= $status === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
                 <?php endforeach; ?>
             </select>
@@ -61,11 +66,17 @@ foreach ($entries as $entry) {
             <?php foreach ($items as [$entry, $start, $end]): ?>
                 <?php if ($start >= $tomorrow || $end <= $day) { continue; } ?>
                 <?php $empty = false; ?>
-                <a class="calendar-item calendar-<?= esc($entry['status'], 'attr') ?>" href="<?= site_url('teacher/calendar/' . (int) $entry['id']) ?>">
-                    <small><?= $entry['all_day'] && $entry['event_timezone'] === $zone->getName() ? 'Весь день' : esc(max($start, $day)->format($displayFormat['time_format']) . '–' . ($end >= $tomorrow ? '24:00' : $end->format($displayFormat['time_format']))) ?></small>
+                <a class="calendar-item calendar-<?= esc($entry['status'], 'attr') ?>" href="<?= site_url($calendarPath . '/' . (int) $entry['id']) ?>">
+                    <small><?= ! $studentCalendar && $entry['all_day'] && $entry['event_timezone'] === $zone->getName() ? 'Весь день' : esc(max($start, $day)->format($displayFormat['time_format']) . '–' . ($end >= $tomorrow ? '24:00' : $end->format($displayFormat['time_format']))) ?></small>
+                    <?php if ($studentCalendar): ?>
+                        <strong>Занятие</strong>
+                        <?php if ($entry['moved']): ?><small>Перенесено</small><?php endif; ?>
+                        <?php if ($entry['series_id'] !== null): ?><small>Повторяется</small><?php endif; ?>
+                    <?php else: ?>
                     <strong><?= esc($entry['title']) ?></strong>
                     <small><?= esc($entry['group_name'] ?? $entry['student_name'] ?? $types[$entry['type']]) ?></small>
                     <?php if ($entry['informational']): ?><small>Информационное</small><?php endif; ?>
+                    <?php endif; ?>
                     <?php if ($entry['status'] !== 'scheduled'): ?>
                         <small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small>
                     <?php endif; ?>

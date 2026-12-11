@@ -11,7 +11,9 @@
 <form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/reject') ?>" onsubmit="return confirm('Отклонить заявку?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина (обязательно)" required maxlength="1000"><button class="small-button danger">Отклонить</button></form>
 </td></tr><?php endforeach; ?>
 </tbody></table></div>
-<section class="section-heading"><div><h2>Аккаунты учеников</h2><p class="muted">Последние 200 аккаунтов.</p></div></section>
+<?= view('layouts/list_page', ['pager' => $pendingPage, 'path' => 'teacher/accounts',
+    'pageKey' => 'pending', 'filters' => ['page' => $accountPage->number]]) ?>
+<section class="section-heading"><div><h2>Аккаунты учеников</h2></div></section>
 <div class="table-card"><table><thead><tr><th>Ученик</th><th>Email</th><th>Статус</th><th>Последний вход</th><th>Управление</th></tr></thead><tbody>
 <?php if (empty($accounts)): ?><tr><td colspan="5" class="empty-cell">Аккаунтов пока нет.</td></tr><?php endif; ?>
 <?php foreach ($accounts as $item): ?><tr>
@@ -21,4 +23,6 @@
 <?php elseif ($item['status']==='blocked'): ?><form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/unblock') ?>"><?= csrf_field() ?><button class="small-button positive">Разблокировать</button></form><?php endif; ?>
 </td></tr><?php endforeach; ?>
 </tbody></table></div>
+<?= view('layouts/list_page', ['pager' => $accountPage, 'path' => 'teacher/accounts',
+    'filters' => ['pending' => $pendingPage->number]]) ?>
 <?= $this->endSection() ?>

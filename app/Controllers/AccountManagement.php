@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Libraries\ListPage;
 use App\Libraries\Notifications\NotificationStore;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -9,20 +10,23 @@ class AccountManagement extends BaseController
     public function index()
     {
         $db = db_connect();
+        $pendingPage = new ListPage($this->request->getGet('pending'));
+        $accountPage = new ListPage($this->request->getGet('page'));
         $pending = $db->table('users u')
             ->select('u.id,u.email,u.status,u.email_verified_at,u.created_at,s.full_name')
             ->join('students s', 's.user_id=u.id', 'left')
             ->where(['u.role'=>'student','s.created_by'=>(int)session('user_id')])->where('u.status','pending')
-            ->orderBy('u.created_at','ASC')->get()->getResultArray();
+            ->orderBy('u.created_at','ASC')->orderBy('u.id')->get($pendingPage->limit(), $pendingPage->offset())->getResultArray();
 
         $accounts = $db->table('users u')
             ->select('u.id,u.email,u.status,u.email_verified_at,u.last_login_at,u.created_at,s.full_name')
             ->join('students s', 's.user_id=u.id', 'left')
             ->where(['u.role'=>'student','s.created_by'=>(int)session('user_id')])->whereIn('u.status',['active','rejected','blocked','archived'])
-            ->orderBy('u.created_at','DESC')->limit(200)->get()->getResultArray();
+            ->orderBy('u.created_at','DESC')->orderBy('u.id','DESC')->get($accountPage->limit(), $accountPage->offset())->getResultArray();
 
         return view('accounts/index', [
-            'pending'=>$pending, 'accounts'=>$accounts,
+            'pending'=>$pendingPage->take($pending), 'accounts'=>$accountPage->take($accounts),
+            'pendingPage'=>$pendingPage, 'accountPage'=>$accountPage,
             'success'=>session()->getFlashdata('success'),
             'error'=>session()->getFlashdata('error'),
         ]);

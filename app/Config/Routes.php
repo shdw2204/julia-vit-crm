@@ -33,7 +33,8 @@ $routes->group('student/homework', ['filter'=>'auth'], static function ($routes)
     $routes->get('(:num)', 'Homework::work/$1');
     $routes->post('(:num)/(draft|submit)', 'Homework::answer/$1/$2');
 });
-$routes->get('student/calendar/(:num)', 'Notifications::lesson/$1', ['filter'=>'auth']);
+$routes->get('student/calendar', 'StudentCalendar::index', ['filter'=>'auth']);
+$routes->get('student/calendar/(:num)', 'StudentCalendar::show/$1', ['filter'=>'auth']);
 $routes->group('notifications', ['filter'=>'auth'], static function ($routes) {
     $routes->get('', 'Notifications::index');
     $routes->get('settings', 'Notifications::settings');
@@ -42,7 +43,14 @@ $routes->group('notifications', ['filter'=>'auth'], static function ($routes) {
     $routes->post('(:num)/(read|hide|restore)', 'Notifications::state/$1/$2');
 });
 $routes->get('student/finance', 'Finance::student', ['filter'=>'auth']);
+$routes->get('student/finance/checkout', 'PaymentCheckout::index', ['filter'=>'auth']);
+$routes->post('student/finance/checkout', 'PaymentCheckout::create', ['filter'=>'auth']);
+$routes->get('student/finance/checkout/(:num)', 'PaymentCheckout::show/$1', ['filter'=>'auth']);
+$routes->post('payments/robokassa/result', 'PaymentCheckout::result');
+$routes->get('payments/robokassa/(success|fail)', 'PaymentCheckout::returned/$1');
 $routes->post('student/finance/notifications/(:num)/read', 'Finance::readNotice/$1', ['filter'=>'auth']);
+$routes->match(['get','post'], 'auth/invitation/([a-f0-9]{64})', 'Invitations::accept/$1');
+$routes->get('auth/invitation-accepted', 'Invitations::accepted');
 $routes->get('auth/register', 'Auth::register');
 $routes->post('auth/register', 'Auth::register');
 $routes->get('auth/verify-email/(:segment)', 'Auth::verifyEmail/$1');
@@ -105,6 +113,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('students/create', 'Students::create');
     $routes->post('students/create', 'Students::create');
     $routes->get('students/(:num)', 'Students::show/$1');
+    $routes->post('students/(:num)/invitation/(send|resend|revoke)', 'Invitations::change/$1/$2');
     $routes->get('students/(:num)/edit', 'Students::edit/$1');
     $routes->post('students/(:num)/edit', 'Students::edit/$1');
     $routes->post('students/(:num)/archive', 'Students::archive/$1');

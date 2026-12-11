@@ -31,13 +31,13 @@ final class LearningPrograms
         return $query->orderBy('number','DESC')->get(1)->getRowArray();
     }
 
-    public function library(int $teacher): array
+    public function library(int $teacher, int $limit, int $offset): array
     {
         return $this->store->db->query('SELECT p.id,p.archived_at,v.title,v.number,v.published_at,v.updated_at,
             v.id AS version_id,s.name AS subject,d.name AS direction FROM learning_programs p
             JOIN learning_versions v ON v.program_id=p.id AND v.number=(SELECT MAX(x.number) FROM learning_versions x WHERE x.program_id=p.id)
             JOIN subjects s ON s.id=v.subject_id JOIN directions d ON d.id=v.direction_id
-            WHERE p.teacher_id=? ORDER BY p.updated_at DESC,p.id DESC',[$teacher])->getResultArray();
+            WHERE p.teacher_id=? ORDER BY p.updated_at DESC,p.id DESC LIMIT ? OFFSET ?',[$teacher,$limit,$offset])->getResultArray();
     }
 
     public function choices(): array

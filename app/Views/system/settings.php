@@ -88,6 +88,7 @@
     <?php elseif ($section === 'storage'): ?>
         <?= view('system/files',['files'=>$files]) ?>
     <?php elseif ($section === 'backups'): ?>
+        <p>Во время создания копии CRM временно недоступна. Уже начатые операции завершаются перед копированием.</p>
         <form method="post"><?= csrf_field() ?><button class="button primary">Поставить копирование в очередь</button></form>
         <?php if ($backups === []): ?><p>Запросов резервирования пока нет.</p><?php endif; ?>
         <?php $states = ['queued'=>'В очереди','running'=>'Копирование','created'=>'Архив создан','verified'=>'SHA-256 проверен',

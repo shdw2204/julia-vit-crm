@@ -11,6 +11,7 @@ use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\SecureHeaders;
 use App\Filters\AuthFilter;
 use App\Filters\TeacherFilter;
+use App\Filters\WriteGateFilter;
 
 class Filters extends BaseFilters
 {
@@ -23,13 +24,15 @@ class Filters extends BaseFilters
         'secureheaders' => SecureHeaders::class,
         'auth'          => AuthFilter::class,
         'teacher'       => TeacherFilter::class,
+        'writegate'     => WriteGateFilter::class,
     ];
 
     public array $required = ['before' => ['forcehttps'], 'after' => []];
 
     public array $globals = [
         'before' => [
-            'csrf',
+            'writegate' => ['except' => 'payments/robokassa/result'],
+            'csrf' => ['except' => 'payments/robokassa/result'],
         ],
         'after' => [
             'toolbar',

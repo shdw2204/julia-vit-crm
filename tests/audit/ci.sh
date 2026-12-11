@@ -183,6 +183,8 @@ learning_migration=app/Database/Migrations/2026-01-01-000023_CreateLearningPlans
 mv "$learning_migration" "$scratch/023.php"
 ownership_migration=app/Database/Migrations/2026-01-01-000024_AddDataOwnership.php
 mv "$ownership_migration" "$scratch/024.php"
+paged_migration=app/Database/Migrations/2026-01-01-000028_IndexPagedLists.php
+mv "$paged_migration" "$scratch/028.php"
 
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -274,6 +276,7 @@ sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,statu
 snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox,feedback_threads,feedback_messages,feedback_history'
 before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
+mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
 echo 'OK: migration 023 upgrades populated schema 022 with identical checksums for existing CRM records.' >> "$raw"
@@ -381,6 +384,8 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
+final_migrations=(app/Database/Migrations/2026-01-01-00002{6,7,8}_*.php)
+for path in "${final_migrations[@]}"; do mv "$path" "$scratch/"; done
 mv "$ownership_migration" "$scratch/024.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -449,6 +454,11 @@ mv "$scratch/025.php" "$system_migration"
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$system_before" ]]
 echo 'OK: migration 025 preserves the filled 024 financial and historical records.' >> "$raw"
+final_before=$(sql "$ownership_history" -BN "$db_name")
+for path in "${final_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$final_before" ]]
+echo 'OK: migrations 026–028 upgrade populated 025 without changing finance or calendar history.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
 
 # Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
@@ -477,7 +487,6 @@ WRAPPER
     gpg --homedir "$scratch/gpg" --batch --passphrase '' --quick-generate-key 'Synthetic CRM <archive@example.test>' rsa2048 encr 1d >> "$raw" 2>&1
     gpg --homedir "$scratch/gpg" --batch --export archive@example.test > "$scratch/backup-public.gpg"
     cat >> .env <<EOF
-system.backupOffline = 'confirmed'
 system.backupMysqlCnf = '$scratch/isolated-backup.cnf'
 system.backupRecipient = '$scratch/backup-public.gpg'
 system.releaseId = 'synthetic-ci'

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Libraries\Calendar\Schedule;
+use App\Libraries\ListPage;
 use App\Libraries\Learning\LearningAssignments;
 use App\Libraries\Learning\LearningPrograms;
 use App\Libraries\Learning\LearningResources;
@@ -43,7 +44,9 @@ final class Learning extends BaseController
     {
         $teacher = $this->identity('teacher');
         $programs = new LearningPrograms(new LearningStore(db_connect()));
-        return view('learning/library',['rows'=>$programs->library($teacher),'choices'=>$programs->choices()]);
+        $pager = new ListPage($this->request->getGet('page'));
+        $rows = $pager->take($programs->library($teacher, $pager->limit(), $pager->offset()));
+        return view('learning/library', ['rows'=>$rows,'choices'=>$programs->choices(),'pager'=>$pager]);
     }
 
     public function create()
@@ -110,9 +113,10 @@ final class Learning extends BaseController
         }
         $today = new DateTimeImmutable('today',UserTimeZone::forUser($db,$user));
         $zone = $today->getTimezone();
-        $options = $svc->list($user,$teacher,[]);
-        $rows = $svc->list($user,$teacher,$filters);
-        if ($filters['batch'] > 0 && $rows === []) {
+        $pager = new ListPage($this->request->getGet('page'));
+        $options = $teacher ? $svc->filterChoices($user) : [];
+        $rows = $pager->take($svc->list($user, $teacher, $filters, $pager->limit(), $pager->offset()));
+        if ($filters['batch'] > 0 && $rows === [] && $svc->list($user, $teacher, $filters, 1, 0) === []) {
             throw PageNotFoundException::forPageNotFound();
         }
         $summary = ['total'=>0,'done'=>0,'overdue'=>0,'late_done'=>0];
@@ -123,7 +127,7 @@ final class Learning extends BaseController
             }
         }
         unset($row);
-        return view('learning/plans',compact('role','teacher','options','rows','filters','summary'));
+        return view('learning/plans',compact('role','teacher','options','rows','filters','summary','pager'));
     }
 
     public function plan(string $role, int $id): string
