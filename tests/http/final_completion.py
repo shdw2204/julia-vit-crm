@@ -24,7 +24,8 @@ request(teacher, card + '/invitation/send', 403, {'email': 'new-invite@example.t
 foreign_form, _ = request(foreign, 'profile/timezone')
 post(foreign, card + '/invitation/send', foreign_form, {'email': 'new-invite@example.test'}, status=404)
 student_form, _ = request(student, 'profile/timezone')
-post(student, card + '/invitation/send', student_form, {'email': 'new-invite@example.test'}, status=302)
+_, forbidden = post(student, card + '/invitation/send', student_form, {'email': 'new-invite@example.test'}, status=303)
+assert forbidden['Location'] == root
 
 
 def invite_link():

@@ -174,10 +174,52 @@ for trial in {1..30}; do
 done
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/finance.py >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 1 ]]
-# Upgrade an existing 019 schema with real fixture records before serving homework.
 kill "$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''
+# New end-to-end flows have their own synthetic data and fake payment credentials.
+env_for final 'App\Database\MySQLi'
+export CRM_SYNTHETIC_ROBO_1 CRM_SYNTHETIC_ROBO_2
+CRM_SYNTHETIC_ROBO_1=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+CRM_SYNTHETIC_ROBO_2=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+cat >> .env <<EOF
+payments.robokassaTestDatabase = '$db_name'
+payments.robokassaPassword1 = '$CRM_SYNTHETIC_ROBO_1'
+payments.robokassaPassword2 = '$CRM_SYNTHETIC_ROBO_2'
+EOF
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "UPDATE users SET password_hash='$hash';" "$db_name" >> "$raw" 2>&1
+mysql_admin "$db_name" < tests/http/final_completion.sql >> "$raw" 2>&1
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+http_group=1
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/final_completion.py >> "$raw" 2>&1
+[[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
+    FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
+[[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
+[[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
+    AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
+[[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/viewports.py --final >> "$raw" 2>&1
+app spark crm:finance-check
+echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+http_group=0
+
+# Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
@@ -540,41 +582,3 @@ EOF
     [[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='backup' AND action='failed' AND object_id=2" -BN "$db_name")" == 1 ]]
     echo 'OK: backup rejects a private file whose size matches but whose known SHA-256 differs.' >> "$raw"
 fi
-
-# New end-to-end flows have their own synthetic data and fake payment credentials.
-env_for final 'App\Database\MySQLi'
-export CRM_SYNTHETIC_ROBO_1 CRM_SYNTHETIC_ROBO_2
-CRM_SYNTHETIC_ROBO_1=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
-CRM_SYNTHETIC_ROBO_2=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
-cat >> .env <<EOF
-payments.robokassaTestDatabase = '$db_name'
-payments.robokassaPassword1 = '$CRM_SYNTHETIC_ROBO_1'
-payments.robokassaPassword2 = '$CRM_SYNTHETIC_ROBO_2'
-EOF
-migrate
-mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
-sql "UPDATE users SET password_hash='$hash';" "$db_name" >> "$raw" 2>&1
-mysql_admin "$db_name" < tests/http/final_completion.sql >> "$raw" 2>&1
-setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
-http_pid=$!
-http_group=1
-for trial in {1..30}; do
-    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
-    sleep .2
-done
-CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
-    python3 tests/http/final_completion.py >> "$raw" 2>&1
-[[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
-    FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
-[[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
-[[ "$(sql "SELECT COUNT(*) FROM system_events WHERE category='registration' AND action='invitation_accepted' AND object_id=30" -BN "$db_name")" == 1 ]]
-[[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == queued ]]
-[[ "$(sql "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE()
-    AND table_name='students' AND index_name IN ('crm_students_owner_name','crm_students_owner_status_name')" -BN "$db_name")" == 2 ]]
-[[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
-[[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
-[[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
-    python3 tests/http/viewports.py --final >> "$raw" 2>&1
-app spark crm:finance-check
-echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
