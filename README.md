@@ -15,6 +15,12 @@ CRM для репетитора Julia Vit. Модульный монолит н�
 
 - [Аналитика](docs/operations/ANALYTICS.md) объединяет учебные и финансовые показатели в отчётах преподавателя с экспортом CSV.
 
+## Аудит и готовность к выпуску
+
+- [Отчёт, карта модулей и результаты](docs/audit/AUDIT_REPORT.md)
+- [Матрица функционала и ограничения](docs/audit/FUNCTIONAL_MATRIX.md)
+- [Блокеры и проверки staging](docs/audit/RELEASE_READINESS.md)
+
 ## Локальный запуск
 
 1. Установите PHP 8.4 с расширениями `intl`, `mbstring`, `mysqli`, `curl` и `xml`, Composer 2 и MySQL 8.0.16 или новее. Для проверки схемы требуется `pdo_mysql`.

@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Notifications\NotificationStore;
+use CodeIgniter\Exceptions\PageNotFoundException;
 
 class AccountManagement extends BaseController
 {
@@ -11,13 +12,13 @@ class AccountManagement extends BaseController
         $pending = $db->table('users u')
             ->select('u.id,u.email,u.status,u.email_verified_at,u.created_at,s.full_name')
             ->join('students s', 's.user_id=u.id', 'left')
-            ->where('u.role','student')->where('u.status','pending')
+            ->where(['u.role'=>'student','s.created_by'=>(int)session('user_id')])->where('u.status','pending')
             ->orderBy('u.created_at','ASC')->get()->getResultArray();
 
         $accounts = $db->table('users u')
             ->select('u.id,u.email,u.status,u.email_verified_at,u.last_login_at,u.created_at,s.full_name')
             ->join('students s', 's.user_id=u.id', 'left')
-            ->where('u.role','student')->whereIn('u.status',['active','rejected','blocked','archived'])
+            ->where(['u.role'=>'student','s.created_by'=>(int)session('user_id')])->whereIn('u.status',['active','rejected','blocked','archived'])
             ->orderBy('u.created_at','DESC')->limit(200)->get()->getResultArray();
 
         return view('accounts/index', [
@@ -35,7 +36,7 @@ class AccountManagement extends BaseController
     public function sessions(int $id)
     {
         $db = db_connect();
-        $target = $db->table('users')->where('id',$id)->where('role','student')->get()->getRowArray();
+        $target = $this->ownedAccount($id);
         if (!$target) return redirect()->to(site_url('teacher/accounts'))->with('error','Аккаунт не найден.');
 
         $sessions = $db->table('user_sessions')->where('user_id',$id)
@@ -50,6 +51,7 @@ class AccountManagement extends BaseController
 
     public function revokeSession(int $userId, int $sessionId)
     {
+        $this->ownedAccount($userId);
         $db = db_connect();
         $row = $db->table('user_sessions')->where('id',$sessionId)
             ->where('user_id',$userId)->where('revoked_at',null)->get()->getRowArray();
@@ -66,7 +68,7 @@ class AccountManagement extends BaseController
     private function changeStatus(int $id, string $action)
     {
         $db = db_connect();
-        $target = $db->table('users')->where('id',$id)->where('role','student')->get()->getRowArray();
+        $target = $this->ownedAccount($id);
         if (!$target) return redirect()->to(site_url('teacher/accounts'))->with('error','Аккаунт ученика не найден.');
 
         $rules = [
@@ -108,6 +110,13 @@ class AccountManagement extends BaseController
             'unblock'=>'Аккаунт разблокирован.',
         ];
         return redirect()->to(site_url('teacher/accounts'))->with('success',$messages[$action]);
+    }
+
+    private function ownedAccount(int $id): array
+    {
+        return db_connect()->table('users u')->select('u.*')->join('students s','s.user_id=u.id')
+            ->where(['u.id'=>$id,'u.role'=>'student','s.created_by'=>(int) session('user_id')])
+            ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function logAction($db, int $targetId, string $action, ?string $old, ?string $new, ?string $reason, ?array $metadata=null): void

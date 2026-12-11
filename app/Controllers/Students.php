@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use CodeIgniter\Exceptions\PageNotFoundException;
+
 class Students extends BaseController
 {
     public function index()
@@ -13,7 +15,8 @@ class Students extends BaseController
         $builder = db_connect()->table('students s')
             ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,COUNT(DISTINCT p.id) AS preparations_count')
             ->join('users u', 'u.id=s.user_id', 'left')
-            ->join('preparations p', 'p.student_id=s.id', 'left')
+            ->join('preparations p', 'p.student_id=s.id AND p.created_by=' . (int) session('user_id'), 'left')
+            ->where('s.created_by', (int) session('user_id'))
             ->groupBy('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email')
             ->orderBy('s.full_name', 'ASC');
 
@@ -84,9 +87,9 @@ class Students extends BaseController
         $student = $db->table('students s')
             ->select('s.*,u.email,u.status AS account_status,u.email_verified_at')
             ->join('users u', 'u.id=s.user_id', 'left')
-            ->where('s.id', $id)->get()->getRowArray();
+            ->where(['s.id'=>$id,'s.created_by'=>(int) session('user_id')])->get()->getRowArray();
 
-        if (! $student) return redirect()->to(site_url('teacher/students'))->with('error', 'Ученик не найден.');
+        if (! $student) throw PageNotFoundException::forPageNotFound();
 
         $contacts = $db->table('student_contacts')->where('student_id', $id)
             ->orderBy('is_primary', 'DESC')->orderBy('full_name', 'ASC')->get()->getResultArray();
@@ -100,7 +103,7 @@ class Students extends BaseController
             ->join('directions d', 'd.id=p.direction_id')
             ->join('group_memberships gm', "gm.preparation_id=p.id AND gm.status='active'", 'left')
             ->join('student_groups g', 'g.id=gm.group_id', 'left')
-            ->where('p.student_id', $id)->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+            ->where(['p.student_id'=>$id,'p.created_by'=>(int) session('user_id')])->orderBy('p.created_at', 'DESC')->get()->getResultArray();
 
         $history = $db->table('student_profile_history h')
             ->select('h.*,u.email AS changed_by_email')->join('users u', 'u.id=h.changed_by')
@@ -118,8 +121,8 @@ class Students extends BaseController
     public function edit(int $id)
     {
         $db = db_connect();
-        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
-        if (! $student) return redirect()->to(site_url('teacher/students'))->with('error', 'Ученик не найден.');
+        $student = $this->owned($id);
+        if (! $student) throw PageNotFoundException::forPageNotFound();
         if ($student['status'] !== 'active') return redirect()->to(site_url("teacher/students/{$id}"));
 
         $contacts = $db->table('student_contacts')->where('student_id', $id)->get()->getResultArray();
@@ -171,7 +174,7 @@ class Students extends BaseController
     public function archive(int $id)
     {
         $db = db_connect();
-        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
+        $student = $this->owned($id);
         if (! $student || $student['status'] !== 'active') {
             return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Ученик не найден или уже архивирован.');
         }
@@ -201,7 +204,7 @@ class Students extends BaseController
     public function restore(int $id)
     {
         $db = db_connect();
-        $student = $db->table('students')->where('id', $id)->get()->getRowArray();
+        $student = $this->owned($id);
         if (! $student || $student['status'] !== 'archived') {
             return redirect()->to(site_url('teacher/students'))->with('error', 'Архивная карточка не найдена.');
         }
@@ -225,9 +228,9 @@ class Students extends BaseController
 
     public function addNote(int $id)
     {
-        $student = db_connect()->table('students')->where('id', $id)->where('status', 'active')->get()->getRowArray();
+        $student = $this->owned($id);
         $content = trim((string) $this->request->getPost('content'));
-        if (! $student || $content === '') return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Проверьте карточку и текст заметки.');
+        if ($student['status'] !== 'active' || $content === '') return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Проверьте карточку и текст заметки.');
 
         db_connect()->table('student_notes')->insert([
             'student_id' => $id, 'created_by' => (int) session('user_id'),
@@ -240,6 +243,7 @@ class Students extends BaseController
 
     public function updateNote(int $studentId, int $noteId)
     {
+        $this->owned($studentId);
         $db = db_connect();
         $note = $db->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)->where('status', 'active')->get()->getRowArray();
         $content = trim((string) $this->request->getPost('content'));
@@ -253,9 +257,16 @@ class Students extends BaseController
 
     public function archiveNote(int $studentId, int $noteId)
     {
+        $this->owned($studentId);
         db_connect()->table('student_notes')->where('id', $noteId)->where('student_id', $studentId)
             ->where('status', 'active')->update(['status' => 'archived', 'archived_at' => gmdate('Y-m-d H:i:s')]);
         return redirect()->to(site_url("teacher/students/{$studentId}"))->with('success', 'Заметка архивирована.');
+    }
+
+    private function owned(int $student): array
+    {
+        return db_connect()->table('students')->where(['id'=>$student,'created_by'=>(int) session('user_id')])
+            ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function cleanContacts(array $contacts): array

@@ -309,4 +309,37 @@ sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,sc
      FROM finance_payments WHERE reference LIKE 'PERFORMANCE-%';" "$db_name" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
+
+# Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+restore_schema="${prefix}_restore"
+sql "CREATE DATABASE \`$restore_schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
+schemas+=("$restore_schema")
+sql 'CREATE PROCEDURE audit_restore_probe() SELECT 1;
+    CREATE EVENT audit_restore_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 DAY DISABLE DO SELECT 1;' "$db_name" >> "$raw" 2>&1
+fixtures="$scratch/recovery"
+mkdir -p "$fixtures/restored"
+dump_flags=(--single-transaction --no-tablespaces --routines --triggers --events --set-gtid-purged=OFF)
+if [[ -n "$container" ]]; then
+    docker exec "$container" mysqldump --protocol=socket -uroot "${dump_flags[@]}" "$db_name" > "$fixtures/db.sql" 2>> "$raw"
+else
+    mysqldump --defaults-extra-file="$cnf" "${dump_flags[@]}" "$db_name" > "$fixtures/db.sql" 2>> "$raw"
+fi
+tar -C writable -czf "$fixtures/uploads.tar.gz" uploads
+(cd "$fixtures" && sha256sum db.sql uploads.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS) >> "$raw" 2>&1
+mysql_admin "$restore_schema" < "$fixtures/db.sql" >> "$raw" 2>&1
+tar -C "$fixtures/restored" -xzf "$fixtures/uploads.tar.gz"
+diff -r writable/uploads "$fixtures/restored/uploads" >> "$raw" 2>&1
+[[ "$(sql "$snapshot_sql" -BN "$db_name" | cut -f2-)" == "$(sql "$snapshot_sql" -BN "$restore_schema" | cut -f2-)" ]]
+for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUTINE_NAME' 'EVENTS EVENT_SCHEMA EVENT_NAME'; do
+    read -r relation schema_column object_column <<< "$spec"
+    original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)
+    [[ -n "$original" && "$original" == "$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$restore_schema' ORDER BY $object_column" -BN)" ]]
+done
+echo 'OK: cold restore of synthetic schema 023 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
+
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use CodeIgniter\Exceptions\PageNotFoundException;
+
 class Preparations extends BaseController
 {
     public function index()
@@ -9,7 +11,7 @@ class Preparations extends BaseController
         $rows = db_connect()->table('preparations p')
             ->select('p.*,s.full_name,sub.name AS subject_name,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
-            ->join('directions d','d.id=p.direction_id')->orderBy('p.created_at','DESC')->get()->getResultArray();
+            ->join('directions d','d.id=p.direction_id')->where('p.created_by',$this->teacher())->orderBy('p.created_at','DESC')->get()->getResultArray();
 
         return view('preparations/index', ['pageTitle'=>'Подготовки','preparations'=>$rows,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
@@ -18,7 +20,7 @@ class Preparations extends BaseController
     public function create()
     {
         $db=db_connect();
-        $students=$db->table('students')->where('status','active')->orderBy('full_name')->get()->getResultArray();
+        $students=$db->table('students')->where('created_by',$this->teacher())->where('status','active')->orderBy('full_name')->get()->getResultArray();
         $subjects=$db->table('subjects')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
         $directions=$db->table('directions')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
 
@@ -39,7 +41,8 @@ class Preparations extends BaseController
         $directionId=(int)$this->request->getPost('direction_id');
         $year=(int)$this->request->getPost('exam_year');
 
-        $student=$db->table('students')->where('id',$studentId)->where('status','active')->get()->getRowArray();
+        $student=$db->table('students')->where(['id'=>$studentId,'created_by'=>$this->teacher()])->where('status','active')->get()->getRowArray()
+            ?? throw PageNotFoundException::forPageNotFound();
         $subject=$db->table('subjects')->where('id',$subjectId)->where('status','active')->get()->getRowArray();
         $direction=$db->table('directions')->where('id',$directionId)->where('status','active')->get()->getRowArray();
         if(!$student||!$subject||!$direction) return redirect()->back()->withInput()->with('error','Выберите активного ученика, предмет и направление.');
@@ -61,12 +64,14 @@ class Preparations extends BaseController
         $db=db_connect();
         $prep=$db->table('preparations p')->select('p.*,s.full_name,sub.name AS subject_name,sub.color AS subject_color,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
-            ->join('directions d','d.id=p.direction_id')->where('p.id',$id)->get()->getRowArray();
-        if(!$prep) return redirect()->to(site_url('teacher/preparations'))->with('error','Подготовка не найдена.');
+            ->join('directions d','d.id=p.direction_id')->where(['p.id'=>$id,'p.created_by'=>$this->teacher()])->get()->getRowArray();
+        if(!$prep) throw PageNotFoundException::forPageNotFound();
 
         $groups=$db->table('student_groups g')
-            ->select('g.*,COUNT(CASE WHEN gm.status="active" THEN 1 END) AS members_count')
+            ->select('g.*,COUNT(CASE WHEN gm.status="active" AND gp.created_by=' . $this->teacher() . ' THEN 1 END) AS members_count')
             ->join('group_memberships gm','gm.group_id=g.id','left')
+            ->join('preparations gp','gp.id=gm.preparation_id','left')
+            ->where($this->groupScope('g.id'),null,false)
             ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
             ->where('g.exam_year',$prep['exam_year'])->groupBy('g.id')->orderBy('g.created_at','DESC')->get()->getResultArray();
 
@@ -74,12 +79,12 @@ class Preparations extends BaseController
             ->select('gm.*,g.name AS group_name,s.full_name,p.id AS student_preparation_id')
             ->join('student_groups g','g.id=gm.group_id')->join('students s','s.id=gm.student_id')
             ->join('preparations p','p.id=gm.preparation_id')
-            ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
+            ->where('p.created_by',$this->teacher())->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
             ->where('g.exam_year',$prep['exam_year'])->orderBy('gm.joined_at','DESC')->get()->getResultArray();
 
         $eligible=$db->table('preparations p')->select('p.id AS preparation_id,s.full_name')
             ->join('students s','s.id=p.student_id')
-            ->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
+            ->where('p.created_by',$this->teacher())->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
             ->where('p.exam_year',$prep['exam_year'])->where('p.format','group')->where('p.status','active')
             ->where('s.status','active')->orderBy('s.full_name')->get()->getResultArray();
 
@@ -91,11 +96,12 @@ class Preparations extends BaseController
 
     public function changeStatus(int $id)
     {
+        $this->owned($id);
         $status=(string)$this->request->getPost('status');
         if(!in_array($status,['active','paused','completed','archived'],true))
             return redirect()->to(site_url('teacher/preparations/'.$id))->with('error','Недопустимый статус.');
         $db=db_connect();
-        $db->table('preparations')->where('id',$id)->update([
+        $db->table('preparations')->where(['id'=>$id,'created_by'=>$this->teacher()])->update([
             'status'=>$status,'ended_at'=>in_array($status,['completed','archived'],true)?gmdate('Y-m-d'):null,
             'archived_at'=>$status==='archived'?gmdate('Y-m-d H:i:s'):null]);
         return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Статус изменён.');
@@ -104,8 +110,8 @@ class Preparations extends BaseController
     public function createGroup(int $prepId)
     {
         $db=db_connect();
-        $prep=$db->table('preparations')->where('id',$prepId)->where('format','group')->where('status','active')->get()->getRowArray();
-        if(!$prep) return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Группу можно создать только из активной групповой подготовки.');
+        $prep=$this->owned($prepId);
+        if($prep['format']!=='group' || $prep['status']!=='active') return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Группу можно создать только из активной групповой подготовки.');
         $name=trim((string)$this->request->getPost('name'));
         $color=trim((string)$this->request->getPost('color'))?:null;
         $raw=trim((string)$this->request->getPost('max_members'));
@@ -121,12 +127,12 @@ class Preparations extends BaseController
     public function addMember(int $contextPrepId,int $groupId)
     {
         $db=db_connect();
-        $context=$db->table('preparations')->where('id',$contextPrepId)->get()->getRowArray();
-        $group=$db->table('student_groups')->where('id',$groupId)->whereIn('status',['forming','active'])->get()->getRowArray();
+        $context=$this->owned($contextPrepId);
+        $group=$this->group($groupId);
         $studentPrepId=(int)$this->request->getPost('preparation_id');
-        $studentPrep=$db->table('preparations')->where('id',$studentPrepId)->where('format','group')->where('status','active')->get()->getRowArray();
+        $studentPrep=$this->owned($studentPrepId);
 
-        if(!$context||!$group||!$studentPrep
+        if($context['format']!=='group'||$context['status']!=='active'||!$group||$studentPrep['format']!=='group'||$studentPrep['status']!=='active'
             ||(int)$context['subject_id']!==(int)$group['subject_id']
             ||(int)$context['direction_id']!==(int)$group['direction_id']
             ||(int)$context['exam_year']!==(int)$group['exam_year']
@@ -149,11 +155,13 @@ class Preparations extends BaseController
     public function moveMember(int $contextPrepId,int $membershipId)
     {
         $db=db_connect();
-        $context=$db->table('preparations')->where('id',$contextPrepId)->get()->getRowArray();
+        $context=$this->owned($contextPrepId);
         $member=$db->table('group_memberships gm')->select('gm.*,g.subject_id,g.direction_id,g.exam_year')
-            ->join('student_groups g','g.id=gm.group_id')->where('gm.id',$membershipId)->where('gm.status','active')->get()->getRowArray();
+            ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
+            ->where(['gm.id'=>$membershipId,'gm.status'=>'active','owned.created_by'=>$this->teacher()])->get()->getRowArray()
+            ?? throw PageNotFoundException::forPageNotFound();
         $targetId=(int)$this->request->getPost('target_group_id');
-        $target=$db->table('student_groups')->where('id',$targetId)->whereIn('status',['forming','active'])->get()->getRowArray();
+        $target=$this->group($targetId);
         if(!$context||$context['format']!=='group'||$context['status']!=='active'||!$member||!$target
             ||(int)$member['subject_id']!==(int)$context['subject_id']
             ||(int)$member['direction_id']!==(int)$context['direction_id']
@@ -168,7 +176,11 @@ class Preparations extends BaseController
 
         $movedAt = $this->membershipTimestamp();
         $db->transBegin();
-        $db->table('group_memberships')->where('id',$membershipId)->update(['status'=>'ended','left_at'=>$movedAt]);
+        $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$movedAt]);
+        if ($db->affectedRows() !== 1) {
+            $db->transRollback();
+            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Участие уже изменилось.');
+        }
         $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
             'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
             'created_by'=>(int)session('user_id')]);
@@ -180,14 +192,41 @@ class Preparations extends BaseController
     public function endMembership(int $contextPrepId,int $membershipId)
     {
         $db=db_connect();
-        $context=$db->table('preparations')->where('id',$contextPrepId)->where('format','group')->where('status','active')->get()->getRowArray();
+        $context=$this->owned($contextPrepId);
         $member=$db->table('group_memberships gm')->select('gm.id,g.subject_id,g.direction_id,g.exam_year')
-            ->join('student_groups g','g.id=gm.group_id')->where('gm.id',$membershipId)->where('gm.status','active')->get()->getRowArray();
-        if(!$context||!$member||(int)$context['subject_id']!==(int)$member['subject_id']
+            ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
+            ->where(['gm.id'=>$membershipId,'gm.status'=>'active','owned.created_by'=>$this->teacher()])->get()->getRowArray()
+            ?? throw PageNotFoundException::forPageNotFound();
+        if($context['format']!=='group'||$context['status']!=='active'||(int)$context['subject_id']!==(int)$member['subject_id']
             ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
             return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
-        $db->table('group_memberships')->where('id',$membershipId)->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
+        $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Участие завершено, история сохранена.');
+    }
+
+    private function teacher(): int
+    {
+        return (int) session('user_id');
+    }
+
+    private function owned(int $id): array
+    {
+        return db_connect()->table('preparations')->where(['id'=>$id,'created_by'=>$this->teacher()])
+            ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    private function groupScope(string $column): string
+    {
+        $teacher = $this->teacher();
+        return "(NOT EXISTS (SELECT 1 FROM group_memberships all_m WHERE all_m.group_id=$column)
+            OR EXISTS (SELECT 1 FROM group_memberships my_m JOIN preparations my_p ON my_p.id=my_m.preparation_id
+                WHERE my_m.group_id=$column AND my_p.created_by=$teacher))";
+    }
+
+    private function group(int $id): array
+    {
+        return db_connect()->table('student_groups g')->where('g.id',$id)->whereIn('g.status',['forming','active'])
+            ->where($this->groupScope('g.id'),null,false)->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function membershipTimestamp(): string
