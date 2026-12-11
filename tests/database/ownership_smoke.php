@@ -168,7 +168,9 @@ if (($row['status'] ?? '') !== 'scheduled') {
 }
 $future = new CalendarService($db,$zone,new DateTimeImmutable('2027-02-01 09:00:00',$zone));
 if ($future->extend() === 0 || $db->query(
-    'SELECT e.id FROM calendar_entries e JOIN calendar_series r ON r.id=e.series_id WHERE NOT (e.teacher_id <=> r.teacher_id) LIMIT 1',
+    'SELECT e.id FROM calendar_entries e JOIN calendar_series r ON r.id=e.series_id
+        WHERE e.series_id IN (?,?) AND NOT (e.teacher_id <=> r.teacher_id) LIMIT 1',
+    [$firstSeries,$secondSeries],
 )->getRowArray() !== null) {
     throw new RuntimeException('Generated entries did not inherit their series owner.');
 }
