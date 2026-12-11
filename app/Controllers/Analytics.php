@@ -11,6 +11,9 @@ use App\Libraries\Analytics\Scope;
 use App\Libraries\UserTimeZone;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use DomainException;
+use CodeIgniter\Database\BaseConnection;
+use RuntimeException;
+use Throwable;
 
 final class Analytics extends BaseController
 {
@@ -34,6 +37,24 @@ final class Analytics extends BaseController
         }
         $teacher = (int) session('user_id');
         $db = db_connect();
+        if (! $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY') || ! $db->transBegin()) {
+            throw new RuntimeException('Cannot start a read-only analytics snapshot.');
+        }
+        try {
+            $response = $this->snapshot($db,$teacher,$section,$id,$export);
+            if (! $db->transStatus() || ! $db->transCommit()) {
+                throw new RuntimeException('Cannot finish the analytics snapshot.');
+            }
+            return $response;
+        } catch (Throwable $error) {
+            $db->transRollback();
+            $db->resetTransStatus();
+            throw $error;
+        }
+    }
+
+    private function snapshot(BaseConnection $db, int $teacher, string $section, int $id, bool $export)
+    {
         $zone = UserTimeZone::forUser($db,$teacher);
         $forced = in_array($section,['student','preparation','group'],true) ? [$section=>$id] : [];
         try {

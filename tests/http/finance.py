@@ -220,7 +220,22 @@ for label, expected in {
 prep = analytics_metrics('&preparation=11')
 assert prep['Финансы','Поступления с корректировками'] == 'Не атрибутируется'
 assert prep['Финансы','Распределено с отменами'] == '300,01 ₽'
-print('OK: analytics ledger cents, separate receipts and allocations, signed return and correction, voided package and credit')
+form, _ = request(teacher, payment)
+allocations = [f for f in re.findall(r'<form\b[^>]*>.*?</form>',form,re.S) if '/action/reverse_allocation"' in f]
+allocation_id = re.search(r'name="id" value="([0-9]+)"',allocations[0])[1]
+action('reverse_allocation',form,id=allocation_id,reason='Контроль отмены распределения')
+reversed_amounts = analytics_metrics()
+assert reversed_amounts['Финансы','Отмены распределений'] == '−250,00 ₽'
+assert reversed_amounts['Финансы','Распределено с отменами'] == '300,01 ₽'
+assert reversed_amounts['Финансы','Поступления с корректировками'] == '650,03 ₽'
+form, _ = request(teacher,base+'/payments')
+student_payment = action('draft',form,amount='25.07',student_id='10',received_on=today.isoformat(),reference='STUDY-ANALYTICS')
+form, _ = request(teacher,student_payment)
+action('confirm',form,id=student_payment.rsplit('/',1)[1])
+assert analytics_metrics('&student=10')['Финансы','Поступления с корректировками'] == '25,07 ₽'
+body, _ = request(teacher,'teacher/analytics/student/10?'+params,contains='Платежи выбранного ученика')
+assert root+student_payment in body and root+payment not in body
+print('OK: analytics ledger cents, receipt and allocation separation, return, reversal, correction, voided package and student receipt')
 
 former_session = browser()
 for cookie in next(handler.cookiejar for handler in teacher.handlers if isinstance(handler, HTTPCookieProcessor)):

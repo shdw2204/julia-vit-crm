@@ -31,8 +31,11 @@ if '--performance' in argv:
     totals, _ = csv(period='custom', **{'from':'2080-08-03','through':'2080-08-03'})
     elapsed = perf_counter()-started
     assert totals['Занятия','Запланировано'] == '6000', totals
+    assert totals['Успеваемость','Проверочные работы'] == '750', totals
+    assert totals['Успеваемость','Средняя успеваемость'] == '83,0%'
+    assert totals['Финансы','Поступления с корректировками'] == '757,50 ₽'
     assert elapsed < 8, elapsed
-    print(f'OK: 7500 synthetic calendar rows, own 6000 counted, combined CSV in {elapsed:.3f}s (limit 8s)')
+    print(f'OK: 7500 lessons, 750 ledger receipts and 750 scores; own 6000 lessons counted; combined CSV in {elapsed:.3f}s (limit 8s)')
     raise SystemExit(0)
 
 foreign = login('foreign-teacher@example.test', True)
@@ -76,6 +79,7 @@ assert safe['Учебные планы','Завершённые программ
 assert safe['Учебные планы','Завершено тем'] == '4'
 assert safe['Учебные планы','Прохождение планов'] == '40,0%'
 assert safe['Успеваемость','Средний результат домашних'] == '72,0%'
+assert safe['Успеваемость','Средняя успеваемость'] in ('84,0%','85,3%')
 print('OK: deduplicated participants and attempts, hours, learning completion and normalized grades')
 
 group, _ = csv('/group/25',subject=1,direction=1,**window)

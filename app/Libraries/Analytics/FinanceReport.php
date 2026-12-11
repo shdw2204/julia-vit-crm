@@ -49,15 +49,15 @@ SQL;
         $allocation = FinanceRead::netSql('allocation');
         $earned = FinanceRead::netSql('lesson');
         $cols = <<<SQL
-COALESCE(SUM(CASE WHEN kind='received' THEN amount_cents END),0) AS gross,
-COALESCE(SUM(CASE WHEN kind='receipt_correction' THEN amount_cents END),0) AS corrections,
+COALESCE(SUM(CASE WHEN l.kind='received' THEN l.amount_cents END),0) AS gross,
+COALESCE(SUM(CASE WHEN l.kind='receipt_correction' THEN l.amount_cents END),0) AS corrections,
 $receipt AS received,
 $allocation AS allocated,
-COALESCE(SUM(CASE WHEN kind='allocation_reversed' THEN amount_cents END),0) AS reversed,
+COALESCE(SUM(CASE WHEN l.kind='allocation_reversed' THEN l.amount_cents END),0) AS reversed,
 $earned AS earned,
-COALESCE(SUM(CASE WHEN kind='return' THEN amount_cents END),0) AS returned,
-COALESCE(SUM(CASE WHEN kind IN ('debit','return') THEN lesson_count END),0) AS used,
-COUNT(CASE WHEN kind='package_voided' THEN 1 END) AS voided
+COALESCE(SUM(CASE WHEN l.kind='return' THEN l.amount_cents END),0) AS returned,
+COALESCE(SUM(CASE WHEN l.kind IN ('debit','return') THEN l.lesson_count END),0) AS used,
+COUNT(CASE WHEN l.kind='package_voided' THEN 1 END) AS voided
 SQL;
         $flow = $db->query("WITH owned AS ($owned), events AS ($events),
             periods AS (SELECT 'current' AS frame, ? AS lo, ? AS hi UNION ALL SELECT 'previous', ?, ?)

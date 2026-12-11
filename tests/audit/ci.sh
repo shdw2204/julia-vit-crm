@@ -297,6 +297,16 @@ sql "INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,s
          TIMESTAMP('2080-08-03 11:00:00') + INTERVAL seq.n SECOND,'scheduled'
      FROM seq CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
        UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d;" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,scale,score,max_score,comment,strengths,focus,assessed_at)
+     WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<750)
+     SELECT 1,13,12,'Нагрузочная оценка','percent',83,100,'','','',
+       TIMESTAMP('2080-08-03 10:00:00') + INTERVAL n SECOND FROM seq;
+     INSERT INTO finance_payments (amount_cents,received_on,reference,created_by,created_at,confirmed_by,confirmed_at)
+     WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<750)
+     SELECT 101,'2080-08-03',CONCAT('PERFORMANCE-',n),1,'2080-08-03 10:00:00',1,'2080-08-03 10:00:00' FROM seq;
+     INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,reason)
+     SELECT 'received',1,confirmed_at,received_on,amount_cents,id,'Изолированная нагрузочная проверка'
+     FROM finance_payments WHERE reference LIKE 'PERFORMANCE-%';" "$db_name" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"

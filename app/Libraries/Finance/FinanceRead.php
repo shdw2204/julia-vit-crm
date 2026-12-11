@@ -21,7 +21,7 @@ WITH package_states AS ($states), stock AS (
     FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
 ), cash AS (
     SELECT $cash AS received, $earned AS earned
-    FROM finance_ledger
+    FROM finance_ledger l
 )
 SELECT cash.*,
     (SELECT COUNT(*) FROM stock WHERE NOT expired) AS remaining_lessons,
@@ -39,7 +39,7 @@ SQL, array_fill(0, 3, $this->store->today))->getRowArray();
             'allocation'=>"'allocated','allocation_reversed'",
             'lesson'=>"'debit','return'",
         };
-        return "COALESCE(SUM(CASE WHEN kind IN ($kinds) THEN amount_cents END),0)";
+        return "COALESCE(SUM(CASE WHEN l.kind IN ($kinds) THEN l.amount_cents END),0)";
     }
 
     public static function packageStatesSql(): string
