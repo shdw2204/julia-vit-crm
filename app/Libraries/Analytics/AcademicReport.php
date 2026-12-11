@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries\Analytics;
 
+use App\Libraries\Ownership;
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Progress\ProgressRead;
 use DateTimeImmutable;
@@ -65,6 +66,7 @@ final class AcademicReport
     {
         $actor = $this->scope->teacher;
         $group = $this->scope->filters['group'];
+        $lessonScope = Ownership::lesson('e', $actor);
         $prefix = !$group ? '1=1' : "e.group_id=$group";
         [$from,$through,$previous] = $this->window;
         [$buckets,$bucketArgs] = $this->buckets;
@@ -74,7 +76,7 @@ final class AcademicReport
     WHERE h.entity_type='entry' AND h.action IN ('rescheduled','series_superseded')
       AND h.actor_id=$actor AND h.occurred_at>=? AND h.occurred_at<?
 ), relevant AS (
-    SELECT e.* FROM calendar_entries e WHERE e.type='lesson' AND $prefix
+    SELECT e.* FROM calendar_entries e WHERE e.type='lesson' AND ($lessonScope) AND $prefix
        AND ((e.starts_at>=? AND e.starts_at<?) OR EXISTS (SELECT 1 FROM moves m WHERE m.entity_id=e.id))
 ), participants AS (
     SELECT e.id,p.id AS prep,c.attendance FROM relevant e

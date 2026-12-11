@@ -73,7 +73,7 @@ foreach ([86400, 10800, 3600, 900] as $offset) {
     $db->table('calendar_entries')->insert([
         'type' => 'lesson', 'title' => 'Private title', 'preparation_id' => 10,
         'starts_at' => NotificationStore::utc($now + $offset), 'ends_at' => NotificationStore::utc($now + $offset + 300),
-        'status' => 'scheduled',
+        'status' => 'scheduled', 'teacher_id' => 1,
     ]);
 }
 $events->reminders($now);
@@ -127,7 +127,7 @@ for ($i = 0; $i < 2; $i++) {
     $db->table('calendar_entries')->insert([
         'type' => 'lesson', 'title' => 'Reminder transport fixture', 'preparation_id' => 10,
         'starts_at' => NotificationStore::utc($reminderNow + 900), 'ends_at' => NotificationStore::utc($reminderNow + 1200),
-        'status' => 'scheduled',
+        'status' => 'scheduled', 'teacher_id' => 1,
     ]);
     $lessonIds[] = (int) $db->insertID();
 }

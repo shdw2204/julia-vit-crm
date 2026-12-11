@@ -11,7 +11,7 @@ class Profile extends BaseController
     public function index(): string
     {
         $db = db_connect();
-        $teacher = session('user_role') === 'teacher';
+        $teacher = $this->canManageAccountingZone();
 
         return view('profile/timezone', [
             'pageTitle' => 'Настройки времени',
@@ -33,8 +33,17 @@ class Profile extends BaseController
         );
     }
 
+    private function canManageAccountingZone(): bool
+    {
+        $manager = filter_var(env('finance.settingsOwner', ''), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        return $manager !== false && session('user_role') === 'teacher' && $manager === (int) session('user_id');
+    }
+
     public function saveFinance()
     {
+        if (!$this->canManageAccountingZone()) {
+            return $this->response->setStatusCode(403);
+        }
         $name = $this->request->getPost('timezone');
         if (! UserTimeZone::valid($name)) {
             return redirect()->to(site_url('profile/timezone'))->with('error', 'Укажите допустимую зону финансового учёта.');

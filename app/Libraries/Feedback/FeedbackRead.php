@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Libraries\Feedback;
 
+use App\Libraries\Ownership;
+
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -18,7 +20,7 @@ final class FeedbackRead
 
     public function thread(int $user, bool $teacher, int $id, bool $lock = false): array
     {
-        $scope = $teacher ? 't.teacher_id=? AND p.created_by=?' : 's.user_id=?';
+        $scope = $teacher ? 't.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
         return $this->db->query("SELECT t.*,s.full_name,s.user_id AS student_user,c.entry_id AS lesson_id,e.title AS lesson_title
             FROM feedback_threads t JOIN preparations p ON p.id=t.preparation_id
             JOIN students s ON s.id=t.student_id LEFT JOIN calendar_participants c ON c.id=t.participant_id
@@ -43,7 +45,7 @@ final class FeedbackRead
 
     public function lessons(int $user, bool $teacher, int $lesson = 0, bool $byParticipant = false, bool $lock = false): array
     {
-        $scope = $teacher ? 'p.created_by=? AND e.confirmed_by=?' : 's.user_id=? AND p.created_by=e.confirmed_by';
+        $scope = $teacher ? 'p.created_by=? AND e.teacher_id=e.confirmed_by AND e.confirmed_by=? AND s.created_by=p.created_by' : 's.user_id=? AND p.created_by=e.confirmed_by';
         $bind = $teacher ? [$user,$user] : [$user];
         $role = $teacher ? 'teacher' : 'student';
         $field = $byParticipant ? 'c.id' : 'e.id';
@@ -62,7 +64,7 @@ final class FeedbackRead
 
     public function threads(int $user, bool $teacher, array $filters): array
     {
-        $scope = $teacher ? ['t.teacher_id=?','p.created_by=?'] : ['s.user_id=?'];
+        $scope = $teacher ? ['t.teacher_id=?','p.created_by=?','s.created_by=p.created_by'] : ['s.user_id=?'];
         $bind = $teacher ? [$user,$user] : [$user];
         foreach (['student'=>'t.student_id','preparation'=>'t.preparation_id','group'=>'t.group_id','lesson'=>'c.entry_id',
             'category'=>'t.category','origin'=>'t.origin'] as $key=>$column) {

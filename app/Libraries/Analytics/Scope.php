@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries\Analytics;
 
 use App\Libraries\Calendar\Schedule;
+use App\Libraries\Ownership;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use DateTimeImmutable;
@@ -69,12 +70,11 @@ final class Scope
             if (!$id) {
                 continue;
             }
+            $teacher = $this->teacher;
             $row = match ($name) {
-                'student'=>$this->db->query('SELECT s.id FROM students s WHERE s.id=? AND (s.created_by=? OR EXISTS
-                    (SELECT 1 FROM preparations p WHERE p.student_id=s.id AND p.created_by=?))',[$id,$this->teacher,$this->teacher]),
-                'preparation'=>$this->db->query('SELECT id FROM preparations WHERE id=? AND created_by=?',[$id,$this->teacher]),
-                'group'=>$this->db->query('SELECT 1 FROM group_memberships m JOIN preparations p ON p.id=m.preparation_id
-                    WHERE m.group_id=? AND p.created_by=? LIMIT 1',[$id,$this->teacher]),
+                'student'=>$this->db->query('SELECT s.id FROM students s WHERE s.id=? AND s.created_by=?',[$id,$teacher]),
+                'preparation'=>$this->db->query('SELECT p.id FROM preparations p WHERE p.id=? AND ' . Ownership::preparation('p',$teacher),[$id]),
+                'group'=>$this->db->query('SELECT g.id FROM student_groups g WHERE g.id=? AND ' . Ownership::group('g',$teacher),[$id]),
             };
             if ($row->getRowArray() === null) {
                 throw PageNotFoundException::forPageNotFound();
@@ -84,8 +84,8 @@ final class Scope
 
     public function owned(): array
     {
-        $conditions = ['p.created_by=?'];
-        $bind = [$this->teacher];
+        $conditions = [Ownership::preparation('p',$this->teacher)];
+        $bind = [];
         foreach (['student'=>'student_id','preparation'=>'id','subject'=>'subject_id','direction'=>'direction_id'] as $name=>$column) {
             if ($this->filters[$name]) {
                 $conditions[] = "p.$column=?";

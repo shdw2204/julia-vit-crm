@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries\Analytics;
 
 use App\Libraries\Finance\FinanceRead;
+use App\Libraries\Finance\FinanceOwnership;
 use App\Libraries\Finance\FinanceStore;
 
 final class FinanceReport
@@ -33,16 +34,18 @@ final class FinanceReport
             ? "((l.entry_id IS NOT NULL AND e.group_id=$group) OR (l.entry_id IS NULL AND "
                 . $scope->groupAt('p.id','l.occurred_at') . '))'
             : '1=1';
+        $ledgerScope = FinanceOwnership::ledger('l', $scope->teacher);
+        $allocationScope = FinanceOwnership::allocation('a', $scope->teacher);
         $events = <<<SQL
 SELECT l.id,l.kind,l.effective_on,l.amount_cents,l.lesson_count,p.id AS prep,p.student_id,l.payment_id
 FROM finance_ledger l JOIN owned p ON p.id=l.preparation_id
 LEFT JOIN calendar_entries e ON e.id=l.entry_id
-WHERE l.effective_on>=? AND l.effective_on<? AND $groupHistory
+WHERE l.effective_on>=? AND l.effective_on<? AND $groupHistory AND ($ledgerScope)
 AND l.kind IN ('allocated','allocation_reversed','debit','return','package_voided')
 UNION ALL
 SELECT l.id,l.kind,l.effective_on,l.amount_cents,l.lesson_count,NULL,pay.student_id,pay.id
 FROM finance_ledger l JOIN finance_payments pay ON pay.id=l.payment_id
-WHERE l.effective_on>=? AND l.effective_on<? AND l.kind IN ('received','receipt_correction') AND $cashWhere
+WHERE l.effective_on>=? AND l.effective_on<? AND l.kind IN ('received','receipt_correction') AND $cashWhere AND ($ledgerScope)
 SQL;
         $eventArgs = [...$args,$previous,$end,$previous,$end];
         $receipt = FinanceRead::netSql('receipt');
@@ -76,7 +79,7 @@ SQL;
             SELECT l.student_id,COALESCE(s.full_name,'Без ученика') AS full_name,$cols
             FROM events l LEFT JOIN students s ON s.id=l.student_id WHERE l.prep IS NULL AND l.effective_on>=?
             GROUP BY l.student_id,s.full_name ORDER BY s.full_name,l.student_id LIMIT 100",[...$eventArgs,$start])->getResultArray() : [];
-        $packageSql = FinanceRead::packageStatesSql();
+        $packageSql = FinanceRead::packageStatesSql($scope->teacher);
         $creditSql = FinanceRead::availableCreditSql();
         $todayGroup = $scope->groupAt('p.id','UTC_TIMESTAMP(6)');
         $stockSql = <<<SQL
@@ -95,7 +98,7 @@ states AS ($packageSql), packages AS (
 ), credit AS (
     SELECT a.preparation_id,SUM($creditSql) AS unspent
     FROM finance_allocations a JOIN current_scope p ON p.id=a.preparation_id
-    WHERE NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
+    WHERE ($allocationScope) AND NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
     GROUP BY a.preparation_id
 ), balances AS (
     SELECT p.id,COALESCE(i.available_lessons,0) AS available_lessons,

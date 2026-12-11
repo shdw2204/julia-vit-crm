@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Libraries;
+
+use CodeIgniter\Database\BaseConnection;
+use DomainException;
+
+final class Ownership
+{
+    public function __construct(private readonly BaseConnection $db)
+    {
+    }
+
+    /** Aliases are supplied exclusively by application queries. */
+    public static function preparation(string $alias, int $teacher): string
+    {
+        return "$alias.created_by=$teacher AND EXISTS (
+            SELECT 1 FROM students own_student WHERE own_student.id=$alias.student_id AND own_student.created_by=$teacher)";
+    }
+
+    public static function group(string $alias, int $teacher): string
+    {
+        $prep = self::preparation('own_gp', $teacher);
+        return "$alias.teacher_id=$teacher AND NOT EXISTS (
+            SELECT 1 FROM group_memberships own_gm JOIN preparations own_gp ON own_gp.id=own_gm.preparation_id
+            WHERE own_gm.group_id=$alias.id AND NOT ($prep))";
+    }
+
+    public static function lesson(string $alias, int $teacher): string
+    {
+        $prep = self::preparation('own_lprep', $teacher);
+        $group = self::group('own_lgroup', $teacher);
+        $participant = self::preparation('own_pprep', $teacher);
+        return "$alias.teacher_id=$teacher
+            AND ($alias.confirmed_by IS NULL OR $alias.confirmed_by=$teacher)
+            AND ($alias.preparation_id IS NULL OR EXISTS (SELECT 1 FROM preparations own_lprep WHERE own_lprep.id=$alias.preparation_id AND $prep))
+            AND ($alias.group_id IS NULL OR EXISTS (SELECT 1 FROM student_groups own_lgroup WHERE own_lgroup.id=$alias.group_id AND $group))
+            AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND own_series.teacher_id=$teacher))
+            AND NOT EXISTS (SELECT 1 FROM calendar_participants own_part JOIN preparations own_pprep ON own_pprep.id=own_part.preparation_id
+                WHERE own_part.entry_id=$alias.id AND NOT ($participant))";
+    }
+
+    public function requirePreparation(int $id, int $teacher): void
+    {
+        $this->require('preparations', $id, self::preparation('owned', $teacher));
+    }
+
+    public function requireGroup(int $id, int $teacher): void
+    {
+        $this->require('student_groups', $id, self::group('owned', $teacher));
+    }
+
+    public function requireLesson(int $id, int $teacher): void
+    {
+        $this->require('calendar_entries', $id, self::lesson('owned', $teacher));
+    }
+
+    public function require(string $table, int $id, string $constraint): void
+    {
+        if ($this->db->query("SELECT 1 FROM $table owned WHERE owned.id=? AND ($constraint)", [$id])->getRowArray() === null) {
+            throw new DomainException('Запись недоступна.');
+        }
+    }
+
+    public function teacher(int $id): void
+    {
+        $this->require('users', $id, "owned.role='teacher' AND owned.status='active'");
+    }
+}

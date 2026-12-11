@@ -5,6 +5,7 @@ namespace App\Libraries\Calendar;
 use App\Libraries\Finance\FinanceService;
 use App\Libraries\Finance\FinanceStore;
 use App\Libraries\UserTimeZone;
+use App\Libraries\Ownership;
 use CodeIgniter\Database\BaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -29,6 +30,7 @@ final class CalendarService
         private BaseConnection $db,
         private DateTimeZone $zone,
         private DateTimeImmutable $now,
+        private ?int $viewer = null,
     ) {
     }
 
@@ -51,8 +53,9 @@ final class CalendarService
         }
 
         return $this->write(function () use ($input, $actor, $type, $title, $allDay, $start, $end, $frequency, $inputZone) {
+            (new Ownership($this->db))->teacher($actor);
             $entry = [
-                'type' => $type, 'title' => $title, 'all_day' => (int) $allDay,
+                'teacher_id' => $actor, 'type' => $type, 'title' => $title, 'all_day' => (int) $allDay,
                 'event_timezone' => $type === 'lesson' ? null : $inputZone->getName(),
                 'preparation_id' => null, 'group_id' => null,
                 'starts_at' => Schedule::utc($start), 'ends_at' => Schedule::utc($end),
@@ -110,7 +113,7 @@ final class CalendarService
         }
 
         return [
-            'title' => $entry['title'], 'preparation_id' => $entry['preparation_id'], 'group_id' => $entry['group_id'],
+            'teacher_id' => $entry['teacher_id'], 'title' => $entry['title'], 'preparation_id' => $entry['preparation_id'], 'group_id' => $entry['group_id'],
             'anchor_local' => $localStart->format('Y-m-d H:i:s'), 'timezone' => $zone->getName(),
             'duration_minutes' => $duration, 'frequency' => $frequency, 'repeat_every' => $step,
             'until_date' => $lastDate === null ? null : $until,
@@ -127,9 +130,13 @@ final class CalendarService
         return $series;
     }
 
-    public function series(int $id): array
+    public function series(int $id, ?int $actor = null): array
     {
-        $series = $this->db->table('calendar_series')->where('id', $id)->get()->getRowArray();
+        $query = $this->db->table('calendar_series')->where('id', $id);
+        if (($actor ??= $this->viewer) !== null) {
+            $query->where('teacher_id', $actor);
+        }
+        $series = $query->get()->getRowArray();
         if ($series === null) {
             throw new DomainException('Серия не найдена.');
         }
@@ -140,7 +147,7 @@ final class CalendarService
     {
         $root = $series['root_series_id'] ?? $series['id'];
         return $this->db->table('calendar_series')->groupStart()->where('id', $root)
-            ->orWhere('root_series_id', $root)->groupEnd()->orderBy('id')->get()->getResultArray();
+            ->orWhere('root_series_id', $root)->groupEnd()->where('teacher_id', $series['teacher_id'])->orderBy('id')->get()->getResultArray();
     }
 
     public function reviseSeries(int $id, array $input, int $actor, bool $fromSeries = false): int
@@ -154,14 +161,14 @@ final class CalendarService
         [$start, $end] = $this->interval($input, false);
 
         return $this->write(function () use ($id, $input, $actor, $scope, $reason, $title, $start, $end, $fromSeries) {
-            $entry = $fromSeries ? null : $this->entry($id);
+            $entry = $fromSeries ? null : $this->entry($id, $actor);
             if ($entry !== null) {
                 $this->assertOpen($entry);
                 if ($entry['series_id'] === null) {
                     throw new DomainException('Занятие не входит в серию.');
                 }
             }
-            $original = $this->series($entry === null ? $id : (int) $entry['series_id']);
+            $original = $this->series($entry === null ? $id : (int) $entry['series_id'], $actor);
             if ($start < $this->now || ! $this->targetAvailable($original)) {
                 throw new DomainException('Выберите время в будущем для активной серии.');
             }
@@ -181,7 +188,7 @@ final class CalendarService
 
             $rule = $this->seriesRule(array_replace($original, ['title' => $title]), $start, $end, $input, $zone);
             $rule['allow_anchor_outside_hours'] = (int) $this->confirmOutsideHours([
-                'type' => 'lesson', 'starts_at' => Schedule::utc($start), 'ends_at' => Schedule::utc($end),
+                'teacher_id' => $actor, 'type' => 'lesson', 'starts_at' => Schedule::utc($start), 'ends_at' => Schedule::utc($end),
             ], $input);
             $rule['root_series_id'] = $original['root_series_id'] ?? $original['id'];
             $replacement = $this->insertSeries($rule, $actor, $reason);
@@ -198,7 +205,7 @@ final class CalendarService
                 $this->changeSeries($version, $update, 'series_revised', $actor, $reason, $replacementId);
             }
 
-            $query = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))
+            $query = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))->where('teacher_id', $actor)
                 ->whereIn('status', ['scheduled', 'conflict']);
             if ($cutoff !== null) {
                 $query->where('occurrence_local >=', $cutoff . ' 00:00:00');
@@ -227,9 +234,12 @@ final class CalendarService
 
     public function extend(): int
     {
+        if (! is_cli() || $this->viewer !== null) {
+            throw new DomainException('Продление серий доступно системной команде.');
+        }
         return $this->write(function () {
             $total = 0;
-            $series = $this->db->table('calendar_series')->where('stopped_at', null)
+            $series = $this->db->table('calendar_series')->where('teacher_id IS NOT NULL', null, false)->where('stopped_at', null)
                 ->groupStart()->where('until_date', null)
                 ->orWhere('until_date >=', $this->now->setTimezone(new DateTimeZone('UTC'))->modify('-1 day')->format('Y-m-d'))
                 ->groupEnd()->orderBy('id')->get()->getResultArray();
@@ -250,6 +260,9 @@ final class CalendarService
         $existing = array_column($known, 'occurrence_local', 'occurrence_local');
         $count = 0;
         $targetAvailable = $this->targetAvailable($series);
+        if (! $this->targetOwned($series)) {
+            return 0;
+        }
         $previousDates = [];
         if ($series['root_series_id'] !== null) {
             $previous = $this->db->table('calendar_entries')->select('occurrence_local')
@@ -267,7 +280,7 @@ final class CalendarService
             }
 
             $entry = [
-                'series_id' => $series['id'], 'occurrence_local' => $slot, 'type' => 'lesson',
+                'teacher_id' => $series['teacher_id'], 'series_id' => $series['id'], 'occurrence_local' => $slot, 'type' => 'lesson',
                 'title' => $series['title'], 'preparation_id' => $series['preparation_id'], 'group_id' => $series['group_id'],
                 'starts_at' => $start, 'ends_at' => $end, 'status' => 'scheduled',
             ];
@@ -290,7 +303,7 @@ final class CalendarService
     {
         $reason = $this->text($input, 'reason', 255, 'Укажите причину переноса.');
         $this->write(function () use ($id, $input, $actor, $reason) {
-            $entry = $this->entry($id);
+            $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $inputZone = self::editZone($entry, $this->zone);
             [$start, $end] = $this->interval($input, (bool) $entry['all_day'], $inputZone);
@@ -319,7 +332,7 @@ final class CalendarService
     {
         $reason = $this->text($input, 'reason', 255, 'Укажите причину отмены.');
         $this->write(function () use ($id, $actor, $reason) {
-            $entry = $this->entry($id);
+            $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $this->cancelEntry($entry, $actor, $reason);
         });
@@ -329,7 +342,7 @@ final class CalendarService
     {
         $reason = $this->text($input, 'reason', 255, 'Укажите причину завершения серии.');
         $this->write(function () use ($id, $actor, $reason) {
-            $versions = $this->seriesVersions($this->series($id));
+            $versions = $this->seriesVersions($this->series($id, $actor));
             $latest = end($versions);
             if ($latest['stopped_at'] !== null) {
                 throw new DomainException('Серия уже завершена.');
@@ -340,7 +353,7 @@ final class CalendarService
                 }
             }
 
-            $future = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))
+            $future = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))->where('teacher_id', $actor)
                 ->where('starts_at >=', $this->timestamp())->whereIn('status', ['scheduled', 'conflict'])
                 ->get()->getResultArray();
             foreach ($future as $entry) {
@@ -352,7 +365,7 @@ final class CalendarService
     public function confirm(int $id, int $actor): void
     {
         $this->write(function () use ($id, $actor) {
-            $entry = $this->entry($id);
+            $entry = $this->entry($id, $actor);
             if ($entry['type'] !== 'lesson' || $entry['status'] !== 'scheduled'
                 || $entry['ends_at'] > Schedule::utc($this->now)) {
                 throw new DomainException('Подтвердить можно только завершившееся запланированное занятие.');
@@ -379,7 +392,7 @@ final class CalendarService
             throw new DomainException('Выберите допустимое значение.');
         }
         $this->write(function () use ($entryId, $participantId, $field, $value, $input, $actor) {
-            $entry = $this->entry($entryId);
+            $entry = $this->entry($entryId, $actor);
             if ($entry['status'] !== 'confirmed' && ($entry['status'] !== 'cancelled' || $field !== 'charge_decision')) {
                 throw new DomainException('Эта отметка недоступна для текущего статуса занятия.');
             }
@@ -444,13 +457,14 @@ final class CalendarService
             throw new DomainException('Укажите день недели и корректный интервал рабочих часов.');
         }
         $this->write(function () use ($weekday, $from, $to, $actor) {
-            $overlap = $this->db->table('calendar_work_hours')->where('active', 1)->where('weekday', $weekday)
+            (new Ownership($this->db))->teacher($actor);
+            $overlap = $this->db->table('calendar_work_hours')->where('teacher_id', $actor)->where('active', 1)->where('weekday', $weekday)
                 ->where('timezone', $this->zone->getName())->where('starts_at <', $to . ':00')->where('ends_at >', $from . ':00')->countAllResults();
             if ($overlap > 0) {
                 throw new DomainException('Рабочие интервалы пересекаются.');
             }
             $rule = [
-                'weekday' => $weekday, 'starts_at' => $from . ':00', 'ends_at' => $to . ':00',
+                'teacher_id' => $actor, 'weekday' => $weekday, 'starts_at' => $from . ':00', 'ends_at' => $to . ':00',
                 'active' => 1, 'timezone' => $this->zone->getName(),
             ];
             $this->db->table('calendar_work_hours')->insert($rule);
@@ -462,7 +476,7 @@ final class CalendarService
     public function endWorkHours(int $id, int $actor): void
     {
         $this->write(function () use ($id, $actor) {
-            $rule = $this->db->table('calendar_work_hours')->where('id', $id)->where('active', 1)->get()->getRowArray();
+            $rule = $this->db->table('calendar_work_hours')->where('id', $id)->where('teacher_id', $actor)->where('active', 1)->get()->getRowArray();
             if ($rule === null) {
                 throw new DomainException('Рабочий интервал уже отключён или не найден.');
             }
@@ -471,8 +485,11 @@ final class CalendarService
         });
     }
 
-    public function entry(int $id): array
+    public function entry(int $id, ?int $actor = null): array
     {
+        if (($actor ??= $this->viewer) !== null) {
+            (new Ownership($this->db))->requireLesson($id, $actor);
+        }
         $entry = $this->db->table('calendar_entries')->where('id', $id)->get()->getRowArray();
         if ($entry === null) {
             throw new DomainException('Событие не найдено.');
@@ -555,7 +572,7 @@ final class CalendarService
 
     private function overlapQuery(array $entry): \CodeIgniter\Database\BaseBuilder
     {
-        return $this->db->table('calendar_entries')->where('informational', 0)
+        return $this->db->table('calendar_entries')->where('teacher_id', $entry['teacher_id'])->where('informational', 0)
             ->where('starts_at <', $entry['ends_at'])->where('ends_at >', $entry['starts_at']);
     }
 
@@ -609,7 +626,7 @@ final class CalendarService
         if ($entry['type'] !== 'lesson') {
             return null;
         }
-        $hours = $this->db->table('calendar_work_hours')->where('active', 1)->get()->getResultArray();
+        $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $entry['teacher_id'])->where('active', 1)->get()->getResultArray();
         if ($hours === []) {
             return null;
         }
@@ -622,8 +639,30 @@ final class CalendarService
         return null;
     }
 
+    private function targetOwned(array $entry): bool
+    {
+        $owner = (int) ($entry['teacher_id'] ?? 0);
+        if ($owner < 1) {
+            return false;
+        }
+        try {
+            $access = new Ownership($this->db);
+            if ($entry['preparation_id'] !== null) {
+                $access->requirePreparation((int) $entry['preparation_id'], $owner);
+            } else {
+                $access->requireGroup((int) $entry['group_id'], $owner);
+            }
+            return true;
+        } catch (DomainException) {
+            return false;
+        }
+    }
+
     private function targetAvailable(array $entry): bool
     {
+        if (! $this->targetOwned($entry)) {
+            return false;
+        }
         if ($entry['preparation_id'] !== null) {
             return $this->db->table('preparations p')->join('students s', 's.id = p.student_id')
                 ->where('p.id', $entry['preparation_id'])->where('p.status', 'active')
@@ -679,6 +718,7 @@ final class CalendarService
     private function updateEntry(array $entry, array $update, string $action, int $actor, ?string $reason, ?array $roster = null): void
     {
         $id = (int) $entry['id'];
+        (new Ownership($this->db))->requireLesson($id, $actor);
         $this->db->table('calendar_entries')->where('id', $id)->update($update);
         $after = array_replace($entry, $update);
         if ($roster !== null) {

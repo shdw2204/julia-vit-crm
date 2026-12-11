@@ -2,6 +2,7 @@
 
 namespace App\Libraries\Finance;
 
+use App\Libraries\Ownership;
 use DateTimeImmutable;
 use DomainException;
 use RuntimeException;
@@ -13,6 +14,13 @@ final class Packages
     public function __construct(private FinanceStore $store)
     {
         $this->payments = new Payments($store);
+    }
+
+    private function requireTariff(int $id, int $teacher): void
+    {
+        if (! $this->store->db->table('finance_tariff_owners')->where(['tariff_id'=>$id,'teacher_id'=>$teacher])->countAllResults()) {
+            throw new DomainException('Тариф недоступен.');
+        }
     }
 
     private function terms(array $input): array
@@ -31,14 +39,19 @@ final class Packages
 
     public function tariff(array $input, int $actor): int
     {
+        (new Ownership($this->store->db))->teacher($actor);
         $terms = $this->terms($input);
         $previousId = ($input['previous_id'] ?? '') === '' ? null : $this->store->integer($input, 'previous_id');
         $previous = $previousId === null ? null : $this->store->row('finance_tariffs', $previousId);
+        if ($previousId !== null) {
+            $this->requireTariff($previousId, $actor);
+        }
         if ($previousId !== null && $this->store->db->table('finance_tariffs')->where('previous_id', $previousId)->countAllResults()) {
             throw new DomainException('Тариф уже изменён. Выберите его действующую версию.');
         }
         $reason = $this->store->text($input, 'reason');
         $id = $this->store->insert('finance_tariffs', $terms + ['previous_id' => $previousId]);
+        $this->store->insert('finance_tariff_owners', ['tariff_id'=>$id,'teacher_id'=>$actor]);
         $this->store->event($previous === null ? 'tariff_created' : 'tariff_revised', $actor, $reason, [
             'amount_cents' => $terms['price_cents'], 'lesson_count' => $terms['lesson_count'],
             'details' => ['before' => $previous, 'after' => $terms + ['id' => $id, 'previous_id' => $previousId]],
@@ -48,11 +61,12 @@ final class Packages
 
     public function buy(int $preparation, array $input, int $actor): int
     {
-        $this->store->row('preparations', $preparation);
+        (new Ownership($this->store->db))->requirePreparation($preparation, $actor);
         $tariffId = ($input['tariff_id'] ?? '') === '' ? null : $this->store->integer($input, 'tariff_id');
         if ($tariffId === null) {
             $terms = $this->terms($input);
         } else {
+            $this->requireTariff($tariffId, $actor);
             $tariff = $this->store->row('finance_tariffs', $tariffId);
             if ($this->store->db->table('finance_tariffs')->where('previous_id', $tariffId)->countAllResults()) {
                 throw new DomainException('Выберите действующую версию тарифа.');
@@ -61,7 +75,7 @@ final class Packages
         }
         $remaining = (int) $terms['price_cents'];
         $funding = [];
-        $allocations = $this->payments->availableAllocations($preparation);
+        $allocations = $this->payments->availableAllocations($preparation, $actor);
         $selected = trim($input['funding_ids'] ?? '');
         if ($selected !== '') {
             if (strlen($selected) > 4000 || ! preg_match('/^[1-9][0-9]*(?: *, *[1-9][0-9]*)*$/D', $selected)) {
@@ -116,8 +130,9 @@ final class Packages
 
     public function freeze(int $id, array $input, int $actor): int
     {
+        (new Ownership($this->store->db))->require('finance_packages', $id, FinanceOwnership::package('owned', $actor));
         $package = $this->usableRecord($id);
-        $this->maintain((int) $package['preparation_id']);
+        $this->maintain((int) $package['preparation_id'], $actor);
         $package = $this->usableRecord($id);
         if ($this->openFreeze($id) !== null || $this->expired($package)) {
             throw new DomainException('Заморозка уже открыта или срок пакета истёк.');
@@ -138,6 +153,7 @@ final class Packages
 
     public function thaw(int $id, int $actor, string $reason): int
     {
+        (new Ownership($this->store->db))->require('finance_packages', $id, FinanceOwnership::package('owned', $actor));
         $package = $this->usableRecord($id);
         $freeze = $this->openFreeze($id);
         if ($freeze === null) {
@@ -152,8 +168,9 @@ final class Packages
 
     public function extend(int $id, int $days, int $actor, string $reason): int
     {
+        (new Ownership($this->store->db))->require('finance_packages', $id, FinanceOwnership::package('owned', $actor));
         $package = $this->usableRecord($id);
-        $this->maintain((int) $package['preparation_id']);
+        $this->maintain((int) $package['preparation_id'], $actor);
         $package = $this->usableRecord($id);
         $added = (int) $package['added_validity_days'] + $days;
         if ($added > 36500) {
@@ -173,12 +190,13 @@ final class Packages
 
     public function void(int $id, int $actor, string $reason): int
     {
+        (new Ownership($this->store->db))->require('finance_packages', $id, FinanceOwnership::package('owned', $actor));
         $package = $this->store->row('finance_packages', $id);
         $ledger = $this->store->db->table('finance_ledger');
         if ($package['voided_at'] !== null) {
             return (int) $ledger->where(['kind' => 'package_voided', 'package_id' => $id])->get()->getRowArray()['id'];
         }
-        $this->maintain((int) $package['preparation_id']);
+        $this->maintain((int) $package['preparation_id'], $actor);
         if ($this->openFreeze($id) !== null || $this->store->db->table('finance_slots')->where('package_id', $id)
             ->where('active_debit_id IS NOT NULL')->countAllResults()) {
             throw new DomainException('Перед аннулированием верните списания и завершите заморозку.');
@@ -195,8 +213,11 @@ final class Packages
         ]);
     }
 
-    public function maintain(?int $preparation = null): void
+    public function maintain(?int $preparation = null, ?int $teacher = null): void
     {
+        if ($teacher === null && !is_cli()) {
+            throw new DomainException('Общая сверка доступна системной команде.');
+        }
         $query = $this->store->db->table('finance_packages k')->select('k.*')
             ->join('finance_freezes f', 'f.open_package_id=k.id', 'left')
             ->where('k.voided_at', null)
@@ -207,7 +228,19 @@ final class Packages
         if ($preparation !== null) {
             $query->where('k.preparation_id', $preparation);
         }
+        if ($teacher !== null) {
+            $query->where(FinanceOwnership::package('k', $teacher), null, false);
+        }
         foreach ($query->orderBy('k.id')->get()->getResultArray() as $package) {
+            if ($teacher === null) {
+                $prep = $this->store->row('preparations', (int) $package['preparation_id']);
+                try {
+                    (new Ownership($this->store->db))->require('finance_packages', (int) $package['id'],
+                        FinanceOwnership::package('owned', (int) $prep['created_by']));
+                } catch (DomainException) {
+                    continue;
+                }
+            }
             $id = (int) $package['id'];
             $freeze = $this->openFreeze($id);
             if ($freeze !== null) {
@@ -232,12 +265,12 @@ final class Packages
         return ['lessons' => (int) $row['lessons'], 'cents' => (int) $row['cents']];
     }
 
-    public function available(int $preparation): array
+    public function available(int $preparation, int $teacher): array
     {
         return $this->store->db->table('finance_slots s')
             ->select('s.*, k.activated_on, k.validity_days, k.added_validity_days, k.preparation_id')
             ->join('finance_packages k', 'k.id=s.package_id')->join('finance_freezes f', 'f.open_package_id=k.id', 'left')
-            ->where('k.preparation_id', $preparation)->where('k.voided_at', null)
+            ->where('k.preparation_id', $preparation)->where(FinanceOwnership::package('k', $teacher), null, false)->where('k.voided_at', null)
             ->where('f.id', null)->where('s.active_debit_id', null)
             ->groupStart()->where('k.expires_before', null)->orWhere('k.expires_before >', $this->store->today)->groupEnd()
             ->orderBy('k.purchased_at')->orderBy('k.id')->orderBy('s.slot_no')->get()->getResultArray();

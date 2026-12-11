@@ -91,7 +91,7 @@ request(other,student_plan,404)
 request(foreign,plan,404)
 request(foreign,group,404)
 form = request(teacher,'teacher/preparations/12')[0]
-send(teacher,'teacher/preparations/12/members/3/move',form,{'target_group_id':'26'})
+send(teacher,'teacher/preparations/12/members/3/move',form,{'target_group_id':'27'})
 page = request(teacher,program)[0]
 assert send(teacher,program+'/assign',page,{'target_type':'group','group_id':'25'}) == group
 assert 'Групповая сводка · участников 2' in request(teacher,group)[0]

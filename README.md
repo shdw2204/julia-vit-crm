@@ -50,3 +50,5 @@ CRM для репетитора Julia Vit. Модульный монолит н�
 - [Персональные подготовки и общие группы](docs/architecture/PREPARATIONS_GROUPS_v0.6.md)
 - [Календарь](docs/architecture/CALENDAR_v0.8.md)
 - [Финансовый модуль](docs/architecture/FINANCE_v0.9.md)
+
+[Владение данными и диагностика миграции 024](docs/architecture/DATA_OWNERSHIP.md)

@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Libraries\Finance\FinanceRead;
+use App\Libraries\Finance\FinanceOwnership;
+use App\Libraries\Ownership;
 use App\Libraries\Finance\FinanceService;
 use App\Libraries\Finance\FinanceStore;
 use App\Libraries\UserTimeZone;
@@ -24,18 +26,18 @@ class Finance extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
         $store = FinanceStore::connect();
-        $reader = new FinanceRead($store);
+        $reader = new FinanceRead($store, (int) session('user_id'));
         $before = $this->cursor('before') ?: PHP_INT_MAX;
         $after = $this->cursor('after');
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
-                'check' => $store->db->table('finance_checks')->orderBy('id', 'DESC')->get(1)->getRowArray(),
+                'check' => null,
             ],
             'payments', 'unallocated' => [
                 'payments' => $reader->payments($tab === 'unallocated', $before),
                 'students' => $tab === 'payments'
-                    ? $store->db->table('students')->select('id, full_name')->orderBy('full_name')->get()->getResultArray() : [],
+                    ? $store->db->table('students')->select('id, full_name')->where('created_by', (int) session('user_id'))->orderBy('full_name')->get()->getResultArray() : [],
             ],
             'packages', 'expired' => [
                 'packages' => $reader->packages(),
@@ -55,8 +57,9 @@ class Finance extends BaseController
     public function payment(int $id): string
     {
         $store = FinanceStore::connect();
-        $reader = new FinanceRead($store);
+        $reader = new FinanceRead($store, (int) session('user_id'));
         try {
+            (new Ownership($store->db))->require('finance_payments', $id, FinanceOwnership::payment('owned', (int) session('user_id')));
             $payment = $store->row('finance_payments', $id);
         } catch (DomainException $e) {
             throw PageNotFoundException::forPageNotFound($e->getMessage());

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Libraries\Notifications;
 
 use CodeIgniter\Database\BaseConnection;
+use App\Libraries\Ownership;
+use App\Libraries\Finance\FinanceOwnership;
 use DomainException;
 use RuntimeException;
 
@@ -140,15 +142,28 @@ final class NotificationStore
         );
     }
 
+    public static function visibleSql(int $user, string $table): string
+    {
+        $lesson = Ownership::lesson('visible_lesson', $user);
+        $payment = FinanceOwnership::payment('visible_payment', $user);
+        $package = FinanceOwnership::package('visible_package', $user);
+        return "(NOT EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')
+            OR (CASE $table.object_type
+                WHEN 'lesson' THEN EXISTS (SELECT 1 FROM calendar_entries visible_lesson WHERE visible_lesson.id=$table.object_id AND ($lesson))
+                WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))
+                WHEN 'package' THEN EXISTS (SELECT 1 FROM finance_packages visible_package WHERE visible_package.id=$table.object_id AND ($package))
+                WHEN 'finance' THEN FALSE ELSE TRUE END))";
+    }
+
     public function countUnread(int $user): int
     {
-        return $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1,
+        return $this->db->table('notification_inbox')->where(self::visibleSql($user,'notification_inbox'),null,false)->where(['user_id' => $user, 'in_app' => 1,
             'hidden_at' => null, 'read_at' => null])->countAllResults();
     }
 
     public function history(int $user, string $category, string $filter, int $before): array
     {
-        $query = $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1]);
+        $query = $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1])->where(self::visibleSql($user,'notification_inbox'),null,false);
         if (isset(self::CATEGORIES[$category])) {
             $query->where('category', $category);
         }

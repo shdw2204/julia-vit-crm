@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Ownership;
+use App\Libraries\Finance\FinanceStore;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
 class Preparations extends BaseController
@@ -11,7 +13,7 @@ class Preparations extends BaseController
         $rows = db_connect()->table('preparations p')
             ->select('p.*,s.full_name,sub.name AS subject_name,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
-            ->join('directions d','d.id=p.direction_id')->where('p.created_by',$this->teacher())->orderBy('p.created_at','DESC')->get()->getResultArray();
+            ->join('directions d','d.id=p.direction_id')->where(Ownership::preparation('p',$this->teacher()),null,false)->orderBy('p.created_at','DESC')->get()->getResultArray();
 
         return view('preparations/index', ['pageTitle'=>'Подготовки','preparations'=>$rows,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
@@ -64,27 +66,27 @@ class Preparations extends BaseController
         $db=db_connect();
         $prep=$db->table('preparations p')->select('p.*,s.full_name,sub.name AS subject_name,sub.color AS subject_color,d.name AS direction_name')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
-            ->join('directions d','d.id=p.direction_id')->where(['p.id'=>$id,'p.created_by'=>$this->teacher()])->get()->getRowArray();
+            ->join('directions d','d.id=p.direction_id')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)->get()->getRowArray();
         if(!$prep) throw PageNotFoundException::forPageNotFound();
 
         $groups=$db->table('student_groups g')
             ->select('g.*,COUNT(CASE WHEN gm.status="active" AND gp.created_by=' . $this->teacher() . ' THEN 1 END) AS members_count')
             ->join('group_memberships gm','gm.group_id=g.id','left')
             ->join('preparations gp','gp.id=gm.preparation_id','left')
-            ->where($this->groupScope('g.id'),null,false)
+            ->where($this->groupScope(),null,false)
             ->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
             ->where('g.exam_year',$prep['exam_year'])->groupBy('g.id')->orderBy('g.created_at','DESC')->get()->getResultArray();
 
         $members=$db->table('group_memberships gm')
             ->select('gm.*,g.name AS group_name,s.full_name,p.id AS student_preparation_id')
             ->join('student_groups g','g.id=gm.group_id')->join('students s','s.id=gm.student_id')
-            ->join('preparations p','p.id=gm.preparation_id')
-            ->where('p.created_by',$this->teacher())->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
+            ->join('preparations p','p.id=gm.preparation_id')->where($this->groupScope(),null,false)
+            ->where(Ownership::preparation('p',$this->teacher()),null,false)->where('g.subject_id',$prep['subject_id'])->where('g.direction_id',$prep['direction_id'])
             ->where('g.exam_year',$prep['exam_year'])->orderBy('gm.joined_at','DESC')->get()->getResultArray();
 
         $eligible=$db->table('preparations p')->select('p.id AS preparation_id,s.full_name')
             ->join('students s','s.id=p.student_id')
-            ->where('p.created_by',$this->teacher())->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
+            ->where(Ownership::preparation('p',$this->teacher()),null,false)->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
             ->where('p.exam_year',$prep['exam_year'])->where('p.format','group')->where('p.status','active')
             ->where('s.status','active')->orderBy('s.full_name')->get()->getResultArray();
 
@@ -101,7 +103,7 @@ class Preparations extends BaseController
         if(!in_array($status,['active','paused','completed','archived'],true))
             return redirect()->to(site_url('teacher/preparations/'.$id))->with('error','Недопустимый статус.');
         $db=db_connect();
-        $db->table('preparations')->where(['id'=>$id,'created_by'=>$this->teacher()])->update([
+        $db->table('preparations p')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)->update([
             'status'=>$status,'ended_at'=>in_array($status,['completed','archived'],true)?gmdate('Y-m-d'):null,
             'archived_at'=>$status==='archived'?gmdate('Y-m-d H:i:s'):null]);
         return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Статус изменён.');
@@ -119,12 +121,17 @@ class Preparations extends BaseController
         if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||($limit!==null&&$limit<1))
             return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
 
-        $db->table('student_groups')->insert(['subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
+        $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
             'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
         return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
     }
 
     public function addMember(int $contextPrepId,int $groupId)
+    {
+        return FinanceStore::connect()->transaction(fn () => $this->addMemberLocked($contextPrepId, $groupId));
+    }
+
+    private function addMemberLocked(int $contextPrepId, int $groupId)
     {
         $db=db_connect();
         $context=$this->owned($contextPrepId);
@@ -154,11 +161,18 @@ class Preparations extends BaseController
 
     public function moveMember(int $contextPrepId,int $membershipId)
     {
+        return FinanceStore::connect()->transaction(fn () => $this->moveMemberLocked($contextPrepId, $membershipId));
+    }
+
+    private function moveMemberLocked(int $contextPrepId, int $membershipId)
+    {
         $db=db_connect();
         $context=$this->owned($contextPrepId);
         $member=$db->table('group_memberships gm')->select('gm.*,g.subject_id,g.direction_id,g.exam_year')
             ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
-            ->where(['gm.id'=>$membershipId,'gm.status'=>'active','owned.created_by'=>$this->teacher()])->get()->getRowArray()
+            ->where(['gm.id'=>$membershipId,'gm.status'=>'active'])
+            ->where(Ownership::preparation('owned', $this->teacher()), null, false)
+            ->where(Ownership::group('g', $this->teacher()), null, false)->get()->getRowArray()
             ?? throw PageNotFoundException::forPageNotFound();
         $targetId=(int)$this->request->getPost('target_group_id');
         $target=$this->group($targetId);
@@ -175,27 +189,30 @@ class Preparations extends BaseController
             return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','В целевой группе нет свободных мест.');
 
         $movedAt = $this->membershipTimestamp();
-        $db->transBegin();
         $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$movedAt]);
         if ($db->affectedRows() !== 1) {
-            $db->transRollback();
             return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Участие уже изменилось.');
         }
         $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
             'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
             'created_by'=>(int)session('user_id')]);
-        if(!$db->transStatus()){$db->transRollback();return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось перевести ученика.');}
-        $db->transCommit();
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
     }
 
     public function endMembership(int $contextPrepId,int $membershipId)
     {
+        return FinanceStore::connect()->transaction(fn () => $this->endMembershipLocked($contextPrepId, $membershipId));
+    }
+
+    private function endMembershipLocked(int $contextPrepId, int $membershipId)
+    {
         $db=db_connect();
         $context=$this->owned($contextPrepId);
         $member=$db->table('group_memberships gm')->select('gm.id,g.subject_id,g.direction_id,g.exam_year')
             ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
-            ->where(['gm.id'=>$membershipId,'gm.status'=>'active','owned.created_by'=>$this->teacher()])->get()->getRowArray()
+            ->where(['gm.id'=>$membershipId,'gm.status'=>'active'])
+            ->where(Ownership::preparation('owned', $this->teacher()), null, false)
+            ->where(Ownership::group('g', $this->teacher()), null, false)->get()->getRowArray()
             ?? throw PageNotFoundException::forPageNotFound();
         if($context['format']!=='group'||$context['status']!=='active'||(int)$context['subject_id']!==(int)$member['subject_id']
             ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
@@ -211,22 +228,19 @@ class Preparations extends BaseController
 
     private function owned(int $id): array
     {
-        return db_connect()->table('preparations')->where(['id'=>$id,'created_by'=>$this->teacher()])
+        return db_connect()->table('preparations p')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)
             ->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
-    private function groupScope(string $column): string
+    private function groupScope(): string
     {
-        $teacher = $this->teacher();
-        return "(NOT EXISTS (SELECT 1 FROM group_memberships all_m WHERE all_m.group_id=$column)
-            OR EXISTS (SELECT 1 FROM group_memberships my_m JOIN preparations my_p ON my_p.id=my_m.preparation_id
-                WHERE my_m.group_id=$column AND my_p.created_by=$teacher))";
+        return Ownership::group('g', $this->teacher());
     }
 
     private function group(int $id): array
     {
         return db_connect()->table('student_groups g')->where('g.id',$id)->whereIn('g.status',['forming','active'])
-            ->where($this->groupScope('g.id'),null,false)->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+            ->where($this->groupScope(),null,false)->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function membershipTimestamp(): string

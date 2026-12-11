@@ -30,9 +30,9 @@ class Auth extends BaseController
             return view('auth/register', ['error' => 'Не удалось создать аккаунт. Проверьте email или войдите.']);
         }
 
-        // Bootstrap teacher is provisioned separately before public student registration is enabled.
-        $teacher = $db->table('users')->select('id')->where('role', 'teacher')
-            ->where('status', 'active')->orderBy('id', 'ASC')->get()->getRowArray();
+        $registrationOwner = filter_var(env('registration.teacherOwner', ''), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $teacher = $registrationOwner ? $db->table('users')->select('id')
+            ->where(['id'=>$registrationOwner,'role'=>'teacher','status'=>'active'])->get()->getRowArray() : null;
         if (! $teacher) {
             return view('auth/register', ['error' => 'Регистрация временно недоступна.']);
         }

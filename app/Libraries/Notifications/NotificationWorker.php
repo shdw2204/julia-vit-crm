@@ -60,8 +60,10 @@ final class NotificationWorker
         foreach ($rows as $row) {
             $id = (int) $row['delivery_id'];
             $critical = (bool) $row['critical'];
+            $scope = NotificationStore::visibleSql((int) $row['user_id'], 'n');
+            $allowed = $db->query("SELECT 1 FROM notification_inbox n WHERE n.id=? AND $scope", [$row['id']])->getRowArray() !== null;
             $prefs = $this->store->preferences((int) $row['user_id']);
-            if ($row['email_verified_at'] === null ||
+            if (! $allowed || $row['email_verified_at'] === null ||
                 (! $critical && ($row['user_status'] !== 'active' || $row['hidden_at'] !== null
                     || ! $prefs['channels'][$row['category']][$row['channel']] || ! $this->validReminder($row, $now)))) {
                 $this->store->transaction(fn () => $this->transition($row, 'cancelled', $at));
