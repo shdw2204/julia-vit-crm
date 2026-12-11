@@ -47,6 +47,7 @@ final class FinanceService
     private function postDebit(int $participant, int $actor): int
     {
         $row = $this->store->row('calendar_participants', $participant);
+        (new Ownership($this->store->db))->requireLesson((int) $row['entry_id'], $actor);
         if ($row['charge_decision'] !== 'charge') {
             throw new DomainException('В календаре нет действующего решения о списании.');
         }

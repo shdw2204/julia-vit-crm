@@ -175,7 +175,7 @@ SQL, [$row['object_id'], $row['user_id'], $row['reminder_start']])->getRowArray(
         }
         $calendar = new CalendarService($db, $zone, new DateTimeImmutable('@' . $now));
         $events = new NotificationEvents($this->store);
-        $allowed = array_merge($events->teachers(), $events->lessonUsers($calendar, $entry));
+        $allowed = array_merge($events->lessonOwner($entry), $events->lessonUsers($calendar, $entry));
         return in_array((int) $row['user_id'], array_map('intval', $allowed), true);
     }
 }

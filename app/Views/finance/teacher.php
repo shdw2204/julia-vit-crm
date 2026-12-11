@@ -26,14 +26,7 @@ require __DIR__ . '/form_helpers.php';
     </div>
     <section class="panel finance-panel">
         <h2>Проверка целостности</h2>
-        <?php if ($check === null): ?>
-            <p>Проверка ещё не выполнялась.</p>
-        <?php else: ?>
-            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?>
-                · <?= $check['issues'] === '[]' ? 'Расхождений нет' : 'Обнаружены расхождения' ?>
-            </p>
-            <?php if ($check['issues'] !== '[]'): ?><pre><?= esc($check['issues']) ?></pre><?php endif; ?>
-        <?php endif; ?>
+        <p>Системная сверка выполняется командой <code>php spark crm:finance-check</code>.</p>
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>

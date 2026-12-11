@@ -25,7 +25,7 @@ UPDATE student_groups g JOIN (
     FROM group_memberships m JOIN preparations p ON p.id=m.preparation_id
     JOIN students s ON s.id=p.student_id JOIN users u ON u.id=p.created_by
     GROUP BY m.group_id HAVING COUNT(DISTINCT p.created_by)=1
-        AND SUM(p.created_by<>s.created_by OR u.role<>'teacher')=0
+        AND SUM(p.created_by<>s.created_by OR m.student_id<>p.student_id OR u.role<>'teacher')=0
 ) known ON known.group_id=g.id SET g.teacher_id=known.owner
 SQL);
         $this->run(<<<'SQL'
@@ -55,7 +55,7 @@ WHERE (h.owners IS NULL OR h.owners<=1) AND (e.series_id IS NULL OR r.teacher_id
   AND (e.confirmed_by IS NULL OR e.confirmed_by=u.id)
   AND (e.type<>'lesson' OR (p.created_by=u.id AND s.created_by=u.id) OR g.teacher_id=u.id)
   AND NOT EXISTS (SELECT 1 FROM calendar_participants c JOIN preparations cp ON cp.id=c.preparation_id
-      JOIN students cs ON cs.id=cp.student_id WHERE c.entry_id=e.id AND (cp.created_by<>u.id OR cs.created_by<>u.id))
+      JOIN students cs ON cs.id=cp.student_id WHERE c.entry_id=e.id AND (cp.created_by<>u.id OR cs.created_by<>u.id OR c.student_id<>cp.student_id))
 SQL);
         $this->run(<<<'SQL'
 UPDATE calendar_work_hours w JOIN (
@@ -77,11 +77,13 @@ JOIN users u ON u.id=l.actor_id AND u.role='teacher'
 WHERE l.kind IN ('tariff_created','tariff_revised')
 GROUP BY t.id HAVING COUNT(DISTINCT l.actor_id)=1
 SQL);
-        $this->run(<<<'SQL'
+        do {
+            $this->run(<<<'SQL'
 DELETE x FROM finance_tariff_owners x JOIN finance_tariffs t ON t.id=x.tariff_id
 LEFT JOIN finance_tariff_owners p ON p.tariff_id=t.previous_id
 WHERE t.previous_id IS NOT NULL AND (p.teacher_id IS NULL OR p.teacher_id<>x.teacher_id)
 SQL);
+        } while ($this->db->affectedRows() > 0);
         // Hide old broadcasts and cancel pending deliveries before a worker can consume a guessed recipient.
         $this->run(<<<'SQL'
 UPDATE notification_inbox n JOIN users u ON u.id=n.user_id AND u.role='teacher'

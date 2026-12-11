@@ -25,7 +25,7 @@ final class Ownership
         $prep = self::preparation('own_gp', $teacher);
         return "$alias.teacher_id=$teacher AND NOT EXISTS (
             SELECT 1 FROM group_memberships own_gm JOIN preparations own_gp ON own_gp.id=own_gm.preparation_id
-            WHERE own_gm.group_id=$alias.id AND NOT ($prep))";
+            WHERE own_gm.group_id=$alias.id AND (own_gm.student_id<>own_gp.student_id OR NOT ($prep)))";
     }
 
     public static function lesson(string $alias, int $teacher): string
@@ -39,7 +39,7 @@ final class Ownership
             AND ($alias.group_id IS NULL OR EXISTS (SELECT 1 FROM student_groups own_lgroup WHERE own_lgroup.id=$alias.group_id AND $group))
             AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND own_series.teacher_id=$teacher))
             AND NOT EXISTS (SELECT 1 FROM calendar_participants own_part JOIN preparations own_pprep ON own_pprep.id=own_part.preparation_id
-                WHERE own_part.entry_id=$alias.id AND NOT ($participant))";
+                WHERE own_part.entry_id=$alias.id AND (own_part.student_id<>own_pprep.student_id OR NOT ($participant)))";
     }
 
     public function requirePreparation(int $id, int $teacher): void

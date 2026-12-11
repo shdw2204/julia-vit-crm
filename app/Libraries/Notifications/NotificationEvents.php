@@ -36,7 +36,7 @@ final class NotificationEvents
     {
     }
 
-    private function lessonOwner(array $entry): array
+    public function lessonOwner(array $entry): array
     {
         $teacher = (int) ($entry['teacher_id'] ?? 0);
         if ($teacher < 1) {

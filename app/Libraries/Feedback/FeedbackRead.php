@@ -38,14 +38,18 @@ final class FeedbackRead
     public function groups(int $user, bool $teacher): array
     {
         $scope = $teacher ? 'p.created_by' : 's.user_id';
+        $groupScope = $teacher ? Ownership::group('g',$user) : '1=1';
         return $this->db->query("SELECT DISTINCT g.id,g.name FROM student_groups g
             JOIN group_memberships m ON m.group_id=g.id JOIN preparations p ON p.id=m.preparation_id
-            JOIN students s ON s.id=p.student_id WHERE $scope=? ORDER BY g.name,g.id", [$user])->getResultArray();
+            JOIN students s ON s.id=p.student_id WHERE $scope=? AND ($groupScope) ORDER BY g.name,g.id", [$user])->getResultArray();
     }
 
     public function lessons(int $user, bool $teacher, int $lesson = 0, bool $byParticipant = false, bool $lock = false): array
     {
         $scope = $teacher ? 'p.created_by=? AND e.teacher_id=e.confirmed_by AND e.confirmed_by=? AND s.created_by=p.created_by' : 's.user_id=? AND p.created_by=e.confirmed_by';
+        if ($teacher) {
+            $scope .= ' AND ' . Ownership::lesson('e',$user);
+        }
         $bind = $teacher ? [$user,$user] : [$user];
         $role = $teacher ? 'teacher' : 'student';
         $field = $byParticipant ? 'c.id' : 'e.id';

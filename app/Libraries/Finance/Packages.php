@@ -42,10 +42,10 @@ final class Packages
         (new Ownership($this->store->db))->teacher($actor);
         $terms = $this->terms($input);
         $previousId = ($input['previous_id'] ?? '') === '' ? null : $this->store->integer($input, 'previous_id');
-        $previous = $previousId === null ? null : $this->store->row('finance_tariffs', $previousId);
         if ($previousId !== null) {
             $this->requireTariff($previousId, $actor);
         }
+        $previous = $previousId === null ? null : $this->store->row('finance_tariffs', $previousId);
         if ($previousId !== null && $this->store->db->table('finance_tariffs')->where('previous_id', $previousId)->countAllResults()) {
             throw new DomainException('Тариф уже изменён. Выберите его действующую версию.');
         }

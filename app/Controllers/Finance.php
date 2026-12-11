@@ -32,7 +32,6 @@ class Finance extends BaseController
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
-                'check' => null,
             ],
             'payments', 'unallocated' => [
                 'payments' => $reader->payments($tab === 'unallocated', $before),
@@ -66,7 +65,7 @@ class Finance extends BaseController
         }
         return $this->financeView('payment', $store, [
             'pageTitle' => 'Оплата №' . $id, 'tabs' => self::TABS, 'payment' => $payment,
-            'balance' => (new \App\Libraries\Finance\Payments($store))->paymentBalance($id),
+            'balance' => (new \App\Libraries\Finance\Payments($store))->paymentBalance($id, (int) session('user_id')),
             'student' => $payment['student_id'] === null ? null : $store->row('students', (int) $payment['student_id']),
             'allocations' => $reader->paymentAllocations($id), 'prepOptions' => $reader->preparations(),
         ]);

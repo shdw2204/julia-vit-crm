@@ -75,7 +75,7 @@ final class Payments
         (new Ownership($this->store->db))->require('finance_payments', $id, FinanceOwnership::payment('owned', $actor));
         $this->confirmed($id);
         (new Ownership($this->store->db))->requirePreparation($preparation, $actor);
-        $balance = $this->paymentBalance($id);
+        $balance = $this->paymentBalance($id, $actor);
         if ($amount <= 0 || $amount > $balance['received'] - $balance['allocated']) {
             throw new DomainException('Сумма превышает нераспределённый остаток оплаты или равна нулю.');
         }
@@ -89,7 +89,7 @@ final class Payments
     {
         (new Ownership($this->store->db))->require('finance_payments', $id, FinanceOwnership::payment('owned', $actor));
         $this->confirmed($id);
-        $balance = $this->paymentBalance($id);
+        $balance = $this->paymentBalance($id, $actor);
         $delta = $netAmount - $balance['received'];
         if ($netAmount < $balance['allocated'] || $delta === 0) {
             throw new DomainException('Укажите отличающуюся итоговую сумму не ниже уже распределённой.');
@@ -122,8 +122,11 @@ final class Payments
         ]);
     }
 
-    public function paymentBalance(int $id): array
+    public function paymentBalance(int $id, ?int $teacher = null): array
     {
+        if ($teacher !== null || ! is_cli()) {
+            (new Ownership($this->store->db))->require('finance_payments', $id, FinanceOwnership::payment('owned', $teacher ?? 0));
+        }
         $row = $this->store->db->query(<<<'SQL'
 SELECT COALESCE(SUM(IF(kind IN ('received','receipt_correction'), amount_cents, 0)),0) AS received,
        COALESCE(SUM(IF(kind IN ('allocated','allocation_reversed'), amount_cents, 0)),0) AS allocated
