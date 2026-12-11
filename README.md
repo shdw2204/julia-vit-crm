@@ -52,3 +52,5 @@ CRM для репетитора Julia Vit. Модульный монолит н�
 - [Финансовый модуль](docs/architecture/FINANCE_v0.9.md)
 
 [Владение данными и диагностика миграции 024](docs/architecture/DATA_OWNERSHIP.md)
+
+[Системные настройки](docs/architecture/SYSTEM_SETTINGS.md) · [Журнал действий](docs/architecture/AUDIT_LOG.md) · [Приватные файлы](docs/architecture/FILE_STORAGE.md) · [Резервирование](docs/operations/BACKUP_RESTORE.md)

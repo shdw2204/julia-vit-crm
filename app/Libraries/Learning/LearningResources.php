@@ -89,7 +89,7 @@ final class LearningResources
         return $links;
     }
 
-    public function file(int $version, int $file, ?string $node = null): array
+    public function file(int $version, int $file, int $actor, ?string $node = null): array
     {
         $query = $this->store->db->table('learning_node_files n')->select('f.*')->join('learning_files f','f.id=n.file_id')
             ->where(['n.version_id'=>$version,'f.id'=>$file]);
@@ -97,10 +97,7 @@ final class LearningResources
             $query->where('n.node_key',$node);
         }
         $row = $query->get(1)->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
-        $row['path'] = (new HomeworkFiles())->path($row['stored_name']);
-        if (! is_file($row['path']) || is_link($row['path']) || filesize($row['path']) !== (int) $row['byte_count']) {
-            throw PageNotFoundException::forPageNotFound();
-        }
+        $row['path'] = (new HomeworkFiles($this->store->db))->inspect('learning',$row,$actor,(int) $row['teacher_id']);
         return $row;
     }
 }

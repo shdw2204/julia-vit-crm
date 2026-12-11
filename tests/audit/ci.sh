@@ -91,6 +91,8 @@ database.default.DBDriver = '${2:-MySQLi}'
 calendar.timezone = 'Europe/Moscow'
 finance.settingsOwner = 1
 registration.teacherOwner = 1
+system.operatorId = 1
+system.testMailRecipient = 'system-check@example.test'
 email.fromEmail = 'crm@example.test'
 email.fromName = 'CRM test'
 email.protocol = 'sendmail'
@@ -275,7 +277,7 @@ mv "$scratch/023.php" "$learning_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
 echo 'OK: migration 023 upgrades populated schema 022 with identical checksums for existing CRM records.' >> "$raw"
-setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -d upload_max_filesize=24M -d post_max_size=25M -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
 http_pid=$!
 for trial in {1..30}; do
     if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
@@ -338,6 +340,7 @@ sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,sc
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
 
 # Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
@@ -370,12 +373,14 @@ for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUT
     original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)
     [[ -n "$original" && "$original" == "$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$restore_schema' ORDER BY $object_column" -BN)" ]]
 done
-echo 'OK: cold restore of synthetic schema 024 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
+echo 'OK: cold restore of the synthetic current schema and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
 
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
 
 # Independent populated 023 to 024 upgrade.
 env_for ownership 'App\Database\MySQLi'
+system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
+mv "$system_migration" "$scratch/025.php"
 mv "$ownership_migration" "$scratch/024.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -436,3 +441,78 @@ echo 'OK: migration 024 inherits owners only with matching series, target, creat
 [[ "$(sql 'SELECT GROUP_CONCAT(status ORDER BY id) FROM notification_deliveries' -BN "$db_name")" == 'cancelled,pending,cancelled' ]]
 app tests/database/ownership_smoke.php "$db_name"
 echo 'OK: populated 023 upgrades to 024; mixed and ownerless groups are quarantined and original allocations and histories are intact.' >> "$raw"
+
+
+# Upgrade the now populated 024 schema without altering business records.
+system_before=$(sql "$ownership_history" -BN "$db_name")
+mv "$scratch/025.php" "$system_migration"
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$system_before" ]]
+echo 'OK: migration 025 preserves the filled 024 financial and historical records.' >> "$raw"
+app tests/database/system_module_smoke.php "$db_name"
+
+# Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
+if [[ -n "$container" ]]; then
+    backup_client="$scratch/backup-client"
+    mkdir -m 700 "$backup_client" "$scratch/gpg"
+    export CRM_TEST_BACKUP_CONTAINER="$container"
+    for client in mysql mysqldump; do
+        cat > "$backup_client/$client" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == --defaults-file=* && -f "${1#--defaults-file=}" ]]
+shift
+exec docker exec -i "${CRM_TEST_BACKUP_CONTAINER:?}" "${0##*/}" --protocol=socket -uroot "$@"
+WRAPPER
+        chmod 700 "$backup_client/$client"
+    done
+    printf '[client]\n' > "$scratch/isolated-backup.cnf"
+    chmod 600 "$scratch/isolated-backup.cnf"
+    export PATH="$backup_client:$PATH"
+    target="crm_restore_${prefix}"
+    sql "SET GLOBAL event_scheduler=OFF;
+        CREATE DATABASE \`$target\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;" >> "$raw" 2>&1
+    schemas+=("$target")
+    uuid=$(sql 'SELECT @@server_uuid' -BN)
+    gpg --homedir "$scratch/gpg" --batch --passphrase '' --quick-generate-key 'Synthetic CRM <archive@example.test>' rsa2048 encr 1d >> "$raw" 2>&1
+    gpg --homedir "$scratch/gpg" --batch --export archive@example.test > "$scratch/backup-public.gpg"
+    cat >> .env <<EOF
+system.backupOffline = 'confirmed'
+system.backupMysqlCnf = '$scratch/isolated-backup.cnf'
+system.backupRecipient = '$scratch/backup-public.gpg'
+system.releaseId = 'synthetic-ci'
+system.restoreDatabase = '$target'
+system.restoreDatabaseUuid = '$uuid'
+system.restoreMysqlCnf = '$scratch/isolated-backup.cnf'
+system.restoreGpgHome = '$scratch/gpg'
+system.restoreIsolation = 'confirmed'
+EOF
+    stored_file=$(printf 'backup-private-fixture' | sha256sum | cut -d' ' -f1)
+    mkdir -p writable/uploads/homework
+    printf 'Private system restore fixture' > "writable/uploads/homework/$stored_file"
+    bytes=$(wc -c < "writable/uploads/homework/$stored_file")
+    file_sha=$(sha256sum "writable/uploads/homework/$stored_file" | cut -d' ' -f1)
+    sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+        VALUES (1,'Synthetic backup file','','',JSON_ARRAY(11),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());
+        INSERT INTO homework_files (assignment_id,stored_name,display_name,mime_type,byte_count)
+        VALUES (LAST_INSERT_ID(),'$stored_file','backup-private.txt','text/plain',$bytes);
+        INSERT INTO private_file_facts (source,file_id,sha256,uploaded_by,uploaded_at)
+        VALUES ('homework',LAST_INSERT_ID(),'$file_sha',1,UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+    sql "CREATE PROCEDURE system_backup_probe() SELECT 1;
+        CREATE EVENT system_backup_probe_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 YEAR DO SET @system_backup_probe_event=1;" "$db_name" >> "$raw" 2>&1
+    if ! app spark crm:backup; then
+        rg 'System backup [0-9]+ failed at' writable/logs >> "$raw" || true
+        exit 1
+    fi
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == created ]]
+    app spark crm:backup verify 1
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == verified ]]
+    if ! app spark crm:backup restore 1; then
+        rg 'System trial restore [0-9]+ failed at' writable/logs >> "$raw" || true
+        exit 1
+    fi
+    [[ "$(sql 'CALL system_backup_probe()' -BN "$target")" == 1 ]]
+    [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == restored ]]
+    [[ "$(sql "SELECT facts.sha256 FROM private_file_facts facts JOIN homework_files f ON f.id=facts.file_id WHERE f.stored_name='$stored_file' AND facts.source='homework'" -BN "$target")" == "$file_sha" ]]
+    echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
+fi

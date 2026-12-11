@@ -1,3 +1,4 @@
+<?php $displayFormat = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id')); ?>
 <?php
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
@@ -47,7 +48,7 @@ $type = $entry['type'] === 'lesson'
         <?php if ((int) $entry['confirmed_by'] === (int) session('user_id')): ?>
             <p><a href="<?= site_url('teacher/feedback') ?>?lesson=<?= (int) $entry['id'] ?>">Отзывы о занятии</a></p>
         <?php endif; ?>
-        <p>Подтверждено <?= esc(Schedule::fromUtc($entry['confirmed_at'], $zone)->format('d.m.Y H:i')) ?></p>
+        <p>Подтверждено <?= esc(Schedule::fromUtc($entry['confirmed_at'], $zone)->format($displayFormat['date_format'].' '.$displayFormat['time_format'])) ?></p>
     <?php endif; ?>
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>

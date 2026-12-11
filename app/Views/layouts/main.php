@@ -1,9 +1,15 @@
 <!doctype html>
 <html lang="ru">
+<?php
+$settings = new \App\Libraries\System\Settings(db_connect());
+$branding = $settings->global();
+$personal = $settings->scope((int) session('user_id'))['values'];
+?>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($pageTitle ?? 'CRM преподавателя') ?></title>
+    <?php if ($branding['icon'] !== ''): ?><link rel="icon" href="<?= site_url('branding/icon') ?>"><?php endif; ?>
     <meta name="robots" content="noindex,nofollow">
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
     <?= $this->renderSection('styles') ?>
@@ -13,8 +19,9 @@
     <div class="app-shell">
         <aside class="sidebar">
             <div class="brand">
-                <div class="brand-mark">JV</div>
-                <div><strong>Julia Vit</strong><small>CRM преподавателя</small></div>
+                <?php if ($branding['logo'] !== ''): ?><img class="brand-mark" src="<?= site_url('branding/logo') ?>" width="40" height="40" alt="">
+                <?php else: ?><div class="brand-mark">JV</div><?php endif; ?>
+                <div><strong><?= esc($branding['project_name']) ?></strong><small><?= esc($branding['crm_name']) ?></small></div>
             </div>
             <nav aria-label="Основная навигация">
                 <a class="nav-link active" href="<?= site_url('/') ?>">Обзор</a>
@@ -37,15 +44,22 @@
                 <?php endif; ?>
                 <?php $unread = (new \App\Libraries\Notifications\NotificationStore(db_connect()))->countUnread((int) session('user_id')); ?>
                 <a class="nav-link" href="<?= site_url('notifications') ?>">Уведомления<?= $unread ? ' (' . $unread . ')' : '' ?></a>
-                <a class="nav-link" href="<?= site_url('profile/timezone') ?>">Настройки</a>
+                <a class="nav-link" href="<?= site_url('settings') ?>">Настройки</a>
             </nav>
-            <div class="sidebar-footer">Julia Vit CRM · v0.9.1</div>
+            <div class="sidebar-footer" style="overflow-wrap:anywhere">
+                <?= esc($branding['project_name']) ?> · <?= esc($branding['crm_name']) ?>
+                <?php if ($branding['contact_details'] !== ''): ?><div><?= esc($branding['contact_details']) ?></div><?php endif; ?>
+                <?php if ($branding['contact_email'] !== ''): ?>
+                    <a href="mailto:<?= esc($branding['contact_email'],'attr') ?>"><?= esc($branding['contact_email']) ?></a>
+                <?php endif; ?>
+            </div>
         </aside>
 
         <main class="main-content">
             <header class="topbar">
                 <div>
-                    <p class="eyebrow">Рабочее пространство</p>
+                    <p class="eyebrow"><?= esc($personal['display_name'] ?? $personal['profile_name'] ?? 'Рабочее пространство') ?></p>
+                    <?php if (! empty($personal['avatar'])): ?><img src="<?= site_url('settings/avatar') ?>" width="32" height="32" alt=""><?php endif; ?>
                     <h1><?= esc($pageTitle ?? 'CRM преподавателя') ?></h1>
                 </div>
                 <form method="post" action="<?= site_url('auth/logout') ?>">

@@ -55,10 +55,15 @@ class Preparations extends BaseController
             ->where('direction_id',$directionId)->where('exam_year',$year)->where('status','active')->countAllResults();
         if($duplicate) return redirect()->back()->withInput()->with('error','У ученика уже есть активная подготовка по этому предмету, направлению и году.');
 
-        $db->table('preparations')->insert(['student_id'=>$studentId,'subject_id'=>$subjectId,'direction_id'=>$directionId,
-            'exam_year'=>$year,'format'=>$this->request->getPost('format'),'status'=>'active',
-            'started_at'=>$this->request->getPost('started_at')?:null,'created_by'=>(int)session('user_id')]);
-        return redirect()->to(site_url('teacher/preparations/'.$db->insertID()))->with('success','Подготовка создана.');
+        $id = FinanceStore::connect($db)->transaction(function () use ($db,$studentId,$subjectId,$directionId,$year): int {
+            $db->table('preparations')->insert(['student_id'=>$studentId,'subject_id'=>$subjectId,'direction_id'=>$directionId,
+                'exam_year'=>$year,'format'=>$this->request->getPost('format'),'status'=>'active',
+                'started_at'=>$this->request->getPost('started_at')?:null,'created_by'=>(int)session('user_id')]);
+            $id = (int) $db->insertID();
+            $this->recordEvent('preparations','created',$id);
+            return $id;
+        });
+        return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Подготовка создана.');
     }
 
     public function show(int $id)
@@ -103,9 +108,13 @@ class Preparations extends BaseController
         if(!in_array($status,['active','paused','completed','archived'],true))
             return redirect()->to(site_url('teacher/preparations/'.$id))->with('error','Недопустимый статус.');
         $db=db_connect();
-        $db->table('preparations p')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)->update([
-            'status'=>$status,'ended_at'=>in_array($status,['completed','archived'],true)?gmdate('Y-m-d'):null,
-            'archived_at'=>$status==='archived'?gmdate('Y-m-d H:i:s'):null]);
+        FinanceStore::connect($db)->transaction(function () use ($db,$id,$status): void {
+            $before = $this->owned($id);
+            $db->table('preparations p')->where('p.id',$id)->where(Ownership::preparation('p',$this->teacher()),null,false)->update([
+                'status'=>$status,'ended_at'=>in_array($status,['completed','archived'],true)?gmdate('Y-m-d'):null,
+                'archived_at'=>$status==='archived'?gmdate('Y-m-d H:i:s'):null]);
+            $this->recordEvent('preparations','status_changed',$id,['status'=>$before['status']],['status'=>$status]);
+        });
         return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Статус изменён.');
     }
 
@@ -121,8 +130,11 @@ class Preparations extends BaseController
         if($name===''||mb_strlen($name)>150||($color!==null&&!preg_match('/^#[0-9A-Fa-f]{6}$/',$color))||($limit!==null&&$limit<1))
             return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('error','Проверьте название, цвет и лимит группы.');
 
-        $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
-            'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
+        FinanceStore::connect($db)->transaction(function () use ($db,$prep,$name,$color,$limit): void {
+            $db->table('student_groups')->insert(['teacher_id'=>$this->teacher(),'subject_id'=>$prep['subject_id'],'direction_id'=>$prep['direction_id'],
+                'exam_year'=>$prep['exam_year'],'name'=>$name,'color'=>$color,'max_members'=>$limit,'status'=>'forming']);
+            $this->recordEvent('groups','group_created',(int) $db->insertID());
+        });
         return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
     }
 
@@ -156,6 +168,7 @@ class Preparations extends BaseController
         $db->table('group_memberships')->insert(['group_id'=>$groupId,'preparation_id'=>$studentPrepId,
             'student_id'=>$studentPrep['student_id'],'status'=>'active','joined_at'=>$this->membershipTimestamp(),
             'created_by'=>(int)session('user_id')]);
+        $this->recordEvent('groups','member_added',$groupId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик добавлен в общую группу.');
     }
 
@@ -196,6 +209,7 @@ class Preparations extends BaseController
         $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
             'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
             'created_by'=>(int)session('user_id')]);
+        $this->recordEvent('groups','member_moved',$targetId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
     }
 
@@ -218,7 +232,16 @@ class Preparations extends BaseController
             ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
             return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
         $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
+        $this->recordEvent('groups','membership_ended',$membershipId);
         return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Участие завершено, история сохранена.');
+    }
+
+    private function recordEvent(string $category, string $action, int $object, ?array $before = null, ?array $after = null): void
+    {
+        $db = db_connect();
+        if ($db->tableExists('system_events')) {
+            (new \App\Libraries\System\Events($db))->record($this->teacher(),$this->teacher(),$category,$action,$object,$before,$after);
+        }
     }
 
     private function teacher(): int

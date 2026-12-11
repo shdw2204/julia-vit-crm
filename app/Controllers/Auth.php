@@ -3,7 +3,6 @@
 namespace App\Controllers;
 
 use App\Libraries\Notifications\NotificationStore;
-use Config\Services;
 
 class Auth extends BaseController
 {
@@ -30,15 +29,18 @@ class Auth extends BaseController
             return view('auth/register', ['error' => 'Не удалось создать аккаунт. Проверьте email или войдите.']);
         }
 
-        $registrationOwner = filter_var(env('registration.teacherOwner', ''), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-        $teacher = $registrationOwner ? $db->table('users')->select('id')
-            ->where(['id'=>$registrationOwner,'role'=>'teacher','status'=>'active'])->get()->getRowArray() : null;
+        $owner = (new \App\Libraries\System\Settings($db))->registrationOwner();
+        $teacher = $owner === null ? null : ['id'=>$owner];
         if (! $teacher) {
             return view('auth/register', ['error' => 'Регистрация временно недоступна.']);
         }
 
         $db->transBegin();
         try {
+            if ($db->query("SELECT id FROM users WHERE id=? AND role='teacher' AND status='active' FOR SHARE",
+                [$owner])->getRowArray() === null) {
+                throw new \DomainException('Registration unavailable.');
+            }
             $db->table('users')->insert([
                 'email' => $email,
                 'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
@@ -55,6 +57,9 @@ class Auth extends BaseController
                 'created_by' => (int) $teacher['id'],
             ]);
 
+            if ($db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($db))->record($owner,$userId,'registration','registered',$userId);
+            }
             $rawToken = bin2hex(random_bytes(32));
             $db->table('auth_tokens')->insert([
                 'user_id' => $userId,
@@ -78,7 +83,7 @@ class Auth extends BaseController
             ]);
         } catch (\Throwable $e) {
             $db->transRollback();
-            log_message('error', 'Registration failed: {message}', ['message' => $e->getMessage()]);
+            log_message('error', 'Registration failed.');
             return view('auth/register', ['error' => 'Не удалось завершить регистрацию. Попробуйте позже.']);
         }
     }
@@ -180,7 +185,9 @@ class Auth extends BaseController
     {
         if ($this->request->getMethod() === 'POST') {
             $email = mb_strtolower(trim((string) $this->request->getPost('email')));
-            $user = db_connect()->table('users')->where('email', $email)->get()->getRowArray();
+            $db = db_connect();
+            $allowed = (new \App\Libraries\System\Security($db))->allow('request',$this->request->getIPAddress(),$email);
+            $user = $allowed ? $db->table('users')->where('email', $email)->get()->getRowArray() : null;
             if ($user && $user['status'] === 'active' && $user['email_verified_at'] !== null) {
                 $token = bin2hex(random_bytes(32));
                 db_connect()->table('auth_tokens')->insert([
@@ -202,9 +209,10 @@ class Auth extends BaseController
     public function resetPassword(string $token)
     {
         $db = db_connect();
-        $row = $db->table('auth_tokens')->where('token_hash', hash('sha256', $token))
+        $allowed = (new \App\Libraries\System\Security($db))->allow('redeem',$this->request->getIPAddress());
+        $row = $allowed && preg_match('/^[a-f0-9]{64}$/D',$token) ? $db->table('auth_tokens')->where('token_hash', hash('sha256', $token))
             ->where('purpose', 'password_reset')->where('consumed_at', null)
-            ->where('expires_at >', gmdate('Y-m-d H:i:s'))->get()->getRowArray();
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))->get()->getRowArray() : null;
 
         if (! $row) {
             return view('auth/message', ['title' => 'Ссылка недействительна', 'message' => 'Запросите новую ссылку восстановления.']);
@@ -240,6 +248,9 @@ class Auth extends BaseController
             $db->table('auth_tokens')->where(['user_id'=>$row['user_id'],'purpose'=>'password_reset','consumed_at'=>null])
                 ->update(['consumed_at'=>$now]);
             $db->table('user_sessions')->where(['user_id'=>$row['user_id'],'revoked_at'=>null])->update(['revoked_at'=>$now]);
+            if ($db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($db))->record((int) $row['user_id'],(int) $row['user_id'],'security','password_recovered');
+            }
             $store->publish([(int) $row['user_id']], 'password-reset:' . $row['id'], 'security',
                 'Пароль аккаунта изменён', 'Если это сделали не вы, обратитесь к администратору CRM.', 'sessions', critical: true);
             return true;
@@ -272,14 +283,20 @@ class Auth extends BaseController
             'logged_in' => true,
         ]);
         $sid = session_id();
-        db_connect()->table('user_sessions')->insert([
-            'user_id' => $user['id'],
-            'session_token_hash' => hash('sha256', $sid),
-            'ip_address' => $this->request->getIPAddress(),
-            'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
-            'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
-        ]);
-        db_connect()->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
+        $db = db_connect();
+        (new NotificationStore($db))->transaction(function () use ($db,$user,$sid): void {
+            $db->table('user_sessions')->insert([
+                'user_id' => $user['id'],
+                'session_token_hash' => hash('sha256', $sid),
+                'ip_address' => $this->request->getIPAddress(),
+                'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
+            ]);
+            $db->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
+            if ($db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($db))->record((int) $user['id'],(int) $user['id'],'security','signed_in');
+            }
+        });
         return redirect()->to(site_url('/'));
     }
 
@@ -300,12 +317,7 @@ class Auth extends BaseController
 
     private function sendEmail(string $email, string $subject, string $message): void
     {
-        $mailer = Services::email();
-        $mailer->setTo($email);
-        $mailer->setFrom((string) env('email.fromEmail'), (string) env('email.fromName', 'Julia Vit CRM'));
-        $mailer->setSubject($subject);
-        $mailer->setMessage(nl2br(esc($message)));
-        if (! $mailer->send()) {
+        if ((new \App\Libraries\System\Mail())->send($email,$subject,$message,true) !== 'sent') {
             log_message('error', 'Authentication email delivery failed.');
         }
     }

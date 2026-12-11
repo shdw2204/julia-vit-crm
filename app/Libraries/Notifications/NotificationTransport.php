@@ -11,11 +11,6 @@ final class NotificationTransport
     public function __invoke(string $channel, array $recipient, array $messages, string $key): string
     {
         if ($channel === 'email') {
-            $mailer = Services::email(null, false);
-            $from = (string) env('email.fromEmail');
-            if ($from === '') {
-                return 'retry';
-            }
             // Linked CRM objects still require an authenticated account.
             $title = count($messages) === 1 ? $recipient['title'] : 'Уведомления Julia Vit CRM';
             $text = [];
@@ -23,13 +18,11 @@ final class NotificationTransport
                 $path = NotificationStore::link($row, $row['user_role'] === 'teacher') ?? 'notifications';
                 $text[] = $row['title'] . "\n" . $row['message'] . "\n" . site_url($path);
             }
-            $mailer->setFrom($from, (string) env('email.fromName', 'Julia Vit CRM'));
-            $mailer->setTo($recipient['email']);
-            $mailer->setSubject($title);
-            $mailer->setMailType('text');
-            $mailer->setMessage(implode("\n\n", $text));
-            // SMTP can report a failure after acceptance. Avoid an automatic duplicate in this case.
-            return $mailer->send() ? 'sent' : 'uncertain';
+            return (new \App\Libraries\System\Mail())->send($recipient['email'],$title,implode("\n\n",$text),(bool) $recipient['critical']);
+        }
+
+        if (! (new \App\Libraries\System\Settings(db_connect()))->global()['webhook_enabled']) {
+            return 'failed';
         }
 
         $url = (string) env('notifications.webhookUrl');
