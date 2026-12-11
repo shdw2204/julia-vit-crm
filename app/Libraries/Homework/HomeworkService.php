@@ -439,6 +439,10 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
                 throw PageNotFoundException::forPageNotFound();
             }
             $this->update('homework_files', $file, ['removed_at' => $this->now()]);
+            if ($this->db->tableExists('system_events')) {
+                (new \App\Libraries\System\Events($this->db))->record($teacher,$teacher,'files','archived',$file,null,
+                    ['source'=>'homework']);
+            }
             $this->update('homework_assignments', $assignment, ['version' => (int) $task['version'] + 1, 'updated_at' => $this->now()]);
             $this->record($assignment, $teacher, 'material_removed', details: ['file_id' => $file]);
         });

@@ -44,6 +44,18 @@ if ($security->allow('request','192.0.2.2','synthetic@example.test')) {
     throw new RuntimeException('Recovery account cap did not hold across IP addresses.');
 }
 $queue = new BackupQueue($db);
+$otherConnection = Database::connect(null,false);
+$queue->locked(function () use ($otherConnection): void {
+    try {
+        (new BackupQueue($otherConnection))->request(1);
+        throw new RuntimeException('An independent connection took the backup lock.');
+    } catch (DomainException) {
+        if ($otherConnection->table('system_backups')->countAllResults() !== 0) {
+            throw new RuntimeException('Backup lock rejection changed the queue.');
+        }
+    }
+});
+$otherConnection->close();
 $queue->request(1);
 try {
     $queue->request(1);

@@ -57,7 +57,7 @@ final class SystemSettings extends BaseController
         return view('system/settings', [
             'pageTitle'=>'Настройки','section'=>$section,'sections'=>$sections,'values'=>$values,'version'=>$scope['version'],
             'fields'=>$section === 'profile' ? Settings::PERSONAL : (Settings::GLOBAL[$section] ?? []),
-            'sessions'=>$section === 'account' ? (new Security($db))->sessions($actor) : [],
+            'sessions'=>$section === 'account' ? (new Security($db))->sessions($actor,session_id()) : [],
             'audit'=>$audit,'files'=>$files,'operator'=>$operator,'zones'=>UserTimeZone::names(),
             'backups'=>$section === 'backups' ? $db->table('system_backups')->orderBy('id','DESC')->get(50)->getResultArray() : [],
             'externalStatus'=>$section === 'integrations' ? $db->table('notification_delivery_log l')
@@ -81,6 +81,9 @@ final class SystemSettings extends BaseController
                 if (($input['action'] ?? '') === 'revoke') {
                     $security->revoke($actor,(int) ($input['session'] ?? 0),session_id());
                 } else {
+                    if (! $security->allow('password_change',$this->request->getIPAddress(),(string) $actor)) {
+                        throw new DomainException('Лимит попыток смены пароля исчерпан.');
+                    }
                     $security->changePassword($actor,(string) ($input['current'] ?? ''),(string) ($input['next'] ?? ''),
                         (string) ($input['confirmation'] ?? ''),session_id());
                 }
@@ -161,7 +164,11 @@ final class SystemSettings extends BaseController
     {
         $db = db_connect();
         $this->authorize(new Settings($db),'backups');
-        $path = (new \App\Libraries\System\BackupQueue($db))->download($this->actor(),$id);
+        try {
+            $path = (new \App\Libraries\System\BackupQueue($db))->download($this->actor(),$id);
+        } catch (DomainException $error) {
+            return $this->response->setStatusCode(409)->setBody(esc($error->getMessage()));
+        }
         return $this->response->download($path,null)->setFileName("crm-$id.tar.gpg")
             ->setHeader('Cache-Control','private, no-store')->setHeader('X-Content-Type-Options','nosniff');
     }

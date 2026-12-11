@@ -22,21 +22,21 @@ final class FileCatalog
         $scope = $teacher ? Ownership::homework('a',$actor)." AND (f.attempt_id IS NULL OR v.submitted_at IS NOT NULL)"
             : "a.status<>'draft' AND EXISTS (SELECT 1 FROM homework_recipients r JOIN students s ON s.id=r.student_id
                 WHERE r.assignment_id=a.id AND s.user_id=$actor AND (f.attempt_id IS NULL OR v.recipient_id=r.id))";
-        $homework = "SELECT DISTINCT 'homework' AS source,f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,
+        $homework = "SELECT DISTINCT 'homework' AS source,f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,facts.uploaded_at,
              CONCAT('homework/files/',f.id) AS path
             FROM homework_files f JOIN homework_assignments a ON a.id=f.assignment_id
             LEFT JOIN homework_attempts v ON v.id=f.attempt_id
             LEFT JOIN private_file_facts facts ON facts.source='homework' AND facts.file_id=f.id
             WHERE f.removed_at IS NULL AND ($scope) AND f.display_name LIKE ? ESCAPE '!'";
         if ($teacher) {
-            $learning = "SELECT DISTINCT 'learning',f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,
+            $learning = "SELECT DISTINCT 'learning',f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,facts.uploaded_at,
                 CONCAT('teacher/learning/program/',p.id) AS path
                 FROM learning_files f JOIN learning_node_files n ON n.file_id=f.id
                 JOIN learning_versions v ON v.id=n.version_id JOIN learning_programs p ON p.id=v.program_id
                 LEFT JOIN private_file_facts facts ON facts.source='learning' AND facts.file_id=f.id
                 WHERE f.teacher_id=$actor AND p.teacher_id=$actor AND f.display_name LIKE ? ESCAPE '!'";
         } else {
-            $learning = "SELECT DISTINCT 'learning',f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,
+            $learning = "SELECT DISTINCT 'learning',f.id,f.display_name,f.mime_type,f.byte_count,facts.sha256,facts.uploaded_at,
                 CONCAT('student/learning/plan/',a.id,'/topic/',n.node_key) AS path
                 FROM learning_assignments a JOIN students s ON s.id=a.student_id
                 JOIN learning_node_files n ON n.version_id=a.version_id JOIN learning_files f ON f.id=n.file_id

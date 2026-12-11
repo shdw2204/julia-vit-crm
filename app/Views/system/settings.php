@@ -73,7 +73,7 @@
         <h3>Активные сеансы</h3>
         <?php foreach ($sessions as $row): ?>
             <p>Последняя активность <?= esc($row['last_seen_at'] ?? '—') ?> UTC</p>
-            <?php if (hash_equals($row['session_token_hash'],hash('sha256',session_id()))): ?><p>Текущий сеанс</p>
+            <?php if ($row['is_current']): ?><p>Текущий сеанс</p>
             <?php else: ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="revoke">
                     <input type="hidden" name="session" value="<?= (int) $row['id'] ?>"><button class="button secondary">Завершить сеанс</button>

@@ -21,7 +21,7 @@ final class CreateSystemModule extends Migration
             'auth_recovery_limits' => 'bucket BINARY(32) NOT NULL, window_start BIGINT UNSIGNED NOT NULL,
                 hits INT UNSIGNED NOT NULL, PRIMARY KEY (bucket,window_start), INDEX expiry (window_start)',
             'private_file_facts' => 'source ENUM("homework","learning") NOT NULL, file_id BIGINT UNSIGNED NOT NULL,
-                sha256 CHAR(64) CHARACTER SET ascii NOT NULL, uploaded_by BIGINT UNSIGNED NULL,
+                sha256 CHAR(64) CHARACTER SET ascii NOT NULL, uploaded_by BIGINT UNSIGNED NULL, uploaded_at DATETIME(6) NULL,
                 PRIMARY KEY (source,file_id)',
             'system_backups' => 'id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, requested_by BIGINT UNSIGNED NOT NULL,
                 status ENUM("queued","running","created","verified","restored","restore_failed","failed") NOT NULL,

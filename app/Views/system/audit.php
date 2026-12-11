@@ -3,6 +3,7 @@ $displayFormat = (new \App\Libraries\System\Settings(db_connect()))->display((in
 $timestampFormat = $displayFormat['date_format'].' '.$displayFormat['time_format'];
 ?>
 <form method="get" class="form-grid">
+    <?php if (is_string($audit['filters']['source'] ?? null)): ?><input type="hidden" name="source" value="<?= esc($audit['filters']['source'],'attr') ?>"><?php endif; ?>
     <?php foreach (['from'=>'От (UTC)','through'=>'По (UTC)','category'=>'Категория','action'=>'Действие','actor_id'=>'Инициатор','object_id'=>'Объект','q'=>'Поиск'] as $key=>$label): ?>
         <label><?= esc($label) ?><input name="<?= esc($key,'attr') ?>" type="<?= in_array($key,['from','through'],true) ? 'date' : 'text' ?>" value="<?= esc(is_string($audit['filters'][$key] ?? null) ? $audit['filters'][$key] : '','attr') ?>"></label>
     <?php endforeach; ?>

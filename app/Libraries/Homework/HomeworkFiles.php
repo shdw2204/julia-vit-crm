@@ -41,8 +41,8 @@ final class HomeworkFiles
         $events = new \App\Libraries\System\Events($db);
         $hash = $available ? hash_file('sha256',$path) : false;
         if ($hash !== false) {
-            $db->query('INSERT INTO private_file_facts(source,file_id,sha256,uploaded_by) VALUES (?,?,?,?)
-                ON DUPLICATE KEY UPDATE file_id=file_id',[$source,$id,$hash,$upload ? $actor : null]);
+            $db->query('INSERT INTO private_file_facts(source,file_id,sha256,uploaded_by,uploaded_at) VALUES (?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE file_id=file_id',[$source,$id,$hash,$upload ? $actor : null,$upload ? gmdate('Y-m-d H:i:s') : null]);
             $known = $db->table('private_file_facts')->where(['source'=>$source,'file_id'=>$id])->get()->getRowArray();
             if ($known !== null && hash_equals($known['sha256'],$hash)) {
                 $events->record($owner,$actor,'files',$upload ? 'uploaded' : 'downloaded',$id,null,

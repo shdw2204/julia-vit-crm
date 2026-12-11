@@ -35,7 +35,10 @@ final class Audit
         $sources[] = "SELECT l.id,l.occurred_at,l.actor_id,'finance',l.kind,COALESCE(l.package_id,l.payment_id,l.preparation_id),
             NULL,JSON_OBJECT('amount_cents',l.amount_cents,'lessons',l.lesson_count)
             FROM finance_ledger l WHERE $finance";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'calendar',h.action,h.entity_id,NULL,NULL FROM calendar_history h
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'calendar',h.action,h.entity_id,
+            JSON_OBJECT('status',JSON_EXTRACT(h.before_state,'$.status'),'starts_at',JSON_EXTRACT(h.before_state,'$.starts_at')),
+            JSON_OBJECT('status',JSON_EXTRACT(h.after_state,'$.status'),'starts_at',JSON_EXTRACT(h.after_state,'$.starts_at'))
+            FROM calendar_history h
             WHERE (h.actor_id IS NULL OR h.actor_id=$actor) AND (
                 (h.entity_type='entry' AND EXISTS (SELECT 1 FROM calendar_entries ce WHERE ce.id=h.entity_id AND ($lesson)))
                 OR (h.entity_type='series' AND EXISTS (SELECT 1 FROM calendar_series cs WHERE cs.id=h.entity_id AND ($series)))
@@ -78,12 +81,23 @@ final class Audit
                 $args[] = $value;
             }
         }
+        if (in_array($filters['source'] ?? '', ['homework','learning'],true)) {
+            $where[] = "category='files' AND JSON_UNQUOTE(JSON_EXTRACT(after_state,'$.source'))=?";
+            $args[] = $filters['source'];
+        }
         if (is_string($search = $filters['q'] ?? null) && $search !== '' && mb_strlen($search) <= 64) {
             $where[] = "CONCAT(category,' ',action,' ',COALESCE(object_id,'')) LIKE ? ESCAPE '!'";
             $args[] = '%'.$this->db->escapeLikeString($search).'%';
         }
         $condition = $where === [] ? '' : ' WHERE '.implode(' AND ',$where);
-        $source = implode(' UNION ALL ',$this->sources($actor,$teacher,$operator));
+        $source = implode(' UNION ALL ',array_map(static fn (string $sql): string =>
+            "SELECT id,at,actor_id,
+                CONVERT(category USING utf8mb4) COLLATE utf8mb4_0900_ai_ci AS category,
+                CONVERT(action USING utf8mb4) COLLATE utf8mb4_0900_ai_ci AS action,object_id,
+                CONVERT(before_state USING utf8mb4) COLLATE utf8mb4_0900_ai_ci AS before_state,
+                CONVERT(after_state USING utf8mb4) COLLATE utf8mb4_0900_ai_ci AS after_state
+             FROM ($sql) AS source_rows (id,at,actor_id,category,action,object_id,before_state,after_state)",
+            $this->sources($actor,$teacher,$operator)));
         return $this->db->query("SELECT * FROM ($source) audit$condition
             ORDER BY at DESC,category DESC,id DESC LIMIT $limit OFFSET $offset",$args)->getResultArray();
     }

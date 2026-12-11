@@ -62,11 +62,12 @@ final class Security
         });
     }
 
-    public function sessions(int $user): array
+    public function sessions(int $user, string $current): array
     {
-        return $this->db->table('user_sessions')->select('id,last_seen_at,expires_at,session_token_hash')
-            ->where(['user_id'=>$user,'revoked_at'=>null])->where('expires_at >',gmdate('Y-m-d H:i:s'))
-            ->orderBy('id','DESC')->get(100)->getResultArray();
+        $rows = $this->db->query('SELECT id,last_seen_at,expires_at,session_token_hash=? AS is_current
+            FROM user_sessions WHERE user_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()
+            ORDER BY id DESC LIMIT 100',[hash('sha256',$current),$user])->getResultArray();
+        return $rows;
     }
 
     public function revoke(int $user, int $id, string $session): void

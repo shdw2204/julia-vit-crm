@@ -18,7 +18,7 @@ final class Events
     {
         $allowed = Settings::DEFAULTS;
         if ($category !== 'settings') {
-            $allowed = array_flip(['source','result','sha256','byte_count']);
+            $allowed = array_flip(['source','result','status','sha256','byte_count']);
         }
         if (! $this->db->table('system_events')->insert([
             'owner_id'=>$owner,'actor_id'=>$actor,'category'=>$category,'action'=>$action,'object_id'=>$object,

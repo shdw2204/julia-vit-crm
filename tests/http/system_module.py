@@ -29,8 +29,10 @@ assert 'Synthetic personal profile' not in request(teacher,'settings/audit?categ
 assert 'Synthetic personal profile' in request(student,'settings/audit?category=settings')[0]
 assert 'crm-audit.csv' in request(student,'settings/audit.csv?category=settings')[1].get('Content-Disposition','')
 request(student,'settings/branding',404)
-request(teacher,'settings/storage')
-request(student,'settings/storage')
+assert 'material.txt' in request(teacher,'settings/storage?source=homework')[0]
+assert 'material.txt' in request(student,'settings/storage?source=homework')[0]
+assert 'material.txt' not in request(foreign,'settings/storage?source=homework')[0]
+assert 'downloaded' in request(teacher,'settings/audit?category=files&source=learning')[0]
 form, _ = request(teacher,'settings/mail')
 post(teacher,'settings/mail',form,{'action':'test','address':'forbidden@example.test'})
 assert 'Укажите разрешённый адрес' in request(teacher,'settings/mail')[0]
