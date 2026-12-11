@@ -234,7 +234,8 @@ form, _ = request(teacher,student_payment)
 action('confirm',form,id=student_payment.rsplit('/',1)[1])
 assert analytics_metrics('&student=10')['Финансы','Поступления с корректировками'] == '25,07 ₽'
 body, _ = request(teacher,'teacher/analytics/student/10?'+params,contains='Платежи выбранного ученика')
-assert root+student_payment in body and root+payment not in body
+links = re.findall(r'href="([^"]+)"',unescape(body))
+assert root+student_payment in links and root+payment not in links, links
 print('OK: analytics ledger cents, receipt and allocation separation, return, reversal, correction, voided package and student receipt')
 
 former_session = browser()
