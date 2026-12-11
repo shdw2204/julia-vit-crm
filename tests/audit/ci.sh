@@ -65,7 +65,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications homework ownership final; do
+for suffix in bootstrap calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -116,6 +116,22 @@ find app public tests scripts -name '*.php' -print0 | xargs -0 -n1 "$php_bin" -l
 "$php_bin" -l spark >> "$scratch/lint"
 echo "PHP lint passed for $(wc -l < "$scratch/lint") files." >> "$raw"
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_TEST_PASSWORD"
+
+env_for bootstrap
+migrate
+CRM_TEACHER_EMAIL='first-bootstrap@example.test' CRM_TEACHER_PASSWORD="$CRM_CI_TEST_PASSWORD" \
+    "$php_bin" spark crm:create-teacher >> "$raw" 2>&1 &
+first_bootstrap=$!
+CRM_TEACHER_EMAIL='second-bootstrap@example.test' CRM_TEACHER_PASSWORD="$CRM_CI_TEST_PASSWORD" \
+    "$php_bin" spark crm:create-teacher >> "$raw" 2>&1 &
+second_bootstrap=$!
+first_result=0
+second_result=0
+wait "$first_bootstrap" || first_result=$?
+wait "$second_bootstrap" || second_result=$?
+[[ "$first_result:$second_result" == 0:1 || "$first_result:$second_result" == 1:0 ]]
+[[ "$(sql "SELECT COUNT(*) FROM users WHERE role='teacher' AND status='active'" -BN "$db_name")" == 1 ]]
+echo 'OK: concurrent initial provisioning creates one teacher in a clean synthetic database.' >> "$raw"
 
 env_for calendar
 app spark list
