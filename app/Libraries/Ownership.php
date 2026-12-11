@@ -13,7 +13,7 @@ final class Ownership
     {
     }
 
-    /** Aliases are supplied exclusively by application queries. */
+    /** SQL aliases and qualified owner expressions come exclusively from application queries. */
     public static function preparation(string $alias, int|string $teacher): string
     {
         return "$alias.created_by=$teacher AND EXISTS (
@@ -34,6 +34,7 @@ final class Ownership
         $group = self::group('own_sg', $teacher);
         $root = "COALESCE($alias.root_series_id,$alias.id)";
         return "$alias.teacher_id=$teacher
+            AND EXISTS (SELECT 1 FROM users own_series_teacher WHERE own_series_teacher.id=$teacher AND own_series_teacher.role='teacher')
             AND EXISTS (SELECT 1 FROM calendar_series own_root WHERE own_root.id=$root AND own_root.root_series_id IS NULL
                 AND own_root.teacher_id=$teacher AND (own_root.preparation_id <=> $alias.preparation_id)
                 AND (own_root.group_id <=> $alias.group_id))
@@ -60,7 +61,13 @@ final class Ownership
             AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND ($series)
                 AND (own_series.preparation_id <=> $alias.preparation_id) AND (own_series.group_id <=> $alias.group_id)))
             AND NOT EXISTS (SELECT 1 FROM calendar_participants own_part JOIN preparations own_pprep ON own_pprep.id=own_part.preparation_id
-                WHERE own_part.entry_id=$alias.id AND (own_part.student_id<>own_pprep.student_id OR NOT ($participant)))";
+                WHERE own_part.entry_id=$alias.id AND (
+                    own_part.student_id<>own_pprep.student_id OR NOT ($participant)
+                    OR ($alias.preparation_id IS NOT NULL AND own_part.preparation_id<>$alias.preparation_id)
+                    OR (own_part.membership_id IS NOT NULL AND NOT EXISTS (
+                        SELECT 1 FROM group_memberships own_frozen WHERE own_frozen.id=own_part.membership_id
+                            AND own_frozen.group_id=$alias.group_id AND own_frozen.preparation_id=own_part.preparation_id
+                            AND own_frozen.student_id=own_part.student_id))))";
     }
 
     public static function homework(string $alias, int|string $teacher): string

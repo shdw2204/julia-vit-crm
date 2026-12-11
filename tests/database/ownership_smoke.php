@@ -97,10 +97,15 @@ $db->table('finance_checks')->insert(['checked_at'=>'2026-01-02 00:00:00',
         'slot_costs'=>['rows'=>$slotRows,'more'=>true], 'slot_links'=>['rows'=>array_reverse($slotRows),'more'=>true]], JSON_THROW_ON_ERROR)]);
 $ownIssues = $firstRead->latestCheck()['issues'];
 $otherIssues = $secondRead->latestCheck()['issues'];
+$coordinates = static fn (array $rows): array => array_map(
+    static fn (array $row): array => [(int) $row['package_id'], (int) $row['slot_no']],
+    $rows,
+);
 if (array_map('intval',array_column($ownIssues['receipts'],'id')) !== [$payment] || isset($otherIssues['receipts'])
-    || $ownIssues['slot_costs'] !== array_slice($slotRows,0,2)
-    || $ownIssues['slot_links'] !== array_reverse(array_slice($slotRows,0,2))
-    || $otherIssues['slot_costs'] !== [$slotRows[2]] || $otherIssues['slot_links'] !== [$slotRows[2]]) {
+    || $coordinates($ownIssues['slot_costs']) !== [[$package,2],[$package,3]]
+    || $coordinates($ownIssues['slot_links']) !== [[$package,3],[$package,2]]
+    || $coordinates($otherIssues['slot_costs']) !== [[$otherPackage,1]]
+    || $coordinates($otherIssues['slot_links']) !== [[$otherPackage,1]]) {
     throw new RuntimeException('Slot diagnostics must use package_id, retain slot numbers and conceal mixed or foreign packages.');
 }
 echo "OK: slot costs and links filter by package_id, preserve individual slots and conceal mixed payments and sample metadata.\n";
@@ -211,6 +216,7 @@ echo "OK: mixed owners, unknown owners and nested roots block all related series
 
 $events = new App\Libraries\Notifications\NotificationEvents($notice);
 $notice->savePreferences(2,['lesson'=>['internal'=>'1','email'=>'1','external'=>'1']],'','');
+$deliveryCases = [];
 foreach (['confirmed','cancelled'] as $status) {
     foreach (['valid','unknown','mixed'] as $kind) {
         $db->table('calendar_entries')->insert([
@@ -248,10 +254,18 @@ foreach (['confirmed','cancelled'] as $status) {
         $deliveryCases[$id] = $published;
     }
 }
-foreach ($notice->history(2,'lesson','',0) as $row) {
-    if (isset($deliveryCases[$row['object_id']]) && ! $deliveryCases[$row['object_id']]) {
-        throw new RuntimeException('Quarantined notification is visible internally.');
+$shown = array_map('intval',array_column($notice->history(2,'lesson','',0),'object_id'));
+foreach ($deliveryCases as $id=>$allowed) {
+    if (in_array($id,$shown,true) !== $allowed) {
+        throw new RuntimeException('An internal notification does not match lesson eligibility.');
     }
+}
+$validLesson = array_key_first(array_filter($deliveryCases));
+$db->table('notification_inbox')->insert(['user_id'=>3,'event_key'=>hash('sha256','incorrect-binding'),
+    'category'=>'lesson','title'=>'Legacy wrong recipient','message'=>'Historical message','object_type'=>'lesson',
+    'object_id'=>$validLesson,'in_app'=>1,'created_at'=>'2026-01-05 12:00:00']);
+if ($notice->canDeliver((int) $db->insertID(),3)) {
+    throw new RuntimeException('A valid lesson is not sufficient for a wrongly bound recipient.');
 }
 $sent = [];
 $worker = new App\Libraries\Notifications\NotificationWorker($notice,
@@ -279,3 +293,24 @@ if ((int) $cancelled['n'] !== 8 || $db->table('notification_inbox')->where('titl
     throw new RuntimeException('Quarantine failed to retain records and audit rejected delivery.');
 }
 echo "OK: confirmed and cancelled lessons enforce quarantine across internal, email and external channels while personal history stays accessible.\n";
+
+
+// Moving a group lesson is allowed to inform a student from the former roster.
+$formerStart = gmdate('Y-m-d H:i:s',time()-172800);
+$newStart = gmdate('Y-m-d H:i:s',time()+604800);
+$db->table('group_memberships')->where(['group_id'=>25,'preparation_id'=>12,'status'=>'active'])
+    ->update(['status'=>'ended','left_at'=>gmdate('Y-m-d H:i:s',time()-86400)]);
+$db->table('calendar_entries')->insert(['type'=>'lesson','teacher_id'=>1,'group_id'=>25,
+    'title'=>'Historical move scope','starts_at'=>$newStart,'ends_at'=>gmdate('Y-m-d H:i:s',time()+608400),'status'=>'scheduled']);
+$movedId = (int) $db->insertID();
+$moved = $calendar->entry($movedId);
+$former = array_replace($moved,['starts_at'=>$formerStart]);
+$db->table('calendar_history')->insert(['entity_type'=>'entry','entity_id'=>$movedId,'action'=>'rescheduled','actor_id'=>1,
+    'occurred_at'=>gmdate('Y-m-d H:i:s'),'before_state'=>json_encode($former,JSON_THROW_ON_ERROR),'after_state'=>json_encode($moved,JSON_THROW_ON_ERROR)]);
+$historyId = (int) $db->insertID();
+$notice->transaction(fn () => $events->calendar($calendar,$historyId,'rescheduled',$moved,$former));
+$formerStudentNotice = $db->table('notification_inbox')->where(['user_id'=>3,'event_key'=>hash('sha256',"calendar:$historyId")])->get()->getRowArray();
+if ($formerStudentNotice === null || ! $notice->canDeliver((int) $formerStudentNotice['id'],3)) {
+    throw new RuntimeException('A previously assigned student should receive the recorded reschedule.');
+}
+echo "OK: validated lesson delivery rejects a wrongly bound student and keeps a legitimate reschedule recipient.\n";

@@ -155,9 +155,32 @@ final class NotificationStore
         return "$alias.type='lesson' AND " . Ownership::lesson($alias,"$alias.teacher_id");
     }
 
+    /** A reschedule can legitimately notify the roster at the former start time. */
+    private static function lessonStudentScope(string $lesson, string $notice, int $user): string
+    {
+        return "EXISTS (SELECT 1 FROM students lesson_student WHERE lesson_student.user_id=$user AND (
+            EXISTS (SELECT 1 FROM calendar_participants frozen
+                WHERE frozen.entry_id=$lesson.id AND frozen.student_id=lesson_student.id)
+            OR ($lesson.status NOT IN ('confirmed','cancelled') AND EXISTS (
+                SELECT 1 FROM preparations direct
+                WHERE direct.id=$lesson.preparation_id AND direct.student_id=lesson_student.id))
+            OR EXISTS (SELECT 1 FROM group_memberships roster
+                WHERE roster.group_id=$lesson.group_id AND roster.student_id=lesson_student.id AND (
+                    ($lesson.status NOT IN ('confirmed','cancelled') AND roster.joined_at<=$lesson.starts_at
+                        AND (roster.left_at IS NULL OR roster.left_at>$lesson.starts_at))
+                    OR EXISTS (SELECT 1 FROM calendar_history moved
+                        WHERE moved.entity_type='entry' AND moved.entity_id=$lesson.id AND moved.action='rescheduled'
+                            AND $notice.event_key=SHA2(CONCAT('calendar:',moved.id),256)
+                            AND roster.joined_at<=CAST(moved.before_state->>'$.starts_at' AS DATETIME)
+                            AND (roster.left_at IS NULL OR roster.left_at>CAST(moved.before_state->>'$.starts_at' AS DATETIME)))
+                ))
+        ))";
+    }
+
     public static function visibleSql(int $user, string $table): string
     {
         $lesson = self::lessonScope('visible_lesson');
+        $lessonStudent = self::lessonStudentScope('visible_lesson',$table,$user);
         $homework = Ownership::homework('visible_homework', $user);
         $payment = FinanceOwnership::payment('visible_payment', $user);
         $package = FinanceOwnership::package('visible_package', $user);
@@ -165,7 +188,7 @@ final class NotificationStore
         return "(CASE WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
             $table.object_type='lesson' AND EXISTS (SELECT 1 FROM calendar_entries visible_lesson
                 WHERE visible_lesson.id=$table.object_id AND ($lesson)
-                AND (NOT ($teacher) OR visible_lesson.teacher_id=$user))
+                AND (CASE WHEN $teacher THEN visible_lesson.teacher_id=$user ELSE ($lessonStudent) END))
             WHEN NOT ($teacher) THEN TRUE
             ELSE CASE $table.object_type
                 WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))

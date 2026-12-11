@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Database\Migrations;
 
-use App\Libraries\Ownership;
 use CodeIgniter\Database\Migration;
 use RuntimeException;
 
@@ -40,10 +39,23 @@ SET e.teacher_id=h.owner
 WHERE (p.created_by=h.owner AND s.created_by=h.owner) OR g.teacher_id=h.owner
 SQL);
         // DISTINCT materializes the invalid family members before the owner column is updated.
-        $this->run("UPDATE calendar_series r JOIN (
-            SELECT DISTINCT candidate.id FROM calendar_series candidate
-            WHERE candidate.teacher_id IS NOT NULL AND NOT (" . Ownership::series('candidate','candidate.teacher_id') . ")
-        ) invalid ON invalid.id=r.id SET r.teacher_id=NULL");
+        $this->run(<<<'SQL'
+UPDATE calendar_series r JOIN (
+    SELECT DISTINCT candidate.id FROM calendar_series candidate
+    LEFT JOIN calendar_series family_root ON family_root.id=COALESCE(candidate.root_series_id,candidate.id)
+    WHERE candidate.teacher_id IS NOT NULL AND (
+        family_root.id IS NULL OR family_root.root_series_id IS NOT NULL
+        OR NOT (family_root.teacher_id <=> candidate.teacher_id)
+        OR NOT (family_root.preparation_id <=> candidate.preparation_id)
+        OR NOT (family_root.group_id <=> candidate.group_id)
+        OR EXISTS (SELECT 1 FROM calendar_series version WHERE version.root_series_id=family_root.id AND (
+            NOT (version.teacher_id <=> candidate.teacher_id)
+            OR NOT (version.preparation_id <=> candidate.preparation_id)
+            OR NOT (version.group_id <=> candidate.group_id)
+            OR EXISTS (SELECT 1 FROM calendar_series nested WHERE nested.root_series_id=version.id)))
+    )
+) invalid ON invalid.id=r.id SET r.teacher_id=NULL
+SQL);
         $this->run(<<<'SQL'
 UPDATE calendar_entries e
 LEFT JOIN (SELECT entity_id, MIN(actor_id) AS owner, COUNT(DISTINCT actor_id) AS owners, COUNT(*) AS events, COUNT(actor_id) AS actors FROM calendar_history
@@ -59,7 +71,11 @@ WHERE (h.entity_id IS NULL OR (h.owners=1 AND h.events=h.actors))
   AND (e.confirmed_by IS NULL OR e.confirmed_by=u.id)
   AND (e.type<>'lesson' OR (p.created_by=u.id AND s.created_by=u.id) OR g.teacher_id=u.id)
   AND NOT EXISTS (SELECT 1 FROM calendar_participants c JOIN preparations cp ON cp.id=c.preparation_id
-      JOIN students cs ON cs.id=cp.student_id WHERE c.entry_id=e.id AND (cp.created_by<>u.id OR cs.created_by<>u.id OR c.student_id<>cp.student_id))
+      JOIN students cs ON cs.id=cp.student_id WHERE c.entry_id=e.id AND (
+          cp.created_by<>u.id OR cs.created_by<>u.id OR c.student_id<>cp.student_id
+          OR (e.preparation_id IS NOT NULL AND c.preparation_id<>e.preparation_id)
+          OR (c.membership_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM group_memberships m
+              WHERE m.id=c.membership_id AND m.group_id=e.group_id AND m.preparation_id=c.preparation_id AND m.student_id=c.student_id))))
 SQL);
         $this->run(<<<'SQL'
 UPDATE calendar_work_hours w JOIN (
