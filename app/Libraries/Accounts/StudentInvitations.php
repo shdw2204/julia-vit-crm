@@ -7,6 +7,7 @@ namespace App\Libraries\Accounts;
 use App\Libraries\Notifications\NotificationStore;
 use App\Libraries\System\Events;
 use App\Libraries\System\Mail;
+use App\Libraries\System\Settings;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use DomainException;
@@ -157,8 +158,7 @@ SQL, [hash('sha256', $token)])->getRowArray();
     private function requireRegistration(): void
     {
         // Serialize against changes to the installation-wide registration switch.
-        $settings = $this->db->query('SELECT values_json FROM system_preferences WHERE scope_id=0 FOR SHARE')->getRowArray();
-        if (! (json_decode($settings['values_json'] ?? '{}', true, flags: JSON_THROW_ON_ERROR)['registration_enabled'] ?? true)) {
+        if (! (new Settings($this->db))->registrationEnabledForUpdate()) {
             throw new DomainException('Регистрация временно недоступна.');
         }
     }

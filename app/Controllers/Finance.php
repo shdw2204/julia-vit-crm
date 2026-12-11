@@ -126,9 +126,11 @@ class Finance extends BaseController
         $store = FinanceStore::connect();
         $student = $this->studentId($store);
         if ($student !== null) {
-            $store->db->query(<<<'SQL'
+            $scope = FinanceRead::studentNoticeScope();
+            $store->db->query(<<<SQL
 UPDATE finance_notifications n JOIN preparations p ON p.id=n.preparation_id
-SET n.read_at=? WHERE n.id=? AND p.student_id=? AND n.read_at IS NULL
+JOIN finance_ledger l ON l.id=n.ledger_id
+SET n.read_at=? WHERE n.id=? AND p.student_id=? AND n.read_at IS NULL AND ($scope)
 SQL, [$store->timestamp, $id, $student]);
         }
         return redirect()->to(site_url('student/finance'));

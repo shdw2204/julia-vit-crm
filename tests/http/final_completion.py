@@ -85,6 +85,19 @@ assert 'tampered@example.test' not in accounts
 assert 'Ученик принял приглашение' in request(teacher, 'notifications?category=registration')[0]
 assert 'Existing invited card' in request(teacher, card)[0]
 approval = re.search(r'(teacher/accounts/[0-9]+/approve)"', accounts)[1]
+account = approval.rsplit('/',1)[0]
+post(teacher, account + '/block', accounts, {'reason':'Synthetic review hold'})
+post(teacher, account + '/unblock', request(teacher,'teacher/accounts')[0])
+pending, _ = request(teacher, 'teacher/accounts')
+assert approval in pending and 'Блокировка снята. Заявка ожидает одобрения.' in pending
+post(teacher, card + '/archive', request(teacher,card)[0], {'reason':'Synthetic archive during review'})
+post(teacher, card + '/restore', request(teacher,card)[0])
+post(teacher, account + '/unblock', request(teacher,'teacher/accounts')[0])
+accounts, _ = request(teacher, 'teacher/accounts')
+assert approval in accounts
+page, _ = request(visitor, 'auth/login')
+post(visitor, 'auth/login', page, {'email':'new-invite@example.test','password':password}, status=200)
+request(visitor, 'student/calendar', 302)
 post(teacher, approval, accounts)
 form, _ = request(visitor, 'auth/login')
 post(visitor, 'auth/login', form, {'email': 'new-invite@example.test', 'password': password})
@@ -97,7 +110,7 @@ unlinked, _ = request(teacher, 'teacher/students/32')
 assert 'Регистрация отключена' in unlinked
 post(teacher, 'teacher/students/32/invitation/send', unlinked, {'email': 'unavailable@example.test'})
 assert 'Регистрация временно недоступна' in request(teacher, 'teacher/students/32')[0]
-print('OK: invitation email, resend and rotation, revoke, expired/used links, CSRF, roles and concurrent card binding')
+print('OK: suspension/restoration retained pending approval; invitation email, resend and rotation, revoke, expired/used links, CSRF, roles and concurrent card binding')
 
 week = 'student/calendar?week=2027-03-28'
 html, _ = request(student, week)
@@ -243,3 +256,32 @@ assert 'Оплата подтверждена' in request(student, 'notification
 assert 'Тестовый заказ' in request(student, order)[0]
 assert 'money-test-' in request(student, 'student/finance')[0]
 print('OK: signed minor-unit amounts, verified order ownership, untrusted browser returns, concurrent callbacks and notification')
+
+# The synthetic login process uses the same local mail fixture as the other HTTP scenarios.
+def challenge():
+    client = browser()
+    page, _ = request(client, 'auth/login')
+    post(client, 'auth/login', page, {'email':'teacher@example.test','password':'local-calendar-test-password'})
+    message = BytesParser(policy=policy.default).parsebytes((fixture / 'mail.eml').read_bytes())
+    code = re.search(r'\b[1-9][0-9]{5}\b', message.get_body().get_content())[0]
+    return client, code
+
+
+old, old_code = challenge()
+new, new_code = challenge()
+page, _ = request(old, 'auth/teacher-code')
+post(old, 'auth/teacher-code', page, {'code':old_code}, status=200)
+request(old, 'teacher/accounts', 302)
+page, _ = request(new, 'auth/teacher-code')
+post(new, 'auth/teacher-code', page, {'code':new_code})
+request(new, 'teacher/accounts')
+request(new, 'auth/teacher-code', 302)
+limited, valid_code = challenge()
+for _ in range(5):
+    page, _ = request(limited, 'auth/teacher-code')
+    post(limited, 'auth/teacher-code', page, {'code':'000000'}, status=200)
+page, _ = request(limited, 'auth/teacher-code')
+_, headers = post(limited, 'auth/teacher-code', page, {'code':valid_code})
+assert headers['Location'] == root + 'auth/login'
+request(limited, 'teacher/accounts', 302)
+print('OK: teacher sign-in challenges expire on replacement, are used once and stop after five rejected codes')

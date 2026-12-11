@@ -22,8 +22,8 @@ class CreateTeacher extends BaseCommand
             return EXIT_ERROR;
         }
 
-        if (mb_strlen($password) < 10) {
-            CLI::error('CRM_TEACHER_PASSWORD must contain at least 10 characters.');
+        if (mb_strlen($password) < 10 || strlen($password) > 72 || str_contains($password, "\0")) {
+            CLI::error('CRM_TEACHER_PASSWORD must contain at least 10 characters and at most 72 bytes.');
             return EXIT_ERROR;
         }
 
@@ -60,7 +60,7 @@ class CreateTeacher extends BaseCommand
             return EXIT_SUCCESS;
         } catch (\Throwable $e) {
             $db->transRollback();
-            log_message('error', 'Initial teacher provisioning failed: {message}', ['message' => $e->getMessage()]);
+            log_message('error', 'Initial teacher provisioning failed.');
             CLI::error('Could not create teacher account. Check application logs.');
             return EXIT_ERROR;
         } finally {

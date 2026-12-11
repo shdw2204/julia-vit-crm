@@ -209,7 +209,8 @@ class Students extends BaseController
         }
 
         if (! empty($student['user_id'])) {
-            $db->table('users')->where('id', $student['user_id'])->update(['status' => 'archived', 'archived_at' => $now]);
+            $db->query("UPDATE users SET resume_status=CASE WHEN status IN ('pending','active','rejected') THEN status
+                ELSE resume_status END, status='archived', archived_at=? WHERE id=? AND role='student'", [$now,$student['user_id']]);
             $db->table('user_sessions')->where('user_id', $student['user_id'])
                 ->where('revoked_at', null)->update(['revoked_at' => $now]);
         }
@@ -232,6 +233,12 @@ class Students extends BaseController
         }
 
         $db->transBegin();
+        $student = $db->query("SELECT user_id FROM students WHERE id=? AND created_by=? AND status='archived' FOR UPDATE",
+            [$id,(int) session('user_id')])->getRowArray();
+        if ($student === null) {
+            $db->transRollback();
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error','Карточка уже изменилась.');
+        }
         $db->table('students')->where('id', $id)->update(['status' => 'active', 'archived_at' => null]);
         if (! empty($student['user_id'])) {
             // Student profile restoration does not silently reactivate the login.

@@ -125,7 +125,7 @@ SQL;
             $query->where(FinanceOwnership::package('k', $this->teacher), null, false);
         }
         if ($student !== null) {
-            $query->where('s.id', $student);
+            $query->where('s.id', $student)->where(FinanceOwnership::package('k','s.created_by'),null,false);
         }
         if ($expired) {
             $today = $this->store->db->escape($this->store->today);
@@ -163,14 +163,16 @@ SQL;
 
     public function studentBalances(int $student): array
     {
+        $scope = FinanceOwnership::package('original', 'card.created_by');
         $states = self::packageStatesSql();
         $today = $this->store->today;
         $rows = $this->store->db->query(<<<SQL
 WITH package_states AS ($states)
 SELECT k.preparation_id, COUNT(*) AS remaining
-FROM preparations p JOIN package_states k ON k.preparation_id=p.id
+FROM preparations p JOIN students card ON card.id=p.student_id JOIN package_states k ON k.preparation_id=p.id
+JOIN finance_packages original ON original.id=k.id
 JOIN finance_slots s ON s.package_id=k.id
-WHERE p.student_id=? AND s.active_debit_id IS NULL AND NOT k.frozen
+WHERE p.student_id=? AND ($scope) AND s.active_debit_id IS NULL AND NOT k.frozen
 AND (k.expires_before IS NULL OR k.expires_before>?)
 GROUP BY k.preparation_id
 SQL, [$today, $today, $student, $today])->getResultArray();
@@ -263,6 +265,7 @@ SQL)->getResultArray();
         }
         if ($student !== null) {
             $query->join('preparations p', 'p.id=l.preparation_id')->where('p.student_id', $student)
+                ->where(FinanceOwnership::ledger('l','p.created_by'),null,false)
                 ->whereIn('l.kind', ['debit', 'return', 'freeze', 'thaw', 'extension', 'expiry']);
         }
         return $query->orderBy('l.id', 'DESC')->get(51)->getResultArray();
@@ -287,6 +290,10 @@ SQL)->getResultArray();
         return $this->store->db->table('finance_notifications n')
             ->select('n.*, l.package_id, l.effective_on, l.details')
             ->join('finance_ledger l', 'l.id=n.ledger_id')->join('preparations p', 'p.id=n.preparation_id')
-            ->where('p.student_id', $student)->orderBy('n.read_at')->orderBy('n.id', 'DESC')->get(50)->getResultArray();
+            ->where('p.student_id', $student)->where(self::studentNoticeScope(),null,false)->orderBy('n.read_at')->orderBy('n.id', 'DESC')->get(50)->getResultArray();
+    }
+    public static function studentNoticeScope(): string
+    {
+        return 'l.preparation_id=p.id AND (' . FinanceOwnership::ledger('l','p.created_by') . ')';
     }
 }

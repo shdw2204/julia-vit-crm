@@ -19,7 +19,7 @@ class AuthFilter implements FilterInterface
 
         $user = $db->table('users')
             ->where('id', (int) session('user_id'))
-            ->where('status', 'active')
+            ->where('status', 'active')->where('role', session('user_role'))
             ->get()->getRowArray();
 
         $storedSession = $db->table('user_sessions')

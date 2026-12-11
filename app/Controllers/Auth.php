@@ -22,6 +22,10 @@ class Auth extends BaseController
             return view('auth/register', ['validation' => $this->validator]);
         }
 
+        $password = $this->request->getPost('password');
+        if (! is_string($password) || strlen($password) > 72 || str_contains($password, "\0")) {
+            return view('auth/register', ['error'=>'Пароль должен занимать не более 72 байт.']);
+        }
         $email = mb_strtolower(trim((string) $this->request->getPost('email')));
         $db = db_connect();
 
@@ -29,21 +33,17 @@ class Auth extends BaseController
             return view('auth/register', ['error' => 'Не удалось создать аккаунт. Проверьте email или войдите.']);
         }
 
-        $owner = (new \App\Libraries\System\Settings($db))->registrationOwner();
-        $teacher = $owner === null ? null : ['id'=>$owner];
-        if (! $teacher) {
-            return view('auth/register', ['error' => 'Регистрация временно недоступна.']);
-        }
-
         $db->transBegin();
         try {
-            if ($db->query("SELECT id FROM users WHERE id=? AND role='teacher' AND status='active' FOR SHARE",
+            $owner = (new \App\Libraries\System\Settings($db))->registrationOwner(lock: true);
+            if ($owner === null || $db->query("SELECT id FROM users WHERE id=? AND role='teacher' AND status='active' FOR SHARE",
                 [$owner])->getRowArray() === null) {
-                throw new \DomainException('Registration unavailable.');
+                $db->transRollback();
+                return view('auth/register', ['error'=>'Регистрация временно недоступна.']);
             }
             $db->table('users')->insert([
                 'email' => $email,
-                'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
                 'role' => 'student',
                 'status' => 'pending',
                 'timezone' => 'UTC',
@@ -54,7 +54,7 @@ class Auth extends BaseController
                 'user_id' => $userId,
                 'full_name' => trim((string) $this->request->getPost('full_name')),
                 'status' => 'active',
-                'created_by' => (int) $teacher['id'],
+                'created_by' => $owner,
             ]);
 
             if ($db->tableExists('system_events')) {
@@ -69,13 +69,15 @@ class Auth extends BaseController
             ]);
 
             if ($userId > 0 && $db->transStatus()) {
-                (new NotificationStore($db))->publish([(int) $teacher['id']], "registration:$userId", 'registration',
+                (new NotificationStore($db))->publish([$owner], "registration:$userId", 'registration',
                     'Новая заявка на регистрацию', 'Проверьте заявку в списке аккаунтов.', 'accounts');
             }
             if (! $db->transStatus()) {
                 throw new \RuntimeException('Registration transaction failed.');
             }
-            $db->transCommit();
+            if (! $db->transCommit()) {
+                throw new \RuntimeException('Registration commit failed.');
+            }
             $this->sendTokenEmail($email, 'Подтверждение электронной почты', $rawToken, 'verify-email');
             return view('auth/message', [
                 'title' => 'Проверьте электронную почту',
@@ -125,7 +127,8 @@ class Auth extends BaseController
 
         $db = db_connect();
         $user = $db->table('users')->where('email', $email)->get()->getRowArray();
-        $ok = $user && password_verify((string) $this->request->getPost('password'), $user['password_hash']);
+        $password = $this->request->getPost('password');
+        $ok = $user && is_string($password) && password_verify($password, $user['password_hash']);
         $db->table('login_attempts')->insert([
             'email_normalized' => $email,
             'ip_address' => $this->request->getIPAddress(),
@@ -138,17 +141,29 @@ class Auth extends BaseController
 
         if ($user['role'] === 'teacher') {
             $code = (string) random_int(100000, 999999);
-            $db->table('auth_tokens')->where('user_id', $user['id'])
-                ->where('purpose', 'teacher_email_otp')->where('consumed_at', null)
-                ->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
-            $db->table('auth_tokens')->insert([
-                'user_id' => $user['id'],
-                'purpose' => 'teacher_email_otp',
-                'token_hash' => hash('sha256', $code),
-                'expires_at' => gmdate('Y-m-d H:i:s', time() + 600),
-            ]);
+            $secret = bin2hex(random_bytes(32));
+            $store = new NotificationStore($db);
+            $challenge = $store->transaction(function () use ($db, $user, $code, $secret): ?int {
+                $current = $this->activeAccountForUpdate((int) $user['id']);
+                if ($current === null || ! hash_equals($current['password_hash'], $user['password_hash'])) {
+                    return null;
+                }
+                $db->table('auth_tokens')->where(['user_id'=>$user['id'],'purpose'=>'teacher_email_otp','consumed_at'=>null])
+                    ->update(['consumed_at'=>gmdate('Y-m-d H:i:s')]);
+                $db->table('auth_tokens')->insert([
+                    'user_id'=>$user['id'], 'purpose'=>'teacher_email_otp',
+                    'token_hash'=>hash_hmac('sha256', $code, $secret),
+                    'expires_at'=>gmdate('Y-m-d H:i:s', time() + 600),
+                ]);
+                return (int) $db->insertID();
+            });
+            if ($challenge === null) {
+                return redirect()->to(site_url('auth/login'));
+            }
+
+            session()->regenerate(true);
+            session()->set('teacher_challenge', ['id'=>$challenge,'user'=>(int) $user['id'],'secret'=>$secret,'attempts'=>0]);
             $this->sendEmail($email, 'Код входа в CRM', "Ваш код входа: {$code}. Код действует 10 минут.");
-            session()->set('pending_teacher_id', (int) $user['id']);
             return redirect()->to(site_url('auth/teacher-code'));
         }
 
@@ -157,33 +172,41 @@ class Auth extends BaseController
 
     public function teacherCode()
     {
-        $userId = (int) session('pending_teacher_id');
-        if (! $userId) {
+        $challenge = session('teacher_challenge');
+        if (! is_array($challenge)) {
             return redirect()->to(site_url('auth/login'));
         }
         if ($this->request->getMethod() !== 'POST') {
             return view('auth/teacher_code');
         }
-
-        $code = trim((string) $this->request->getPost('code'));
-        $row = db_connect()->table('auth_tokens')->where('user_id', $userId)
-            ->where('purpose', 'teacher_email_otp')->where('token_hash', hash('sha256', $code))
-            ->where('consumed_at', null)->where('expires_at >', gmdate('Y-m-d H:i:s'))
-            ->get()->getRowArray();
-
-        if (! $row) {
-            return view('auth/teacher_code', ['error' => 'Код неверен или срок действия истёк.']);
+        if ($challenge['attempts'] >= 5) {
+            session()->remove('teacher_challenge');
+            return redirect()->to(site_url('auth/login'))->with('error', 'Лимит попыток исчерпан. Войдите заново.');
         }
+        $challenge['attempts']++;
+        session()->set('teacher_challenge', $challenge);
 
-        $db = db_connect();
-        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
-        $user = $db->table('users')->where('id', $userId)->get()->getRowArray();
-        session()->remove('pending_teacher_id');
-
-        if (! $user || $user['status'] !== 'active' || $user['email_verified_at'] === null) {
-            return redirect()->to(site_url('auth/login'));
+        $code = $this->request->getPost('code');
+        if (is_string($code) && preg_match('/^[0-9]{6}$/D', trim($code))) {
+            $db = db_connect();
+            $user = (new NotificationStore($db))->transaction(function () use ($db, $challenge, $code): ?array {
+                $account = $this->activeAccountForUpdate($challenge['user']);
+                if ($account === null || $account['role'] !== 'teacher') {
+                    return null;
+                }
+                $now = gmdate('Y-m-d H:i:s');
+                $db->table('auth_tokens')->where([
+                    'id'=>$challenge['id'], 'user_id'=>$challenge['user'], 'purpose'=>'teacher_email_otp',
+                    'token_hash'=>hash_hmac('sha256', trim($code), $challenge['secret']), 'consumed_at'=>null,
+                ])->where('expires_at >', $now)->update(['consumed_at'=>$now]);
+                return $db->affectedRows() === 1 ? $account : null;
+            });
+            if ($user !== null) {
+                session()->remove('teacher_challenge');
+                return $this->establishSession($user);
+            }
         }
-        return $this->establishSession($user);
+        return view('auth/teacher_code', ['error' => 'Код неверен или срок действия истёк.']);
     }
 
     public function forgotPassword()
@@ -233,9 +256,14 @@ class Auth extends BaseController
             return view('auth/reset_password', ['token' => $token, 'validation' => $this->validator]);
         }
 
+        $password = $this->request->getPost('password');
+        if (! is_string($password) || strlen($password) > 72 || str_contains($password, "\0")) {
+            return view('auth/reset_password', ['token'=>$token,'error'=>'Пароль должен занимать не более 72 байт.']);
+        }
+
         $now = gmdate('Y-m-d H:i:s');
         $store = new NotificationStore($db);
-        $changed = $store->transaction(function () use ($db, $row, $now, $store): bool {
+        $changed = $store->transaction(function () use ($db, $row, $now, $store, $password): bool {
             // Serialize reset attempts for the same account, including requests using different tokens.
             $user = $db->query("SELECT id FROM users WHERE id=? AND status='active' FOR UPDATE",
                 [$row['user_id']])->getRowArray();
@@ -248,9 +276,9 @@ class Auth extends BaseController
                 return false;
             }
             $db->table('users')->where('id',$row['user_id'])->update([
-                'password_hash'=>password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
+                'password_hash'=>password_hash($password, PASSWORD_DEFAULT),
             ]);
-            $db->table('auth_tokens')->where(['user_id'=>$row['user_id'],'purpose'=>'password_reset','consumed_at'=>null])
+            $db->table('auth_tokens')->where(['user_id'=>$row['user_id'],'consumed_at'=>null])->whereIn('purpose',['password_reset','teacher_email_otp'])
                 ->update(['consumed_at'=>$now]);
             $db->table('user_sessions')->where(['user_id'=>$row['user_id'],'revoked_at'=>null])->update(['revoked_at'=>$now]);
             if ($db->tableExists('system_events')) {
@@ -281,15 +309,14 @@ class Auth extends BaseController
     private function establishSession(array $user)
     {
         session()->regenerate(true);
-        session()->set([
-            'user_id' => (int) $user['id'],
-            'user_role' => $user['role'],
-            'user_email' => $user['email'],
-            'logged_in' => true,
-        ]);
         $sid = session_id();
         $db = db_connect();
-        (new NotificationStore($db))->transaction(function () use ($db,$user,$sid): void {
+        $established = (new NotificationStore($db))->transaction(function () use ($db,$user,$sid): bool {
+            $current = $this->activeAccountForUpdate((int) $user['id']);
+            if ($current === null || $current['role'] !== $user['role']
+                || ! hash_equals($current['password_hash'], $user['password_hash'])) {
+                return false;
+            }
             $db->table('user_sessions')->insert([
                 'user_id' => $user['id'],
                 'session_token_hash' => hash('sha256', $sid),
@@ -301,8 +328,23 @@ class Auth extends BaseController
             if ($db->tableExists('system_events')) {
                 (new \App\Libraries\System\Events($db))->record((int) $user['id'],(int) $user['id'],'security','signed_in');
             }
+            return true;
         });
+        if (! $established) {
+            session()->destroy();
+            return redirect()->to(site_url('auth/login'));
+        }
+        session()->remove('teacher_challenge');
+        session()->set([
+            'user_id'=>(int) $user['id'], 'user_role'=>$user['role'], 'user_email'=>$user['email'], 'logged_in'=>true,
+        ]);
         return redirect()->to(site_url('/'));
+    }
+
+    private function activeAccountForUpdate(int $user): ?array
+    {
+        return db_connect()->query("SELECT id,email,role,password_hash FROM users WHERE id=?
+            AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE", [$user])->getRowArray();
     }
 
     private function loginRateAllowed(string $email): bool

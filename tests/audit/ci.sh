@@ -432,6 +432,8 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
+audit_migrations=(app/Database/Migrations/2026-01-01-000029_*.php app/Database/Migrations/2026-01-01-000030_*.php)
+for path in "${audit_migrations[@]}"; do mv "$path" "$scratch/"; done
 final_migrations=(app/Database/Migrations/2026-01-01-00002{6,7,8}_*.php)
 for path in "${final_migrations[@]}"; do mv "$path" "$scratch/"; done
 mv "$ownership_migration" "$scratch/024.php"
@@ -507,6 +509,14 @@ for path in "${final_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$final_before" ]]
 echo 'OK: migrations 026–028 upgrade populated 025 without changing finance or calendar history.' >> "$raw"
+sql "INSERT INTO notification_inbox(user_id,event_key,category,title,message,object_type,created_at)
+VALUES (2,SHA2('finance:1',256),'payment','Legacy scoped payment','Synthetic fixture','finance',UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+audit_before=$(sql "$ownership_history" -BN "$db_name")
+for path in "${audit_migrations[@]}"; do mv "$scratch/${path##*/}" "$path"; done
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$audit_before" ]]
+[[ "$(sql "SELECT object_id FROM notification_inbox WHERE user_id=2 AND event_key=SHA2('finance:1',256)" -BN "$db_name")" == 1 ]]
+echo 'OK: migrations 029–030 preserve populated finance and calendar history and link a historical finance notice.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
 
 # Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.
