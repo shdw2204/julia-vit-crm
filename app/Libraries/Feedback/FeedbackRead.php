@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Libraries\Feedback;
 
+use App\Libraries\Ownership;
+
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -18,7 +20,7 @@ final class FeedbackRead
 
     public function thread(int $user, bool $teacher, int $id, bool $lock = false): array
     {
-        $scope = $teacher ? 't.teacher_id=? AND p.created_by=?' : 's.user_id=?';
+        $scope = $teacher ? 't.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
         return $this->db->query("SELECT t.*,s.full_name,s.user_id AS student_user,c.entry_id AS lesson_id,e.title AS lesson_title
             FROM feedback_threads t JOIN preparations p ON p.id=t.preparation_id
             JOIN students s ON s.id=t.student_id LEFT JOIN calendar_participants c ON c.id=t.participant_id
@@ -30,20 +32,24 @@ final class FeedbackRead
     {
         return $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
-            ->where($teacher ? 'p.created_by' : 's.user_id', $user)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
+            ->where($teacher ? Ownership::preparation('p',$user) : 's.user_id=' . $user,null,false)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
     }
 
     public function groups(int $user, bool $teacher): array
     {
         $scope = $teacher ? 'p.created_by' : 's.user_id';
+        $groupScope = $teacher ? Ownership::group('g',$user) : '1=1';
         return $this->db->query("SELECT DISTINCT g.id,g.name FROM student_groups g
             JOIN group_memberships m ON m.group_id=g.id JOIN preparations p ON p.id=m.preparation_id
-            JOIN students s ON s.id=p.student_id WHERE $scope=? ORDER BY g.name,g.id", [$user])->getResultArray();
+            JOIN students s ON s.id=p.student_id WHERE $scope=? AND ($groupScope) ORDER BY g.name,g.id", [$user])->getResultArray();
     }
 
     public function lessons(int $user, bool $teacher, int $lesson = 0, bool $byParticipant = false, bool $lock = false): array
     {
-        $scope = $teacher ? 'p.created_by=? AND e.confirmed_by=?' : 's.user_id=? AND p.created_by=e.confirmed_by';
+        $scope = $teacher ? 'p.created_by=? AND e.teacher_id=e.confirmed_by AND e.confirmed_by=? AND s.created_by=p.created_by' : 's.user_id=? AND p.created_by=e.confirmed_by';
+        if ($teacher) {
+            $scope .= ' AND ' . Ownership::lesson('e',$user);
+        }
         $bind = $teacher ? [$user,$user] : [$user];
         $role = $teacher ? 'teacher' : 'student';
         $field = $byParticipant ? 'c.id' : 'e.id';
@@ -62,7 +68,7 @@ final class FeedbackRead
 
     public function threads(int $user, bool $teacher, array $filters): array
     {
-        $scope = $teacher ? ['t.teacher_id=?','p.created_by=?'] : ['s.user_id=?'];
+        $scope = $teacher ? ['t.teacher_id=?','p.created_by=?','s.created_by=p.created_by'] : ['s.user_id=?'];
         $bind = $teacher ? [$user,$user] : [$user];
         foreach (['student'=>'t.student_id','preparation'=>'t.preparation_id','group'=>'t.group_id','lesson'=>'c.entry_id',
             'category'=>'t.category','origin'=>'t.origin'] as $key=>$column) {
@@ -125,8 +131,8 @@ final class FeedbackRead
 
     public function related(int $user, bool $teacher, int $student, int $preparation): array
     {
-        $assess = $teacher ? 'r.teacher_id=? AND p.created_by=?' : 's.user_id=?';
-        $homework = $teacher ? 'a.teacher_id=? AND p.created_by=?' : 's.user_id=?';
+        $assess = $teacher ? 'r.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
+        $homework = $teacher ? 'a.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' : 's.user_id=?';
         $owner = $teacher ? [$user,$user] : [$user];
         return $this->db->query("SELECT * FROM (
             SELECT 'progress' AS source,r.id,r.title,r.assessed_at AS happened,NULL AS assignment_id,NULL AS recipient_id

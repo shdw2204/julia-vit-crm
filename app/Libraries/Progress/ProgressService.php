@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Libraries\Progress;
 
+use App\Libraries\Ownership;
+
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Notifications\NotificationEvents;
 use App\Libraries\Notifications\NotificationStore;
@@ -27,7 +29,7 @@ final class ProgressService
     {
         return $this->db->query(
             'SELECT r.*,s.full_name FROM progress_results r JOIN preparations p ON p.id=r.preparation_id
-             JOIN students s ON s.id=r.student_id WHERE r.id=? AND r.teacher_id=? AND p.created_by=?' . ($lock ? ' FOR UPDATE' : ''),
+             JOIN students s ON s.id=r.student_id WHERE r.id=? AND r.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by' . ($lock ? ' FOR UPDATE' : ''),
             [$id, $teacher, $teacher],
         )->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
@@ -43,13 +45,13 @@ final class ProgressService
     {
         return $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
-            ->where('p.created_by', $teacher)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
+            ->where(Ownership::preparation('p',$teacher),null,false)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
     }
 
     public function studentName(int $teacher, int $student): string
     {
         $row = $this->db->table('preparations p')->select('s.full_name')->join('students s', 's.id=p.student_id')
-            ->where(['p.created_by' => $teacher, 'p.student_id' => $student])->get(1)->getRowArray();
+            ->where(Ownership::preparation('p',$teacher),null,false)->where('p.student_id',$student)->get(1)->getRowArray();
         return $row['full_name'] ?? throw PageNotFoundException::forPageNotFound();
     }
 
@@ -152,6 +154,11 @@ final class ProgressService
             $old = $id === null ? null : $this->result($teacher, $id, true);
             if ($old !== null && ($version !== (int) $old['version'] || $prepId !== (int) $old['preparation_id'])) {
                 throw new DomainException('Результат уже изменился или подготовка указана неверно. Откройте запись заново.');
+            }
+            $ownership = new Ownership($this->db);
+            $ownership->requirePreparation($prepId,$teacher);
+            if ($lesson !== null) {
+                $ownership->requireLesson($lesson,$teacher);
             }
             $prep = $this->db->query('SELECT student_id FROM preparations WHERE id=? AND created_by=? FOR SHARE',
                 [$prepId, $teacher])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();

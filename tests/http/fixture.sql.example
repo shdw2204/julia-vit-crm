@@ -14,3 +14,6 @@ VALUES (100,'lesson','Прошедшее занятие',25, UTC_TIMESTAMP()-INT
 UPDATE users SET timezone='Europe/Moscow' WHERE id=1;
 UPDATE students SET user_id=2 WHERE id=10;
 UPDATE students SET user_id=3 WHERE id=11;
+
+INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
+VALUES ('entry',100,'created',1,UTC_TIMESTAMP()-INTERVAL 30 DAY,JSON_OBJECT('id',100));

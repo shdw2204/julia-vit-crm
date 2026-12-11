@@ -2,17 +2,19 @@
 
 namespace App\Libraries\Finance;
 
+use App\Libraries\Ownership;
 use DateTimeImmutable;
 
 final class FinanceRead
 {
-    public function __construct(private FinanceStore $store)
+    public function __construct(private FinanceStore $store, private ?int $teacher = null)
     {
     }
 
     public function totals(): array
     {
-        $states = self::packageStatesSql();
+        $states = self::packageStatesSql($this->teacher);
+        $ledger = $this->teacher === null ? '1=1' : FinanceOwnership::ledger('l', $this->teacher);
         $cash = self::netSql('receipt');
         $earned = self::netSql('lesson');
         return $this->store->db->query(<<<SQL
@@ -21,7 +23,7 @@ WITH package_states AS ($states), stock AS (
     FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
 ), cash AS (
     SELECT $cash AS received, $earned AS earned
-    FROM finance_ledger l
+    FROM finance_ledger l WHERE $ledger
 )
 SELECT cash.*,
     (SELECT COUNT(*) FROM stock WHERE NOT expired) AS remaining_lessons,
@@ -30,6 +32,49 @@ SELECT cash.*,
     (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE expired) AS expired_cents
 FROM cash
 SQL, array_fill(0, 3, $this->store->today))->getRowArray();
+    }
+
+    /** System diagnostics may be truncated. Show only samples associated with this teacher's records. */
+    public function latestCheck(): ?array
+    {
+        if ($this->teacher === null) {
+            return null;
+        }
+        $db = $this->store->db;
+        $check = $db->table('finance_checks')->select('checked_at,issues')->orderBy('id','DESC')->get(1)->getRowArray();
+        if ($check === null) {
+            return null;
+        }
+        $teacher = $this->teacher;
+        $sources = [
+            'receipts' => ['finance_payments', 'id', FinanceOwnership::payment('x',$teacher)],
+            'allocations' => ['finance_allocations', 'id', FinanceOwnership::allocation('x',$teacher)],
+            'packages' => ['finance_packages', 'id', FinanceOwnership::package('x',$teacher)],
+            'slot_costs' => ['finance_packages', 'package_id', FinanceOwnership::package('x',$teacher)],
+            'debits' => ['finance_ledger', 'id', FinanceOwnership::ledger('x',$teacher)],
+            'slot_links' => ['finance_packages', 'package_id', FinanceOwnership::package('x',$teacher)],
+            'reversals' => ['finance_ledger', 'id', FinanceOwnership::ledger('x',$teacher)],
+        ];
+        $issues = [];
+        foreach (json_decode($check['issues'], true, flags: JSON_THROW_ON_ERROR) as $kind => $issue) {
+            if (! isset($sources[$kind])) {
+                continue;
+            }
+            [$table,$field,$scope] = $sources[$kind];
+            $ids = array_unique(array_map('intval', array_column($issue['rows'], $field)));
+            if ($ids === []) {
+                continue;
+            }
+            $rows = $db->table("$table x")->select('x.id')->whereIn('x.id',$ids)
+                ->where($scope,null,false)->get()->getResultArray();
+            $visible = array_flip(array_map('intval', array_column($rows,'id')));
+            foreach ($issue['rows'] as $row) {
+                if (isset($visible[(int) $row[$field]])) {
+                    $issues[$kind][] = $row;
+                }
+            }
+        }
+        return ['checked_at'=>$check['checked_at'],'issues'=>$issues];
     }
 
     public static function netSql(string $category): string
@@ -42,16 +87,17 @@ SQL, array_fill(0, 3, $this->store->today))->getRowArray();
         return "COALESCE(SUM(CASE WHEN l.kind IN ($kinds) THEN l.amount_cents END),0)";
     }
 
-    public static function packageStatesSql(): string
+    public static function packageStatesSql(?int $teacher = null): string
     {
-        return <<<'SQL'
+        $scope = $teacher === null ? '1=1' : FinanceOwnership::package('k', $teacher);
+        return <<<SQL
     SELECT k.id, k.preparation_id,
       f.starts_on IS NOT NULL AND (f.scheduled_end_before IS NULL OR f.scheduled_end_before > ?) AS frozen,
       CASE WHEN f.starts_on IS NOT NULL AND f.scheduled_end_before <= ?
            THEN DATE_ADD(k.expires_before, INTERVAL DATEDIFF(f.scheduled_end_before,f.starts_on) DAY)
            ELSE k.expires_before END AS expires_before
     FROM finance_packages k LEFT JOIN finance_freezes f ON f.open_package_id=k.id
-    WHERE k.voided_at IS NULL
+    WHERE k.voided_at IS NULL AND ($scope)
 SQL;
     }
 
@@ -74,6 +120,9 @@ SQL;
             false
         )->join('preparations p', 'p.id=k.preparation_id')->join('students s', 's.id=p.student_id')
             ->join('subjects sub', 'sub.id=p.subject_id')->join('finance_freezes f', 'f.open_package_id=k.id', 'left');
+        if ($this->teacher !== null) {
+            $query->where(FinanceOwnership::package('k', $this->teacher), null, false);
+        }
         if ($student !== null) {
             $query->where('s.id', $student);
         }
@@ -106,6 +155,9 @@ SQL;
             ->select('p.id, p.status, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
             ->join('directions d', 'd.id=p.direction_id');
+        if ($this->teacher !== null) {
+            $query->where(Ownership::preparation('p', $this->teacher), null, false);
+        }
         if ($student !== null) {
             $query->where('p.student_id', $student);
         }
@@ -114,14 +166,15 @@ SQL;
 
     public function payments(bool $unallocated, int $before): array
     {
-        $sql = <<<'SQL'
+        $scope = $this->teacher === null ? '1=1' : FinanceOwnership::payment('p', $this->teacher);
+        $sql = <<<SQL
 SELECT p.*, s.full_name, CASE WHEN p.confirmed_at IS NULL THEN NULL ELSE
 COALESCE((SELECT SUM(l.amount_cents) FROM finance_ledger l WHERE l.payment_id=p.id
   AND l.kind IN ('received','receipt_correction')),0) END AS net_received,
 COALESCE((SELECT SUM(l.amount_cents) FROM finance_ledger l WHERE l.payment_id=p.id
   AND l.kind IN ('allocated','allocation_reversed')),0) AS allocated
 FROM finance_payments p LEFT JOIN students s ON s.id=p.student_id
-WHERE p.id < ?
+WHERE p.id < ? AND ($scope)
 SQL;
         if ($unallocated) {
             $sql .= ' HAVING net_received > allocated';
@@ -131,6 +184,9 @@ SQL;
 
     public function paymentAllocations(int $payment): array
     {
+        if ($this->teacher !== null) {
+            (new Ownership($this->store->db))->require('finance_payments', $payment, FinanceOwnership::payment('owned', $this->teacher));
+        }
         return $this->store->db->query(<<<'SQL'
 SELECT a.*, s.full_name, sub.name AS subject,
 EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed') AS reversed,
@@ -145,10 +201,11 @@ SQL, [$payment])->getResultArray();
     public function credits(): array
     {
         $available = self::availableCreditSql();
+        $scope = $this->teacher === null ? '1=1' : FinanceOwnership::allocation('a', $this->teacher);
         $rows = $this->store->db->query(<<<SQL
 SELECT a.preparation_id,SUM($available) AS available
 FROM finance_allocations a
-WHERE NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
+WHERE ($scope) AND NOT EXISTS (SELECT 1 FROM finance_ledger l WHERE l.allocation_id=a.id AND l.kind='allocation_reversed')
 GROUP BY a.preparation_id
 SQL)->getResultArray();
         return array_column($rows, 'available', 'preparation_id');
@@ -156,9 +213,10 @@ SQL)->getResultArray();
 
     public function tariffs(): array
     {
-        return $this->store->db->query(<<<'SQL'
+        $scope = $this->teacher === null ? '1=1' : 'm.teacher_id=' . $this->teacher;
+        return $this->store->db->query(<<<SQL
 SELECT t.*, EXISTS(SELECT 1 FROM finance_tariffs newer WHERE newer.previous_id=t.id) AS superseded
-FROM finance_tariffs t ORDER BY t.id DESC
+FROM finance_tariffs t JOIN finance_tariff_owners m ON m.tariff_id=t.id WHERE $scope ORDER BY t.id DESC
 SQL)->getResultArray();
     }
 
@@ -168,6 +226,9 @@ SQL)->getResultArray();
             ->select("l.*, u.email AS actor_email,
                 l.kind='debit' AND EXISTS (SELECT 1 FROM finance_slots x WHERE x.active_debit_id=l.id) AS refundable", false)
             ->join('users u', 'u.id=l.actor_id', 'left')->where('l.id <', $before);
+        if ($this->teacher !== null) {
+            $query->where(FinanceOwnership::ledger('l', $this->teacher), null, false);
+        }
         if ($student !== null) {
             $query->join('preparations p', 'p.id=l.preparation_id')->where('p.student_id', $student)
                 ->whereIn('l.kind', ['debit', 'return', 'freeze', 'thaw', 'extension', 'expiry']);
@@ -177,12 +238,16 @@ SQL)->getResultArray();
 
     public function waiting(int $after = 0): array
     {
-        return $this->store->db->table('calendar_participants cp')
+        $query = $this->store->db->table('calendar_participants cp')
             ->select('cp.id, cp.entry_id, cp.preparation_id, cp.attendance, ce.title, ce.starts_at, s.full_name')
             ->join('calendar_entries ce', 'ce.id=cp.entry_id')->join('students s', 's.id=cp.student_id')
             ->join('finance_slots x', 'x.active_participant_id=cp.id', 'left')->where('x.package_id', null)
             ->where('cp.charge_decision', 'charge')->whereIn('ce.status', ['confirmed', 'cancelled'])
-            ->where('cp.id >', $after)->orderBy('cp.id')->get(51)->getResultArray();
+            ->where('cp.id >', $after)->orderBy('cp.id');
+        if ($this->teacher !== null) {
+            $query->where(Ownership::lesson('ce', $this->teacher), null, false);
+        }
+        return $query->get(51)->getResultArray();
     }
 
     public function notifications(int $student): array

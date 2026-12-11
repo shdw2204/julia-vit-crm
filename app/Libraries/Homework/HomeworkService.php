@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries\Homework;
 
+use App\Libraries\Ownership;
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Notifications\NotificationEvents;
 use App\Libraries\Notifications\NotificationStore;
@@ -142,8 +143,8 @@ final class HomeworkService
     public function teacherTask(int $teacher, int $assignment, bool $lock = false): array
     {
         return $this->db->query(
-            'SELECT * FROM homework_assignments WHERE id=? AND teacher_id=?' . ($lock ? ' FOR UPDATE' : ''),
-            [$assignment, $teacher],
+            'SELECT a.* FROM homework_assignments a WHERE a.id=? AND ' . Ownership::homework('a',$teacher) . ($lock ? ' FOR UPDATE OF a' : ''),
+            [$assignment],
         )->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
@@ -152,11 +153,13 @@ final class HomeworkService
         $preparations = $this->db->table('preparations p')->select('p.id,p.format,s.full_name,s.id AS student_id,sub.name AS subject')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
             ->where(['p.created_by' => $teacher, 'p.status' => 'active', 's.status' => 'active'])
+            ->where(Ownership::preparation('p',$teacher),null,false)
             ->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
-        $groups = $this->db->query(<<<'SQL'
+        $groupScope = Ownership::group('g',$teacher);
+        $groups = $this->db->query(<<<SQL
 SELECT g.id,g.name
 FROM student_groups g
-WHERE g.status IN ('forming','active')
+WHERE g.status IN ('forming','active') AND ($groupScope)
 AND EXISTS (
     SELECT 1 FROM group_memberships m JOIN preparations p ON p.id=m.preparation_id
     WHERE m.group_id=g.id AND m.status='active' AND p.status='active' AND p.created_by=?
@@ -176,6 +179,7 @@ SQL, [$teacher, $teacher])->getResultArray();
         if ($preparations !== []) {
             $rows = $this->db->table('preparations p')->select('p.id,p.student_id')->join('students s', 's.id=p.student_id')
                 ->where(['p.created_by' => $teacher, 'p.status' => 'active', 's.status' => 'active'])
+            ->where(Ownership::preparation('p',$teacher),null,false)
                 ->whereIn('p.id', $preparations)->get()->getResultArray();
             if (count($rows) !== count($preparations)) {
                 throw new DomainException('Некоторые подготовки недоступны для назначения.');
@@ -185,7 +189,7 @@ SQL, [$teacher, $teacher])->getResultArray();
             }
         }
         foreach ($groups as $group) {
-            $row = $this->db->table('student_groups')->where('id', $group)->whereIn('status', ['forming', 'active'])->get()->getRowArray();
+            $row = $this->db->table('student_groups g')->where('g.id', $group)->whereIn('g.status', ['forming', 'active'])->where(Ownership::group('g',$teacher),null,false)->get()->getRowArray();
             $members = $this->db->table('group_memberships m')->select('m.preparation_id,m.student_id,p.created_by,p.status AS prep_status,s.status AS student_status')
                 ->join('preparations p', 'p.id=m.preparation_id AND p.student_id=m.student_id')
                 ->join('students s', 's.id=m.student_id')->where(['m.group_id' => $group, 'm.status' => 'active'])->get()->getResultArray();
@@ -204,11 +208,12 @@ SQL, [$teacher, $teacher])->getResultArray();
         return $result;
     }
 
-    private function checkLesson(int $lesson, array $groups, array $recipients): void
+    private function checkLesson(int $teacher, int $lesson, array $groups, array $recipients): void
     {
         if ($lesson === 0) {
             return;
         }
+        (new Ownership($this->db))->requireLesson($lesson,$teacher);
         $entry = $this->db->table('calendar_entries')->where(['id' => $lesson, 'type' => 'lesson'])->get()->getRowArray();
         foreach ($recipients as $sources) {
             $eligible = $entry !== null && ($entry['group_id'] !== null
@@ -252,7 +257,7 @@ SQL, [$teacher, $teacher])->getResultArray();
                 $groups = $this->ids($input['groups'] ?? []);
                 $lesson = $this->number($input['lesson_id'] ?? null);
                 $recipients = $this->recipients($teacher, $preparations, $groups);
-                $this->checkLesson($lesson, $groups, $recipients);
+                $this->checkLesson($teacher, $lesson, $groups, $recipients);
                 if ($publish && $recipients === []) {
                     throw new DomainException('Выберите хотя бы одного ученика или группу.');
                 }
@@ -444,7 +449,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
             ->join('homework_attempts v', 'v.id=f.attempt_id', 'left')
             ->where('f.id', $file)->where('f.removed_at', null);
         if ($teacher) {
-            $query->where('a.teacher_id', $actor)->groupStart()->where('f.attempt_id', null)
+            $query->where(Ownership::homework('a',$actor),null,false)->groupStart()->where('f.attempt_id', null)
                 ->orWhere('v.submitted_at IS NOT NULL', null, false)->groupEnd();
         } else {
             $query->join('homework_recipients r', 'r.assignment_id=a.id')

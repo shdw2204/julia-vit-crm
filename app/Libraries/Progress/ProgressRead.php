@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Libraries\Progress;
 
+use App\Libraries\Ownership;
+
 use CodeIgniter\Database\BaseConnection;
 
 final class ProgressRead
@@ -31,8 +33,7 @@ final class ProgressRead
             // Match preparation and group in the same frozen assignment source.
             $source = "EXISTS (SELECT 1 FROM preparations p WHERE p.student_id=r.student_id";
             if ($teacher) {
-                $source .= ' AND p.created_by=?';
-                $bind[] = $user;
+                $source .= ' AND ' . Ownership::preparation('p',$user);
             }
             if ($filters['preparation'] > 0) {
                 $source .= ' AND p.id=?';
@@ -61,7 +62,8 @@ final class ProgressRead
 
     private function rows(int $user, bool $teacher, array $filters, string $from, string $until): array
     {
-        $criteria = [$teacher ? '(r.teacher_id=? AND p.created_by=?)' : 's.user_id=?', 'r.assessed_at>=?', 'r.assessed_at<?'];
+        $groupScope = $teacher ? Ownership::group('g',$user) : '1=1';
+        $criteria = [$teacher ? '(r.teacher_id=? AND p.created_by=? AND s.created_by=p.created_by)' : 's.user_id=?', 'r.assessed_at>=?', 'r.assessed_at<?'];
         $bind = $teacher ? [$user, $user, $from, $until] : [$user, $from, $until];
         foreach (['student' => 'student_id', 'preparation' => 'preparation_id', 'group' => 'group_id', 'lesson' => 'lesson_id'] as $filter => $column) {
             if ($filters[$filter] > 0) {
@@ -81,13 +83,13 @@ final class ProgressRead
             array_push($bind, $search, $search);
         }
 
-        $sql = <<<'SQL'
+        $sql = <<<SQL
 SELECT 'assessment' AS source,r.id AS source_id,r.student_id,s.full_name,r.preparation_id AS preparation,
        sub.name AS subject,g.name AS group_name,r.lesson_id,r.title,r.scale,r.score AS score,r.max_score,r.score AS raw_grade,
        r.comment,r.strengths,r.focus,r.assessed_at AS happened_at,NULL AS recipient_id,NULL AS assignment_id,NULL AS decision
 FROM progress_results r JOIN preparations p ON p.id=r.preparation_id
 JOIN students s ON s.id=r.student_id JOIN subjects sub ON sub.id=p.subject_id
-LEFT JOIN student_groups g ON g.id=r.group_id
+LEFT JOIN student_groups g ON g.id=r.group_id AND {$groupScope}
 WHERE
 SQL;
         [$scope, $homeworkBind] = $this->homeworkScope($user, $teacher, $filters);
@@ -184,13 +186,13 @@ SQL;
 
     public function options(int $user, bool $teacher): array
     {
-        $scope = $teacher ? 'p.created_by' : 's.user_id';
+        $scope = $teacher ? Ownership::preparation('p',$user) : 's.user_id=' . $user;
         $preps = $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
-            ->where($scope, $user)->orderBy('s.full_name')->orderBy('sub.name')->get()->getResultArray();
+            ->where($scope,null,false)->orderBy('s.full_name')->orderBy('sub.name')->get()->getResultArray();
         $groups = $this->db->table('group_memberships m')->distinct()->select('g.id,g.name')
             ->join('student_groups g', 'g.id=m.group_id')->join('preparations p', 'p.id=m.preparation_id')
-            ->join('students s', 's.id=p.student_id')->where($scope, $user)->orderBy('g.name')->get()->getResultArray();
+            ->join('students s', 's.id=p.student_id')->where($scope,null,false)->where($teacher ? Ownership::group('g',$user) : '1=1',null,false)->orderBy('g.name')->get()->getResultArray();
         return ['preparations' => $preps, 'groups' => $groups];
     }
 }

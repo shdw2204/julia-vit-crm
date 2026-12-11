@@ -81,7 +81,7 @@ final class Notifications extends BaseController
         $user = (int) session('user_id');
         $calendar = new CalendarService($db, new DateTimeZone('UTC'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
         if ($row === null || ! in_array($user,
-            array_map('intval', (new NotificationEvents(new NotificationStore($db)))->lessonUsers($calendar, $row)), true)) {
+            array_map('intval', (new NotificationEvents(new NotificationStore($db)))->studentHistoryUsers($calendar, $row)), true)) {
             throw PageNotFoundException::forPageNotFound();
         }
         return view('notifications/lesson', [

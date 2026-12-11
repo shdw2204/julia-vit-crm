@@ -130,7 +130,7 @@ final class FeedbackService
                     }
                 } else {
                     $target = $this->db->query('SELECT p.id AS preparation_id,p.student_id,p.created_by AS teacher_id,s.user_id AS student_user
-                        FROM preparations p JOIN students s ON s.id=p.student_id WHERE p.id=? AND p.created_by=? FOR SHARE',
+                        FROM preparations p JOIN students s ON s.id=p.student_id WHERE p.id=? AND p.created_by=? AND s.created_by=p.created_by FOR SHARE',
                         [$preparation,$user])->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
                     $membership = $this->db->table('group_memberships')->select('group_id')
                         ->where(['preparation_id'=>$preparation, 'status'=>'active'])->orderBy('joined_at','DESC')

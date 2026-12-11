@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Libraries\Ownership;
+
 use App\Libraries\Analytics\AcademicReport;
 use App\Libraries\Analytics\FinanceReport;
 use App\Libraries\Analytics\Presentation;
@@ -101,16 +103,13 @@ final class Analytics extends BaseController
     {
         $db = $scope->db;
         $teacher = $scope->teacher;
-        $pupils = $db->query('SELECT s.id,s.full_name FROM students s WHERE s.created_by=? OR EXISTS
-           (SELECT 1 FROM preparations p WHERE p.student_id=s.id AND p.created_by=?) ORDER BY s.full_name,s.id',
-           [$teacher,$teacher])->getResultArray();
+        $pupils = $db->query('SELECT s.id,s.full_name FROM students s WHERE s.created_by=? ORDER BY s.full_name,s.id',
+           [$teacher])->getResultArray();
         $preps = $db->query("SELECT p.id,CONCAT(s.full_name,' · ',sub.name,' · ',d.name,' ',p.exam_year) AS title,
             p.subject_id,sub.name AS subject,p.direction_id,d.name AS direction FROM preparations p
             JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id JOIN directions d ON d.id=p.direction_id
-            WHERE p.created_by=? ORDER BY s.full_name,p.id",[$teacher])->getResultArray();
-        $groups = $db->query('SELECT g.id,g.name FROM student_groups g WHERE EXISTS (SELECT 1 FROM group_memberships m
-            JOIN preparations p ON p.id=m.preparation_id WHERE m.group_id=g.id AND p.created_by=?) ORDER BY g.name,g.id',
-            [$teacher])->getResultArray();
+            WHERE p.created_by=? AND s.created_by=? ORDER BY s.full_name,p.id",[$teacher,$teacher])->getResultArray();
+        $groups = $db->query('SELECT g.id,g.name FROM student_groups g WHERE ' . Ownership::group('g',$teacher) . ' ORDER BY g.name,g.id')->getResultArray();
         return ['student'=>array_column($pupils,'full_name','id'),'preparation'=>array_column($preps,'title','id'),
             'subject'=>array_column($preps,'subject','subject_id'),'direction'=>array_column($preps,'direction','direction_id'),
             'group'=>array_column($groups,'name','id')];

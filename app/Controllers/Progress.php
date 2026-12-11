@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Libraries\Ownership;
+
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Progress\ProgressRead;
 use App\Libraries\Progress\ProgressService;
@@ -100,10 +102,11 @@ final class Progress extends BaseController
         $prep = $this->id('preparation');
         $at = new DateTimeImmutable('now', $zone);
         if ($result === null && $lesson > 0) {
-            $entry = $db->query(<<<'SQL'
+            $scope = Ownership::lesson('e',$this->user());
+            $entry = $db->query(<<<SQL
 SELECT e.starts_at FROM calendar_entries e JOIN calendar_participants c ON c.entry_id=e.id
 JOIN preparations p ON p.id=c.preparation_id
-WHERE e.id=? AND e.type='lesson' AND e.status='confirmed' AND p.created_by=? AND (?=0 OR p.id=?)
+WHERE e.id=? AND e.type='lesson' AND e.status='confirmed' AND p.created_by=? AND (?=0 OR p.id=?) AND ($scope)
 LIMIT 1
 SQL, [$lesson, $this->user(), $prep, $prep])->getRowArray();
             if ($entry === null) {

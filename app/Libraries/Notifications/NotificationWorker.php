@@ -60,8 +60,9 @@ final class NotificationWorker
         foreach ($rows as $row) {
             $id = (int) $row['delivery_id'];
             $critical = (bool) $row['critical'];
+            $allowed = $this->store->canDeliver((int) $row['id'], (int) $row['user_id']);
             $prefs = $this->store->preferences((int) $row['user_id']);
-            if ($row['email_verified_at'] === null ||
+            if (! $allowed || $row['email_verified_at'] === null ||
                 (! $critical && ($row['user_status'] !== 'active' || $row['hidden_at'] !== null
                     || ! $prefs['channels'][$row['category']][$row['channel']] || ! $this->validReminder($row, $now)))) {
                 $this->store->transaction(fn () => $this->transition($row, 'cancelled', $at));
@@ -85,8 +86,14 @@ final class NotificationWorker
             }
             // Keep one recipient and channel per group. Existing retry groups retain their provider key.
             $batch = $rows[0]['batch_key'] ?? hash('sha256', implode(',', array_column($rows, 'delivery_id')));
-            $this->store->transaction(function () use ($rows, $at, $batch): void {
+            $rows = $this->store->transaction(function () use ($rows, $at, $batch): array {
+                $claimed = [];
                 foreach ($rows as $row) {
+                    if (($row['category'] === 'lesson' || $row['object_type'] === 'lesson')
+                        && ! $this->store->canDeliver((int) $row['id'], (int) $row['user_id'])) {
+                        $this->transition($row, 'cancelled', $at);
+                        continue;
+                    }
                     $this->store->write(
                         "UPDATE notification_deliveries SET status='sending',attempts=attempts+1,batch_key=? WHERE id=? AND status='pending'",
                         [$batch, $row['delivery_id']],
@@ -95,8 +102,13 @@ final class NotificationWorker
                         throw new RuntimeException('Notification claim lost.');
                     }
                     $this->log((int) $row['delivery_id'], (int) $row['attempts'] + 1, 'sending', $at);
+                    $claimed[] = $row;
                 }
+                return $claimed;
             });
+            if ($rows === []) {
+                continue;
+            }
             try {
                 $result = ($this->transport)($rows[0]['channel'], $rows[0], $rows, $batch);
                 if (! in_array($result, ['sent', 'retry', 'failed', 'uncertain'], true)) {
@@ -173,7 +185,7 @@ SQL, [$row['object_id'], $row['user_id'], $row['reminder_start']])->getRowArray(
         }
         $calendar = new CalendarService($db, $zone, new DateTimeImmutable('@' . $now));
         $events = new NotificationEvents($this->store);
-        $allowed = array_merge($events->teachers(), $events->lessonUsers($calendar, $entry));
+        $allowed = array_merge($events->lessonOwner($entry), $events->lessonUsers($calendar, $entry));
         return in_array((int) $row['user_id'], array_map('intval', $allowed), true);
     }
 }

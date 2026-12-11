@@ -27,12 +27,15 @@ require __DIR__ . '/form_helpers.php';
     <section class="panel finance-panel">
         <h2>Проверка целостности</h2>
         <?php if ($check === null): ?>
-            <p>Проверка ещё не выполнялась.</p>
+            <p>Результаты сверки пока отсутствуют.</p>
         <?php else: ?>
-            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?>
-                · <?= $check['issues'] === '[]' ? 'Расхождений нет' : 'Обнаружены расхождения' ?>
-            </p>
-            <?php if ($check['issues'] !== '[]'): ?><pre><?= esc($check['issues']) ?></pre><?php endif; ?>
+            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?></p>
+            <p>Показана ограниченная выборка. Для полной сверки обратитесь к оператору CRM.</p>
+            <?php if ($check['issues'] === []): ?>
+                <p>В этой выборке нет отображаемых записей о расхождениях.</p>
+            <?php else: ?>
+                <pre><?= esc(json_encode($check['issues'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) ?></pre>
+            <?php endif; ?>
         <?php endif; ?>
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>

@@ -43,9 +43,18 @@ window.addEventListener('load', () => {
     }).join('|');
 });
 </script>''')
-    run = subprocess.run([browser,'--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
-                           '--host-resolver-rules=MAP * ~NOTFOUND','--dump-dom','--virtual-time-budget=2000',
-                           '--user-data-dir='+str(Path(folder)/'profile'),file.as_uri()],capture_output=True,text=True,timeout=30,check=True)
+    for attempt in range(2):
+        profile = Path(folder) / f'profile-{attempt}'
+        command = [browser,'--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
+                   '--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND','--dump-dom',
+                   '--virtual-time-budget=2000',f'--user-data-dir={profile}',file.as_uri()]
+        try:
+            run = subprocess.run(command,capture_output=True,text=True,timeout=45,check=True)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == 1:
+                raise
+            print('Chromium timed out. Retrying once with a fresh profile.')
     data = re.search(r'<pre id="result">([^<]+)</pre>',run.stdout)[1]
     checks = data.split('|')
     assert len(checks) == 10, data
