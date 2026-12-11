@@ -265,7 +265,8 @@ final class Packages
         return ['lessons' => (int) $row['lessons'], 'cents' => (int) $row['cents']];
     }
 
-    public function available(int $preparation, int $teacher): array
+    /** One FIFO slot to debit and enough lookahead to decide the low-balance notice. */
+    public function debitCandidates(int $preparation, int $teacher): array
     {
         return $this->store->db->table('finance_slots s')
             ->select('s.*, k.activated_on, k.validity_days, k.added_validity_days, k.preparation_id')
@@ -273,7 +274,7 @@ final class Packages
             ->where('k.preparation_id', $preparation)->where(FinanceOwnership::package('k', $teacher), null, false)->where('k.voided_at', null)
             ->where('f.id', null)->where('s.active_debit_id', null)
             ->groupStart()->where('k.expires_before', null)->orWhere('k.expires_before >', $this->store->today)->groupEnd()
-            ->orderBy('k.purchased_at')->orderBy('k.id')->orderBy('s.slot_no')->get()->getResultArray();
+            ->orderBy('k.purchased_at')->orderBy('k.id')->orderBy('s.slot_no')->get(4)->getResultArray();
     }
 
     public function expired(array $package): bool

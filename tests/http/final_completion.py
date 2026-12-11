@@ -1,5 +1,10 @@
 """Invitation, role-scoped calendar, paging and test payment regressions on a synthetic schema."""
 from concurrent.futures import ThreadPoolExecutor
+from csv import reader
+from datetime import datetime, timedelta, timezone
+from io import StringIO
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 from email import policy
 from email.parser import BytesParser
 import fcntl
@@ -256,6 +261,150 @@ assert 'Оплата подтверждена' in request(student, 'notification
 assert 'Тестовый заказ' in request(student, order)[0]
 assert 'money-test-' in request(student, 'student/finance')[0]
 print('OK: signed minor-unit amounts, verified order ownership, untrusted browser returns, concurrent callbacks and notification')
+
+# C: the same gateway-funded package is debited, refunded and reconciled with CSV.
+lesson = 'teacher/calendar/100'
+post(teacher, lesson + '/confirm', request(teacher, lesson)[0])
+page, _ = request(teacher, lesson)
+charge_form = next(form for form in re.findall(r'<form\b[^>]*>.*?</form>', page, re.S)
+                   if re.search(r'teacher/calendar/100/participants/[0-9]+/charge"', form))
+charge_path = re.search(r'(teacher/calendar/100/participants/[0-9]+/charge)"', charge_form)[1]
+post(teacher, charge_path, charge_form, {'previous':'pending','previous_source':'unset','value':'charge','reason':'Synthetic test order debit'})
+assert 'Списание проведено' in request(teacher, lesson)[0]
+assert 'Проведено' in request(student, 'student/calendar/100')[0]
+
+
+def finance_action(page, operation, **fields):
+    path = 'teacher/finance/action/' + operation
+    form = next(form for form in re.findall(r'<form\b[^>]*>.*?</form>', page, re.S)
+                if f'action="{root}{path}"' in form)
+    args = {key: re.search(r'name="' + key + r'" value="([^"]+)"', form)[1]
+            for key in ('request_key','back')}
+    args.update(fields)
+    post(teacher, path, form, args)
+
+
+page, _ = request(teacher, 'teacher/finance/journal')
+assert '3,34 ₽' in page
+refund_form = next(form for form in re.findall(r'<form\b[^>]*>.*?</form>', page, re.S)
+                   if 'teacher/finance/action/refund"' in form)
+debit = re.search(r'name="id" value="([0-9]+)"', refund_form)[1]
+finance_action(page, 'refund', id=debit, reason='Synthetic refund returns the same slot')
+page, _ = request(teacher, 'teacher/finance/payments')
+payment = re.search(r'(teacher/finance/payment/([0-9]+))"', page)
+page, _ = request(teacher, payment[1])
+finance_action(page, 'correct_receipt', id=payment[2], amount='10.02', reason='Synthetic one-kopeck receipt correction')
+today = datetime.now(timezone.utc).date()
+period = urlencode({'period':'custom','from':(today-timedelta(days=2)).isoformat(),'through':(today+timedelta(days=2)).isoformat()})
+csv, _ = request(teacher, 'teacher/analytics/finance/export?' + period)
+metrics = {(row[0], row[1]):row[2] for row in reader(StringIO(csv.lstrip('\ufeff')), delimiter=';') if len(row) == 5}
+assert metrics['Финансы','Поступления с корректировками'] == '20,03 ₽', metrics
+assert metrics['Финансы','Возвраты занятий'] == '−3,34 ₽', metrics
+assert metrics['Финансы','Использовано занятий'] == '0', metrics
+print('OK: test gateway package funded the original FIFO debit; refund and one-kopeck correction reconciled with CSV')
+
+# B: add the invited student's preparation to a new one-seat group and schedule it.
+path = 'teacher/preparations/create'
+page, _ = request(teacher,path)
+_, headers = post(teacher,path,page,{'student_id':'30','subject_id':'1','direction_id':'1','exam_year':'2027','format':'group'})
+preparation = headers['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/preparations/[0-9]+', preparation)
+page, _ = request(teacher,preparation)
+post(teacher,preparation+'/groups',page,{'name':'Invalid capacity fixture','max_members':'1.5'})
+page, _ = request(teacher,preparation)
+assert 'Проверьте название, цвет и лимит группы.' in page and 'Invalid capacity fixture' not in page
+post(teacher,preparation+'/groups',page,{'name':'Audit group one seat','max_members':'1'})
+page, _ = request(teacher,preparation)
+match = re.search(r'Audit group one seat.*?(teacher/preparations/[0-9]+/groups/([0-9]+)/members)"', page, re.S)
+member_path, group_id = match.groups()
+post(teacher,member_path,page,{'preparation_id':preparation.rsplit('/',1)[1]})
+page, _ = request(teacher,preparation)
+assert '1 / 1' in page and 'Existing invited card' in page
+start = datetime.now(ZoneInfo('Europe/Moscow')) + timedelta(days=3)
+page, _ = request(teacher,'teacher/calendar/create')
+_, headers = post(teacher,'teacher/calendar/create',page,{'type':'lesson','frequency':'once','title':'Synthetic nominated group lesson',
+    'target':'group:'+group_id,'starts_at':start.strftime('%Y-%m-%dT%H:%M'),
+    'ends_at':(start+timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),'accept_outside_hours':'1'})
+group_lesson = headers['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/calendar/[0-9]+',group_lesson)
+learner_lesson = group_lesson.replace('teacher/', 'student/',1)
+request(visitor,learner_lesson)
+request(other,learner_lesson,404)
+
+# E: the recipient follows the lesson notification and keeps the read record.
+inbox, _ = request(visitor, 'notifications?category=lesson&filter=unread')
+assert learner_lesson in inbox
+mark = re.search(r'(notifications/[0-9]+/read)"', inbox)[1]
+post(visitor,mark,inbox)
+assert learner_lesson not in request(visitor,'notifications?category=lesson&filter=unread')[0]
+assert learner_lesson in request(visitor,'notifications?category=lesson')[0]
+print('OK: card → group preparation → one-seat group → lesson → learner notification → scoped detail and read history')
+
+# D: create and assign a plan, then publish and review a linked homework item.
+def field(page, name):
+    return re.search(r'name="' + name + r'"[^>]*value="([^"]+)"',page)[1]
+
+
+def save_to(client, path, values):
+    _, headers = post(client,path,request(client,path.rsplit('/',1)[0])[0],values)
+    return headers['Location'].removeprefix(root)
+
+
+program = save_to(teacher, 'teacher/learning/create', {
+    'title':'Synthetic audit program','description':'Audit syllabus','exam_year':'2027',
+    'duration_hours':'2','difficulty':'basic','curriculum':'1:1',
+    'request_key':field(request(teacher,'teacher/learning')[0], 'request_key'),
+})
+# The form key need only be unique and originate in this session.
+assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), program
+page, _ = request(teacher,program)
+versions = lambda body: {name:field(body,name) for name in ('version_id','revision')}
+node = {'position':'10','description':'Topic content','goal':'Understand the topic',
+        'expected':'Complete the problem','duration_minutes':'30','active':'1'}
+post(teacher,program+'/node',page,versions(page) | node | {'title':'Audit section'})
+page, _ = request(teacher,program)
+section = field(page,'node_key')
+post(teacher,program+'/node',page,versions(page) | node | {'title':'Audit linked topic','parent_key':section})
+page, _ = request(teacher,program)
+topic = re.search(r'([a-f0-9]{32})">Тема «Audit linked topic»',page)[1]
+post(teacher,program+'/publish',page,versions(page))
+plan = save_to(teacher,program+'/assign',{'target_type':'preparation','preparation_id':preparation.rsplit('/',1)[1]})
+assert re.fullmatch(r'teacher/learning/plan/[0-9]+',plan), plan
+learner_plan = plan.replace('teacher/', 'student/',1)
+assert 'Audit linked topic' in request(visitor,learner_plan)[0]
+request(other,learner_plan,404)
+
+def reviewed():
+    content, _ = request(teacher,'teacher/analytics/student/30/export?' + period)
+    rows = reader(StringIO(content.lstrip('\ufeff')), delimiter=';')
+    return int(next(row[2] for row in rows if len(row) == 5 and row[:2] == ['Домашние задания','Проверено']))
+
+
+before_reviews = reviewed()
+due = (datetime.now(ZoneInfo('Europe/Moscow')) + timedelta(days=2)).strftime('%Y-%m-%dT%H:%M')
+form, _ = request(teacher,'teacher/homework/create')
+_, headers = post(teacher,'teacher/homework/create',form,{'title':'Synthetic plan homework','description':'Review this topic',
+    'due':due,'preparations[]':preparation.rsplit('/',1)[1], 'action':'publish'})
+task = headers['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/homework/[0-9]+',task), task
+work_id = re.search(r'student/homework/([0-9]+)">Synthetic plan homework',request(visitor,'student/homework')[0])[1]
+tp = plan + '/topic/' + topic
+page, _ = request(teacher,tp)
+homework_ref = re.search(r'value="(homework:[0-9]+)"[^>]*>[^<]*Synthetic plan homework',page)[1]
+post(teacher,tp+'/link',page,{'resource':homework_ref,'assignment_revision':field(page,'assignment_revision')})
+work = 'student/homework/' + work_id
+assert work in request(visitor,learner_plan+'/topic/'+topic)[0]
+request(other,work,404)
+page, _ = request(visitor,work)
+post(visitor,work+'/submit',page,{'version':field(page,'version'),'answer':'Synthetic audit response'})
+review = task + '/work/' + work_id
+page, _ = request(teacher,review)
+post(teacher,review+'/accepted',page,{'version':field(page,'version'),'grade':'8','grade_scale':'points',
+    'grade_max':'10','feedback':'Synthetic audit grade'})
+assert 'Synthetic audit grade' in request(visitor,work)[0]
+assert 'Synthetic plan homework' in request(visitor,'student/progress')[0]
+assert reviewed() == before_reviews + 1
+print('OK: plan → linked homework → answer → graded review → student progress and scoped analytics')
 
 # The synthetic login process uses the same local mail fixture as the other HTTP scenarios.
 def challenge():

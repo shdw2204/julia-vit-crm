@@ -87,7 +87,7 @@ final class FinanceService
         }
         $preparation = (int) $row['preparation_id'];
         $this->packages->maintain($preparation, $actor);
-        $available = $this->packages->available($preparation, $actor);
+        $available = $this->packages->debitCandidates($preparation, $actor);
         if ($available === []) {
             return null;
         }
