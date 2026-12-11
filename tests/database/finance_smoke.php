@@ -74,7 +74,7 @@ $db->query("INSERT INTO students (id,user_id,full_name,created_by) VALUES
 $db->query("INSERT INTO subjects (id,name,slug) VALUES (2,'Физика','physics-test')");
 $db->query("INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by) VALUES
   (1,1,1,1,2027,'group',1),(2,2,1,1,2027,'group',1),(3,3,1,1,2027,'individual',1),(4,1,2,1,2027,'individual',1)");
-$db->query("INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status) VALUES (1,1,1,2027,'Химия','active')");
+$db->query("INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status,teacher_id) VALUES (1,1,1,2027,'Химия','active',1)");
 $db->query("INSERT INTO group_memberships (group_id,preparation_id,student_id,joined_at,created_by)
   VALUES (1,1,1,'2027-06-01',1),(1,2,2,'2027-06-01',1)");
 

@@ -59,7 +59,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications homework; do
+for suffix in calendar finance http notifications homework ownership; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -89,6 +89,8 @@ database.default.username = '$prefix'
 database.default.password = '$CRM_CI_TEST_PASSWORD'
 database.default.DBDriver = '${2:-MySQLi}'
 calendar.timezone = 'Europe/Moscow'
+finance.settingsOwner = 1
+registration.teacherOwner = 1
 email.fromEmail = 'crm@example.test'
 email.fromName = 'CRM test'
 email.protocol = 'sendmail'
@@ -151,6 +153,7 @@ if "$php_bin" scripts/deploy/preflight.php "${db_name}_wrong" >> "$raw" 2>&1; th
 fi
 echo 'OK: deployment preflight rejects the wrong schema.' >> "$raw"
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql 'UPDATE student_groups SET teacher_id=1 WHERE id=25; UPDATE calendar_entries SET teacher_id=1 WHERE id=100;' "$db_name" >> "$raw" 2>&1
 [[ "$(sql 'SELECT HEX(full_name) FROM students WHERE id=12' -BN "$db_name")" == D098D0B3D0BED180D18C ]] ||
     { echo 'HTTP fixture was not imported as UTF-8.' >> "$raw"; exit 1; }
 hash=$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')
@@ -176,6 +179,8 @@ feedback_migration=app/Database/Migrations/2026-01-01-000022_CreateFeedback.php
 mv "$feedback_migration" "$scratch/022.php"
 learning_migration=app/Database/Migrations/2026-01-01-000023_CreateLearningPlans.php
 mv "$learning_migration" "$scratch/023.php"
+ownership_migration=app/Database/Migrations/2026-01-01-000024_AddDataOwnership.php
+mv "$ownership_migration" "$scratch/024.php"
 
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -197,6 +202,9 @@ mv "$scratch/021.php" "$progress_migration"
 migrate
 [[ "$(sql "SELECT CONCAT(grade,':',feedback,':',answer) FROM homework_attempts WHERE id=1 AND grade_scale IS NULL AND grade_max IS NULL" -BN "$db_name")" == "$grade_before" ]]
 echo 'OK: migration 021 preserves reviewed homework from schema 020 without inventing a scale.' >> "$raw"
+# This historical smoke sequence uses current application code for intermediate schemas.
+mv "$scratch/024.php" "$ownership_migration"
+migrate
 
 sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
      VALUES (1,'Просроченная контрольная','Тест просрочки','',JSON_ARRAY(12),JSON_ARRAY(),'published',UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP(),UTC_TIMESTAMP());
@@ -249,9 +257,10 @@ echo 'OK: exact thread, message, audit and channel preference counts after concu
 kill -- "-$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''
-sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status)
-    VALUES (26,1,1,2027,'Смешанная тестовая группа','active');
-    INSERT INTO students (id,full_name,created_by) VALUES (14,'Контрольный ученик другого преподавателя',4);
+sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status,teacher_id)
+    VALUES (26,1,1,2027,'Смешанная тестовая группа','active',NULL), (27,1,1,2027,'Вторая тестовая группа','active',1), (28,1,1,2027,'Пустая собственная группа','forming',4);
+    INSERT INTO users (id,email,password_hash,role,status,email_verified_at) VALUES (5,'foreign-pupil@example.test','$hash','student','active',UTC_TIMESTAMP());
+    INSERT INTO students (id,full_name,created_by,user_id) VALUES (14,'Контрольный ученик другого преподавателя',4,5);
     INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
     VALUES (14,14,1,1,2027,'group',4);
     UPDATE preparations SET format='group' WHERE id=13;
@@ -276,25 +285,44 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 [[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_links' -BN "$db_name")" == 4 ]]
-[[ "$(sql "SELECT COUNT(*) FROM group_memberships WHERE preparation_id=12 AND group_id=26 AND status='active'" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM group_memberships WHERE preparation_id=12 AND group_id=27 AND status='active'" -BN "$db_name")" == 1 ]]
 [[ "$(sql "SELECT COUNT(*) FROM learning_history WHERE action='progress'" -BN "$db_name")" == 9 ]]
 echo 'OK: exact plan, assignment, link and progress counts, and verified roster transfer.' >> "$raw"
+
+# Both accounts can use their own records. A foreign payment, group and lesson stay inaccessible.
+sql "INSERT INTO finance_payments (id,amount_cents,received_on,reference,created_by,created_at,confirmed_by,confirmed_at)
+     VALUES (700,1001,'2000-01-01','ISO-OWNER-1',1,UTC_TIMESTAMP(),1,UTC_TIMESTAMP()),
+            (701,2202,'2000-01-01','ISO-OWNER-4',4,UTC_TIMESTAMP(),NULL,NULL);
+     INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,reason)
+     VALUES ('received',1,UTC_TIMESTAMP(),'2000-01-01',1001,700,'Synthetic ownership test');
+     INSERT INTO calendar_entries (id,teacher_id,type,title,group_id,starts_at,ends_at,status)
+     VALUES (702,1,'lesson','Доступное для подтверждения тестовое занятие',25,
+         UTC_TIMESTAMP()-INTERVAL 3 DAY,UTC_TIMESTAMP()-INTERVAL 2 DAY,'scheduled');
+     INSERT INTO calendar_entries (id,type,title,preparation_id,starts_at,ends_at,status,confirmed_by,confirmed_at)
+     VALUES (703,'lesson','Карантин истории',11,'2000-01-03 10:00:00','2000-01-03 11:00:00','confirmed',1,'2000-01-03 11:00:00');
+     INSERT INTO calendar_participants (entry_id,preparation_id,student_id) VALUES (703,11,10);" "$db_name" >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/ownership.py --create-empty-group >> "$raw" 2>&1
+[[ "$(sql "SELECT CONCAT(g.teacher_id,':',COUNT(m.id)) FROM student_groups g LEFT JOIN group_memberships m ON m.group_id=g.id WHERE g.name='Проверка владельца новой группы' GROUP BY g.id" -BN "$db_name")" == '4:0' ]]
+before_iso=$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/ownership.py >> "$raw" 2>&1
+[[ "$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")" == "$before_iso" ]]
+echo 'OK: rejected requests left groups, calendar, ledger and notification records unchanged.' >> "$raw"
 
 # Analytics has no schema changes. Test against the populated main schema at version 023.
 sql "UPDATE calendar_participants SET attendance='present' WHERE entry_id=100 AND preparation_id=11;
      UPDATE calendar_participants SET attendance='absent' WHERE entry_id=100 AND preparation_id=12;
-     INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status)
-     VALUES ('lesson','Контроль локальной границы',13,'2081-01-01 15:00:00','2081-01-01 16:00:00','scheduled');
+     INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status,teacher_id)
+     VALUES ('lesson','Контроль локальной границы',13,'2081-01-01 15:00:00','2081-01-01 16:00:00','scheduled',1);
      UPDATE students SET full_name='=Формула из профиля' WHERE id=12;" "$db_name" >> "$raw" 2>&1
 before_reports=$(sql "$snapshot_sql" -BN "$db_name")
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py >> "$raw" 2>&1
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_reports" ]]
 echo 'OK: read-only analytics and CSV leave existing module records unchanged.' >> "$raw"
-sql "INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status)
+sql "INSERT INTO calendar_entries (type,title,preparation_id,starts_at,ends_at,status,teacher_id)
      WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<750)
      SELECT 'lesson','Нагрузка аналитики',IF(d.n<8,13,14),
          TIMESTAMP('2080-08-03 10:00:00') + INTERVAL seq.n SECOND,
-         TIMESTAMP('2080-08-03 11:00:00') + INTERVAL seq.n SECOND,'scheduled'
+         TIMESTAMP('2080-08-03 11:00:00') + INTERVAL seq.n SECOND,'scheduled',IF(d.n<8,1,4)
      FROM seq CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
        UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d;" "$db_name" >> "$raw" 2>&1
 sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,scale,score,max_score,comment,strengths,focus,assessed_at)
@@ -309,4 +337,102 @@ sql "INSERT INTO progress_results (teacher_id,preparation_id,student_id,title,sc
      FROM finance_payments WHERE reference LIKE 'PERFORMANCE-%';" "$db_name" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/analytics.py --performance >> "$raw" 2>&1
 
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
+
+# Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
+kill -- "-$http_pid"
+wait "$http_pid" 2>/dev/null || true
+http_pid=''
+restore_schema="${prefix}_restore"
+sql "CREATE DATABASE \`$restore_schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
+schemas+=("$restore_schema")
+sql 'CREATE PROCEDURE audit_restore_probe() SELECT 1;
+    CREATE EVENT audit_restore_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 DAY DISABLE DO SELECT 1;' "$db_name" >> "$raw" 2>&1
+fixtures="$scratch/recovery"
+mkdir -p "$fixtures/restored"
+dump_flags=(--single-transaction --no-tablespaces --routines --triggers --events --set-gtid-purged=OFF)
+if [[ -n "$container" ]]; then
+    docker exec "$container" mysqldump --protocol=socket -uroot "${dump_flags[@]}" "$db_name" > "$fixtures/db.sql" 2>> "$raw"
+else
+    mysqldump --defaults-extra-file="$cnf" "${dump_flags[@]}" "$db_name" > "$fixtures/db.sql" 2>> "$raw"
+fi
+tar -C writable -czf "$fixtures/uploads.tar.gz" uploads
+(cd "$fixtures" && sha256sum db.sql uploads.tar.gz > SHA256SUMS && sha256sum --check SHA256SUMS) >> "$raw" 2>&1
+mysql_admin "$restore_schema" < "$fixtures/db.sql" >> "$raw" 2>&1
+tar -C "$fixtures/restored" -xzf "$fixtures/uploads.tar.gz"
+diff -r writable/uploads "$fixtures/restored/uploads" >> "$raw" 2>&1
+restored_snapshot="$snapshot_sql,finance_payments,finance_allocations,finance_packages,finance_slots,finance_freezes,migrations,learning_assignments,learning_states,learning_history"
+[[ "$(sql "$restored_snapshot" -BN "$db_name" | cut -f2-)" == "$(sql "$restored_snapshot" -BN "$restore_schema" | cut -f2-)" ]]
+[[ "$(sql 'CALL audit_restore_probe()' -BN "$restore_schema")" == 1 ]]
+for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUTINE_NAME' 'EVENTS EVENT_SCHEMA EVENT_NAME'; do
+    read -r relation schema_column object_column <<< "$spec"
+    original=$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$db_name' ORDER BY $object_column" -BN)
+    [[ -n "$original" && "$original" == "$(sql "SELECT $object_column FROM information_schema.$relation WHERE $schema_column='$restore_schema' ORDER BY $object_column" -BN)" ]]
+done
+echo 'OK: cold restore of synthetic schema 024 and private uploads, application checksums and triggers/routines/events verified.' >> "$raw"
+
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
+
+# Independent populated 023 to 024 upgrade.
+env_for ownership 'App\Database\MySQLi'
+mv "$ownership_migration" "$scratch/024.php"
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "INSERT INTO users (id,email,password_hash,role,status) VALUES (4,'second@example.test','test','teacher','active');
+INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,status) VALUES (26,1,1,2027,'Legacy empty','active'),(27,1,1,2027,'Legacy mixed','active');
+INSERT INTO students (id,full_name,created_by) VALUES (14,'Legacy foreign',4);
+INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by) VALUES (14,14,1,1,2027,'group',4);
+INSERT INTO group_memberships (group_id,preparation_id,student_id,status,joined_at,left_at,created_by)
+VALUES (27,11,10,'ended','2026-01-01','2026-01-02',1),(27,14,14,'ended','2026-01-01','2026-01-02',4);
+INSERT INTO calendar_series (id,title,preparation_id,anchor_local,timezone,duration_minutes,frequency,repeat_every,stopped_at)
+VALUES (50,'Verified series',11,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01'),
+       (51,'Contradictory family root',11,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01'),
+       (52,'Contradictory family child',14,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01');
+UPDATE calendar_series SET root_series_id=51 WHERE id=52;
+INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
+VALUES ('series',50,'created',1,'2026-01-05',JSON_OBJECT('id',50)),
+       ('series',51,'created',1,'2026-01-05',JSON_OBJECT('id',51)),
+       ('series',52,'created',4,'2026-01-05',JSON_OBJECT('id',52));
+INSERT INTO calendar_entries (id,type,title,preparation_id,series_id,occurrence_local,starts_at,ends_at,status)
+VALUES (110,'lesson','Safe inherited owner',11,50,'2026-01-05 11:00:00','2026-01-05 11:00:00','2026-01-05 12:00:00','scheduled'),
+       (111,'lesson','Same teacher wrong preparation',12,50,'2026-01-12 11:00:00','2026-01-12 11:00:00','2026-01-12 12:00:00','scheduled'),
+       (112,'lesson','Wrong creation author',11,50,'2026-01-19 11:00:00','2026-01-19 11:00:00','2026-01-19 12:00:00','scheduled'),
+       (113,'lesson','Unknown creation author',11,50,'2026-01-26 11:00:00','2026-01-26 11:00:00','2026-01-26 12:00:00','scheduled'),
+       (114,'lesson','Family quarantined',11,51,'2026-01-05 11:00:00','2026-01-05 11:00:00','2026-01-05 12:00:00','scheduled'),
+       (115,'lesson','Insufficient source evidence',11,NULL,NULL,'2026-01-08 11:00:00','2026-01-08 12:00:00','scheduled'),
+       (116,'lesson','Contradictory frozen participant',11,50,'2026-02-02 11:00:00','2026-02-02 11:00:00','2026-02-02 12:00:00','cancelled');
+INSERT INTO calendar_participants (entry_id,preparation_id,student_id) VALUES (116,14,14);
+INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
+VALUES ('entry',110,'generated',NULL,'2026-01-05',JSON_OBJECT('id',110)),
+       ('entry',112,'created',4,'2026-01-19',JSON_OBJECT('id',112)),
+       ('entry',113,'created',NULL,'2026-01-26',JSON_OBJECT('id',113));
+INSERT INTO finance_payments (id,amount_cents,received_on,created_by,created_at,confirmed_by,confirmed_at) VALUES (1,1101,'2026-01-01',1,'2026-01-01',1,'2026-01-01');
+INSERT INTO finance_allocations (payment_id,preparation_id,amount_cents) VALUES (1,11,100),(1,14,200);
+INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,allocation_id,preparation_id,reason)
+VALUES ('received',1,'2026-01-01','2026-01-01',1101,1,NULL,NULL,'Legacy receipt'),
+       ('allocated',1,'2026-01-01','2026-01-01',100,1,1,11,'Owned legacy allocation'),
+       ('allocated',1,'2026-01-01','2026-01-01',200,1,2,14,'Mixed legacy allocation');
+INSERT INTO notification_inbox (id,user_id,event_key,category,title,message,object_type,object_id,created_at)
+VALUES (1,4,SHA2('legacy-payment',256),'payment','Legacy broadcast','Other teacher payment','payment',1,'2026-01-01'),
+       (2,1,SHA2('own-lesson',256),'lesson','Own lesson','Owned','lesson',100,'2026-01-01'),
+       (3,4,SHA2('wrong-lesson',256),'lesson','Legacy broadcast','Other teacher lesson','lesson',100,'2026-01-01');
+INSERT INTO notification_deliveries (notification_id,channel,available_at)
+VALUES (1,'email','2026-01-01'),(2,'email','2026-01-01'),(3,'email','2026-01-01');" "$db_name" >> "$raw" 2>&1
+ownership_history='CHECKSUM TABLE students,preparations,group_memberships,calendar_history,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_slots'
+before_ownership=$(sql "$ownership_history" -BN "$db_name")
+calendar_times="SELECT id,type,starts_at,ends_at,confirmed_at,confirmed_by FROM calendar_entries ORDER BY id"
+before_times=$(sql "$calendar_times" -BN "$db_name")
+mv "$scratch/024.php" "$ownership_migration"
+migrate
+[[ "$(sql "$ownership_history" -BN "$db_name")" == "$before_ownership" ]]
+[[ "$(sql "$calendar_times" -BN "$db_name")" == "$before_times" ]]
+[[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM student_groups" -BN "$db_name")" == '1,NULL,NULL' ]]
+[[ "$(sql 'SELECT teacher_id FROM calendar_entries WHERE id=100' -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM calendar_entries WHERE id BETWEEN 110 AND 116" -BN "$db_name")" == '1,NULL,NULL,NULL,NULL,NULL,NULL' ]]
+[[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM calendar_series WHERE id BETWEEN 50 AND 52" -BN "$db_name")" == '1,NULL,NULL' ]]
+echo 'OK: migration 024 inherits owners only with matching series, target, creation evidence and participants.' >> "$raw" 
+[[ "$(sql 'SELECT GROUP_CONCAT(in_app ORDER BY id) FROM notification_inbox' -BN "$db_name")" == '0,1,0' ]]
+[[ "$(sql 'SELECT GROUP_CONCAT(status ORDER BY id) FROM notification_deliveries' -BN "$db_name")" == 'cancelled,pending,cancelled' ]]
+app tests/database/ownership_smoke.php "$db_name"
+echo 'OK: populated 023 upgrades to 024; mixed and ownerless groups are quarantined and original allocations and histories are intact.' >> "$raw"

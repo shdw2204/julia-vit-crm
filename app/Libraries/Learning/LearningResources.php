@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Libraries\Learning;
 
+use App\Libraries\Ownership;
+
 use App\Libraries\Homework\HomeworkFiles;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use DomainException;
@@ -20,9 +22,10 @@ final class LearningResources
     {
         $prep = (int) $plan['preparation_id'];
         $teacher = (int) $plan['teacher_id'];
+        $lessonScope = Ownership::lesson('e',$teacher);
         [$sql,$bindings,$id] = match ($kind) {
             'lesson'=>["SELECT e.id,e.title FROM calendar_participants c JOIN calendar_entries e ON e.id=c.entry_id
-                WHERE c.preparation_id=? AND e.type='lesson' AND e.status='confirmed' AND e.confirmed_by=?",[$prep,$teacher],'e.id'],
+                WHERE c.preparation_id=? AND e.type='lesson' AND e.status='confirmed' AND e.confirmed_by=? AND ($lessonScope)",[$prep,$teacher],'e.id'],
             'homework'=>["SELECT a.id,a.title,r.id AS recipient_id FROM homework_recipients r JOIN homework_assignments a ON a.id=r.assignment_id
                 WHERE r.student_id=? AND a.teacher_id=? AND a.status<>'draft'
                 AND JSON_CONTAINS(r.sources,JSON_OBJECT('preparation_id',CAST(? AS UNSIGNED)))",

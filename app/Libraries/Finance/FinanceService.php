@@ -2,6 +2,7 @@
 
 namespace App\Libraries\Finance;
 
+use App\Libraries\Ownership;
 use DomainException;
 use RuntimeException;
 
@@ -46,6 +47,7 @@ final class FinanceService
     private function postDebit(int $participant, int $actor): int
     {
         $row = $this->store->row('calendar_participants', $participant);
+        (new Ownership($this->store->db))->requireLesson((int) $row['entry_id'], $actor);
         if ($row['charge_decision'] !== 'charge') {
             throw new DomainException('В календаре нет действующего решения о списании.');
         }
@@ -61,7 +63,13 @@ final class FinanceService
     {
         $db = $this->store->db;
         $row = $this->store->row('calendar_participants', $participant);
+        $access = new Ownership($db);
+        $access->requireLesson((int) $row['entry_id'], $actor);
+        $access->requirePreparation((int) $row['preparation_id'], $actor);
         $occupied = $db->table('finance_slots')->where('active_participant_id', $participant)->get()->getRowArray();
+        if ($occupied !== null) {
+            $access->require('finance_ledger', (int) $occupied['active_debit_id'], FinanceOwnership::ledger('owned', $actor));
+        }
         if ($row['charge_decision'] !== 'charge') {
             if ($occupied !== null) {
                 $debit = $this->store->row('finance_ledger', (int) $occupied['active_debit_id']);
@@ -78,8 +86,8 @@ final class FinanceService
             return null;
         }
         $preparation = (int) $row['preparation_id'];
-        $this->packages->maintain($preparation);
-        $available = $this->packages->available($preparation);
+        $this->packages->maintain($preparation, $actor);
+        $available = $this->packages->available($preparation, $actor);
         if ($available === []) {
             return null;
         }
@@ -116,6 +124,7 @@ SQL, [$entry['id'], $participant])->getRowArray();
     private function refund(int $id, int $actor, string $reason): int
     {
         $db = $this->store->db;
+        (new Ownership($db))->require('finance_ledger', $id, FinanceOwnership::ledger('owned', $actor));
         $debit = $this->store->row('finance_ledger', $id);
         if ($debit['kind'] !== 'debit') {
             throw new DomainException('Выберите исходное списание занятия.');
@@ -147,7 +156,7 @@ SQL, [$entry['id'], $participant])->getRowArray();
             || (int) $slot['slot_no'] !== (int) $debit['slot_no']) {
             throw new RuntimeException('Active debit and package slot are inconsistent.');
         }
-        $this->packages->maintain((int) $debit['preparation_id']);
+        $this->packages->maintain((int) $debit['preparation_id'], $actor);
         $context = array_intersect_key($debit, array_flip(['package_id', 'preparation_id', 'participant_id', 'slot_no', 'entry_id']));
         $event = $this->store->event('return', $actor, $reason, $context + [
             'amount_cents' => -(int) $debit['amount_cents'], 'lesson_count' => -1, 'reverses_id' => $debit['id'],

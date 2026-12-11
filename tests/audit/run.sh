@@ -75,6 +75,8 @@ database.default.username = '$db_user'
 database.default.password = '$db_pass'
 database.default.DBDriver = MySQLi
 calendar.timezone = 'Europe/Moscow'
+finance.settingsOwner = 1
+registration.teacherOwner = 1
 email.fromEmail = 'crm@example.test'
 email.fromName = 'CRM test'
 email.protocol = 'sendmail'
@@ -158,6 +160,8 @@ migration_022="$current/app/Database/Migrations/2026-01-01-000022_CreateFeedback
 mv "$migration_022" "$scratch/022.php"
 learning_migration="$current/app/Database/Migrations/2026-01-01-000023_CreateLearningPlans.php"
 mv "$learning_migration" "$scratch/023.php"
+ownership_migration="$current/app/Database/Migrations/2026-01-01-000024_AddDataOwnership.php"
+mv "$ownership_migration" "$scratch/024.php"
 
 app spark migrate
 assert_migration upgrade 2026-01-01-000017
@@ -169,6 +173,7 @@ mv "$scratch/020.php" "$migration_020"
 mv "$scratch/021.php" "$migration_021"
 mv "$scratch/022.php" "$migration_022"
 mv "$scratch/023.php" "$learning_migration"
+mv "$scratch/024.php" "$ownership_migration"
 app spark migrate
 assert_migration upgrade 2026-01-01-000018
 echo 'Checkpoint: v0.9.1 (018)'
@@ -221,6 +226,7 @@ env_for "$current" http
 app spark migrate
 assert_migration http 2026-01-01-000018
 mysql "${prefix}_http" < "$current/tests/http/fixture.sql.example"
+mysql "${prefix}_http" -e "UPDATE student_groups SET teacher_id=1 WHERE id=25; UPDATE calendar_entries SET teacher_id=1 WHERE id=100;"
 mock_hash="$("$php_bin" -r 'echo password_hash("local-calendar-test-password", PASSWORD_DEFAULT);')"
 mysql "${prefix}_http" -e "UPDATE users SET password_hash='$mock_hash'"
 cat > "$scratch/http/sendmail" <<'MAIL'

@@ -30,9 +30,9 @@ class Auth extends BaseController
             return view('auth/register', ['error' => 'Не удалось создать аккаунт. Проверьте email или войдите.']);
         }
 
-        // Bootstrap teacher is provisioned separately before public student registration is enabled.
-        $teacher = $db->table('users')->select('id')->where('role', 'teacher')
-            ->where('status', 'active')->orderBy('id', 'ASC')->get()->getRowArray();
+        $registrationOwner = filter_var(env('registration.teacherOwner', ''), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $teacher = $registrationOwner ? $db->table('users')->select('id')
+            ->where(['id'=>$registrationOwner,'role'=>'teacher','status'=>'active'])->get()->getRowArray() : null;
         if (! $teacher) {
             return view('auth/register', ['error' => 'Регистрация временно недоступна.']);
         }
@@ -220,16 +220,33 @@ class Auth extends BaseController
             return view('auth/reset_password', ['token' => $token, 'validation' => $this->validator]);
         }
 
-        $db->transBegin();
-        $db->table('users')->where('id', $row['user_id'])->update([
-            'password_hash' => password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
-        ]);
-        $db->table('auth_tokens')->where('id', $row['id'])->update(['consumed_at' => gmdate('Y-m-d H:i:s')]);
-        $db->table('user_sessions')->where('user_id', $row['user_id'])
-            ->where('revoked_at', null)->update(['revoked_at' => gmdate('Y-m-d H:i:s')]);
-        (new NotificationStore($db))->publish([(int) $row['user_id']], 'password-reset:' . $row['id'], 'security',
-            'Пароль аккаунта изменён', 'Если это сделали не вы, обратитесь к администратору CRM.', 'sessions', critical: true);
-        $db->transCommit();
+        $now = gmdate('Y-m-d H:i:s');
+        $store = new NotificationStore($db);
+        $changed = $store->transaction(function () use ($db, $row, $now, $store): bool {
+            // Serialize reset attempts for the same account, including requests using different tokens.
+            $user = $db->query("SELECT id FROM users WHERE id=? AND status='active' FOR UPDATE",
+                [$row['user_id']])->getRowArray();
+            if ($user === null) {
+                return false;
+            }
+            $db->table('auth_tokens')->where(['id'=>$row['id'],'consumed_at'=>null])
+                ->where('expires_at >',$now)->update(['consumed_at'=>$now]);
+            if ($db->affectedRows() !== 1) {
+                return false;
+            }
+            $db->table('users')->where('id',$row['user_id'])->update([
+                'password_hash'=>password_hash((string) $this->request->getPost('password'), PASSWORD_DEFAULT),
+            ]);
+            $db->table('auth_tokens')->where(['user_id'=>$row['user_id'],'purpose'=>'password_reset','consumed_at'=>null])
+                ->update(['consumed_at'=>$now]);
+            $db->table('user_sessions')->where(['user_id'=>$row['user_id'],'revoked_at'=>null])->update(['revoked_at'=>$now]);
+            $store->publish([(int) $row['user_id']], 'password-reset:' . $row['id'], 'security',
+                'Пароль аккаунта изменён', 'Если это сделали не вы, обратитесь к администратору CRM.', 'sessions', critical: true);
+            return true;
+        });
+        if (!$changed) {
+            return view('auth/message', ['title'=>'Ссылка недействительна','message'=>'Запросите новую ссылку восстановления.']);
+        }
 
         return view('auth/message', ['title' => 'Пароль изменён', 'message' => 'Теперь можно войти с новым паролем.']);
     }

@@ -39,6 +39,7 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <?php endforeach; ?>
         <button type="submit" class="button primary">Применить</button>
     </form>
+    <p class="muted">CSV включает сводки по всей выборке. Подробные списки ограничены 50 записями для оценок и оплат и 100 строками для остальных таблиц.</p>
     <p>Период <?= esc($params['from']) ?> — <?= esc($params['through']) ?> · <?= esc($scope->zone->getName()) ?></p>
     <p class="muted">Предыдущий период <?= esc($scope->previous->format('Y-m-d')) ?> — <?= esc($scope->start->modify('-1 day')->format('Y-m-d')) ?>.
         Сроки и остатки помечены как текущие показатели, где сравнение неприменимо.</p>

@@ -19,11 +19,11 @@
             <nav aria-label="Основная навигация">
                 <a class="nav-link active" href="<?= site_url('/') ?>">Обзор</a>
                 <span class="nav-section">Обучение</span>
-                <a class="nav-link" href="<?= site_url('teacher/accounts') ?>">Аккаунты учеников</a>
                 <?php if (session('user_role') === 'teacher'): ?>
+                    <a class="nav-link" href="<?= site_url('teacher/accounts') ?>">Аккаунты учеников</a>
                     <a class="nav-link" href="<?= site_url('teacher/calendar') ?>">Календарь</a>
+                    <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
                 <?php endif; ?>
-                <a class="nav-link" href="<?= site_url('teacher/preparations') ?>">Подготовки и группы</a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/learning' : 'student/learning') ?>"><?= session('user_role') === 'teacher' ? 'Учебные планы' : 'Мой учебный план' ?></a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/homework' : 'student/homework') ?>">Домашние задания</a>
                 <a class="nav-link" href="<?= site_url(session('user_role') === 'teacher' ? 'teacher/progress' : 'student/progress') ?>">Успеваемость</a>
@@ -48,7 +48,10 @@
                     <p class="eyebrow">Рабочее пространство</p>
                     <h1><?= esc($pageTitle ?? 'CRM преподавателя') ?></h1>
                 </div>
-                <div class="user-placeholder"><span class="status-dot"></span> Режим разработки</div>
+                <form method="post" action="<?= site_url('auth/logout') ?>">
+                    <?= csrf_field() ?>
+                    <button class="button secondary" type="submit">Выйти</button>
+                </form>
             </header>
             <?= $this->renderSection('content') ?>
         </main>

@@ -12,6 +12,9 @@ final class FinanceIntegrity
 
     public function daily(): array
     {
+        if (!is_cli()) {
+            throw new RuntimeException('Общая сверка доступна системной команде.');
+        }
         return $this->store->transaction(function (): array {
             $issues = $this->inspect();
             if ($issues === []) {

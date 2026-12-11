@@ -94,8 +94,7 @@ assert prep['Домашние задания','Попыток'] == '2'
 detail, _ = request(teacher,base+'/student/10?'+urlencode(window))
 assert 'История обратной связи' in detail and root+'teacher/feedback/' in detail
 assert 'Внутренняя запись для аудита' not in detail and 'Обсудили дроби на занятии' not in detail
-mixed, _ = request(teacher,base+'/group/26?'+urlencode(window))
-assert 'Контрольный ученик другого преподавателя' not in mixed
+request(teacher,base+'/group/26?'+urlencode(window),404)
 own, _ = request(foreign,base+'?'+urlencode(window))
 assert 'Контрольный ученик другого преподавателя' in own and 'Ольга' not in own
 print('OK: intersecting filters, historic group and frozen sources, teacher isolation and feedback metadata only')

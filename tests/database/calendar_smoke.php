@@ -57,8 +57,8 @@ $db->query("INSERT INTO subjects (id, name, slug) VALUES (2, 'Информати
 $db->query("INSERT INTO preparations (id, student_id, subject_id, direction_id, exam_year, format, created_by)
     VALUES (1, 1, 1, 1, 2027, 'individual', 1), (2, 2, 1, 1, 2027, 'group', 1),
            (3, 3, 1, 1, 2027, 'group', 1), (4, 2, 2, 1, 2027, 'individual', 1)");
-$db->query("INSERT INTO student_groups (id, subject_id, direction_id, exam_year, name, status)
-    VALUES (1, 1, 1, 2027, 'Группа А', 'active'), (2, 1, 1, 2027, 'Группа Б', 'active')");
+$db->query("INSERT INTO student_groups (id, subject_id, direction_id, exam_year, name, status, teacher_id)
+    VALUES (1, 1, 1, 2027, 'Группа А', 'active', 1), (2, 1, 1, 2027, 'Группа Б', 'active', 1)");
 $db->query("INSERT INTO group_memberships (group_id, preparation_id, student_id, joined_at, created_by)
     VALUES (1, 2, 2, '2027-01-01 09:00:00', 1), (1, 3, 3, '2027-01-01 09:00:00', 1)");
 

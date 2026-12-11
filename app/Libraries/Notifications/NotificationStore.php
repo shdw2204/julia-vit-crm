@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Libraries\Notifications;
 
 use CodeIgniter\Database\BaseConnection;
+use App\Libraries\Ownership;
+use App\Libraries\Finance\FinanceOwnership;
 use DomainException;
 use RuntimeException;
 
@@ -56,6 +58,14 @@ final class NotificationStore
             || mb_strlen($title) > 180 || mb_strlen($message) > 1000
             || ($object !== null && ! in_array($object, ['lesson', 'finance', 'package', 'payment', 'accounts', 'sessions', 'homework_task', 'homework_work', 'progress_result', 'feedback_thread', 'learning_assignment'], true))) {
             throw new DomainException('Invalid notification.');
+        }
+
+        if ($category === 'lesson' || $object === 'lesson') {
+            $scope = self::lessonScope('l');
+            if ($object !== 'lesson' || $objectId === null
+                || $this->db->query("SELECT 1 FROM calendar_entries l WHERE l.id=? AND ($scope)", [$objectId])->getRowArray() === null) {
+                return;
+            }
         }
 
         // Stable write order limits deadlocks when the same event targets several users.
@@ -140,15 +150,70 @@ final class NotificationStore
         );
     }
 
+    private static function lessonScope(string $alias): string
+    {
+        return "$alias.type='lesson' AND " . Ownership::lesson($alias,"$alias.teacher_id");
+    }
+
+    /** A reschedule can legitimately notify the roster at the former start time. */
+    private static function lessonStudentScope(string $lesson, string $notice, int $user): string
+    {
+        return "EXISTS (SELECT 1 FROM students lesson_student WHERE lesson_student.user_id=$user AND (
+            EXISTS (SELECT 1 FROM calendar_participants frozen
+                WHERE frozen.entry_id=$lesson.id AND frozen.student_id=lesson_student.id)
+            OR ($lesson.status NOT IN ('confirmed','cancelled') AND EXISTS (
+                SELECT 1 FROM preparations direct
+                WHERE direct.id=$lesson.preparation_id AND direct.student_id=lesson_student.id))
+            OR EXISTS (SELECT 1 FROM group_memberships roster
+                WHERE roster.group_id=$lesson.group_id AND roster.student_id=lesson_student.id AND (
+                    ($lesson.status NOT IN ('confirmed','cancelled') AND roster.joined_at<=$lesson.starts_at
+                        AND (roster.left_at IS NULL OR roster.left_at>$lesson.starts_at))
+                    OR EXISTS (SELECT 1 FROM calendar_history moved
+                        WHERE moved.entity_type='entry' AND moved.entity_id=$lesson.id AND moved.action='rescheduled'
+                            AND $notice.event_key=SHA2(CONCAT('calendar:',moved.id),256)
+                            AND roster.joined_at<=CAST(moved.before_state->>'$.starts_at' AS DATETIME)
+                            AND (roster.left_at IS NULL OR roster.left_at>CAST(moved.before_state->>'$.starts_at' AS DATETIME)))
+                ))
+        ))";
+    }
+
+    public static function visibleSql(int $user, string $table): string
+    {
+        $lesson = self::lessonScope('visible_lesson');
+        $lessonStudent = self::lessonStudentScope('visible_lesson',$table,$user);
+        $homework = Ownership::homework('visible_homework', $user);
+        $payment = FinanceOwnership::payment('visible_payment', $user);
+        $package = FinanceOwnership::package('visible_package', $user);
+        $teacher = "EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')";
+        return "(CASE WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
+            $table.object_type='lesson' AND EXISTS (SELECT 1 FROM calendar_entries visible_lesson
+                WHERE visible_lesson.id=$table.object_id AND ($lesson)
+                AND (CASE WHEN $teacher THEN visible_lesson.teacher_id=$user ELSE ($lessonStudent) END))
+            WHEN NOT ($teacher) THEN TRUE
+            ELSE CASE $table.object_type
+                WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))
+                WHEN 'package' THEN EXISTS (SELECT 1 FROM finance_packages visible_package WHERE visible_package.id=$table.object_id AND ($package))
+                WHEN 'homework_task' THEN EXISTS (SELECT 1 FROM homework_assignments visible_homework
+                    WHERE visible_homework.id=$table.object_id AND ($homework))
+                WHEN 'finance' THEN FALSE ELSE TRUE END END)";
+    }
+
+    public function canDeliver(int $id, int $user): bool
+    {
+        $scope = self::visibleSql($user,'n');
+        return $this->db->query("SELECT 1 FROM notification_inbox n WHERE n.id=? AND n.user_id=? AND ($scope)",
+            [$id,$user])->getRowArray() !== null;
+    }
+
     public function countUnread(int $user): int
     {
-        return $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1,
+        return $this->db->table('notification_inbox')->where(self::visibleSql($user,'notification_inbox'),null,false)->where(['user_id' => $user, 'in_app' => 1,
             'hidden_at' => null, 'read_at' => null])->countAllResults();
     }
 
     public function history(int $user, string $category, string $filter, int $before): array
     {
-        $query = $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1]);
+        $query = $this->db->table('notification_inbox')->where(['user_id' => $user, 'in_app' => 1])->where(self::visibleSql($user,'notification_inbox'),null,false);
         if (isset(self::CATEGORIES[$category])) {
             $query->where('category', $category);
         }
@@ -191,7 +256,8 @@ final class NotificationStore
         }
         $rows = $this->db->table('notification_deliveries d')->select('d.notification_id,d.channel,d.status')
             ->join('notification_inbox n', 'n.id=d.notification_id')
-            ->where('n.user_id', $user)->whereIn('d.notification_id', $ids)->get()->getResultArray();
+            ->where('n.user_id', $user)->where('n.in_app',1)->where(self::visibleSql($user,'n'),null,false)
+            ->whereIn('d.notification_id', $ids)->get()->getResultArray();
         $states = [];
         foreach ($rows as $row) {
             $states[$row['notification_id']][$row['channel']] = $row['status'];
@@ -208,7 +274,8 @@ final class NotificationStore
             default => throw new DomainException('Invalid notification operation.'),
         };
         $args = $action === 'restore' ? [] : [self::utc(time())];
-        $sql = "UPDATE notification_inbox SET $values WHERE user_id=? AND in_app=1 AND $where";
+        $scope = self::visibleSql($user,'notification_inbox');
+        $sql = "UPDATE notification_inbox SET $values WHERE user_id=? AND in_app=1 AND $where AND $scope";
         $args[] = $user;
         if ($id !== null) {
             $sql .= ' AND id=?';

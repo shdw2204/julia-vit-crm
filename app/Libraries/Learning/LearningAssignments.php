@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries\Learning;
 
+use App\Libraries\Ownership;
 use App\Libraries\Calendar\Schedule;
 use DateTimeZone;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -19,7 +20,7 @@ final class LearningAssignments
 
     public function find(int $actor, bool $teacher, int $id, bool $lock = false): array
     {
-        $scope = $teacher ? 'p.created_by=? AND pr.teacher_id=?' : 's.user_id=?';
+        $scope = $teacher ? 'p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?' : 's.user_id=?';
         return $this->store->db->query("SELECT a.*,v.title,v.description,v.number,v.exam_year,v.subject_id,v.direction_id,
             s.full_name,s.user_id AS student_user,pr.teacher_id,pr.archived_at,g.group_id,g.created_at AS group_date,sg.name AS group_name
             FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
@@ -33,9 +34,10 @@ final class LearningAssignments
     {
         $params = [$teacher,$version['subject_id'],$version['direction_id'],$version['exam_year']];
         $eligible = $this->store->db->query("SELECT p.id,p.student_id,s.full_name FROM preparations p JOIN students s ON s.id=p.student_id
-            WHERE p.created_by=? AND p.subject_id=? AND p.direction_id=? AND p.exam_year=? AND p.status='active'
+            WHERE p.created_by=? AND s.created_by=p.created_by AND p.subject_id=? AND p.direction_id=? AND p.exam_year=? AND p.status='active'
             AND s.status='active' ORDER BY s.full_name,p.id",$params)->getResultArray();
-        $groups = $this->store->db->query("SELECT g.id,g.name FROM student_groups g WHERE EXISTS (
+        $groupScope = Ownership::group('g',$teacher);
+        $groups = $this->store->db->query("SELECT g.id,g.name FROM student_groups g WHERE ($groupScope) AND EXISTS (
             SELECT 1 FROM group_memberships m JOIN preparations p ON p.id=m.preparation_id
             WHERE m.group_id=g.id AND m.status='active' AND p.created_by=?)
             AND g.subject_id=? AND g.direction_id=? AND g.exam_year=? AND g.status IN ('active','forming') ORDER BY g.name",$params)->getResultArray();
@@ -44,7 +46,7 @@ final class LearningAssignments
 
     public function list(int $actor, bool $teacher, array $filters): array
     {
-        $scope = [$teacher ? 'p.created_by=? AND pr.teacher_id=?' : 's.user_id=?'];
+        $scope = [$teacher ? 'p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?' : 's.user_id=?'];
         $bind = $teacher ? [$actor,$actor] : [$actor];
         foreach (['student'=>'a.student_id','preparation'=>'a.preparation_id','group'=>'g.group_id','batch'=>'g.id','program'=>'a.program_id'] as $name=>$column) {
             if (($filters[$name] ?? 0) > 0) {
@@ -90,11 +92,16 @@ final class LearningAssignments
             if ($target === 'group') {
                 $group = $db->query('SELECT * FROM student_groups WHERE id=? FOR UPDATE',[$id])->getRowArray()
                     ?? throw PageNotFoundException::forPageNotFound();
+                try {
+                    (new Ownership($db))->requireGroup($id,$teacher);
+                } catch (DomainException) {
+                    throw new DomainException('У группы не установлен владелец или в ней есть чужая подготовка.');
+                }
                 $saved = $db->table('learning_groups')->where(['program_id'=>$program,'group_id'=>$id])->get()->getRowArray();
                 if ($saved !== null) {
                     return ['batch'=>(int) $saved['id']];
                 }
-                $rows = $db->query("SELECT p.*,s.user_id AS student_user,s.status AS student_status,m.id AS membership
+                $rows = $db->query("SELECT p.*,s.user_id AS student_user,s.status AS student_status,s.created_by AS card_owner,m.id AS membership
                     FROM group_memberships m JOIN preparations p ON p.id=m.preparation_id JOIN students s ON s.id=m.student_id
                     WHERE m.group_id=? AND m.status='active' AND m.joined_at<=UTC_TIMESTAMP(6)
                     AND (m.left_at IS NULL OR m.left_at>UTC_TIMESTAMP(6)) ORDER BY m.id FOR UPDATE",[$id])->getResultArray();
@@ -102,7 +109,7 @@ final class LearningAssignments
                     throw new DomainException('Группа пуста или не соответствует программе.');
                 }
                 foreach ($rows as $row) {
-                    if ((int) $row['created_by'] !== $teacher || ! $this->matches($row,$published)
+                    if ((int) $row['created_by'] !== $teacher || (int) $row['card_owner'] !== $teacher || ! $this->matches($row,$published)
                         || $row['status'] !== 'active' || $row['student_status'] !== 'active') {
                         throw new DomainException('В группе есть чужая, закрытая или несовместимая подготовка. Назначение не создано.');
                     }
@@ -114,7 +121,7 @@ final class LearningAssignments
             } else {
                 $field = $target === 'student' ? 'p.student_id' : 'p.id';
                 $rows = $db->query("SELECT p.*,s.user_id AS student_user FROM preparations p JOIN students s ON s.id=p.student_id
-                    WHERE $field=? AND p.created_by=? AND p.subject_id=? AND p.direction_id=? AND p.exam_year=?
+                    WHERE $field=? AND p.created_by=? AND s.created_by=$teacher AND p.subject_id=? AND p.direction_id=? AND p.exam_year=?
                     AND p.status='active' AND s.status='active' FOR UPDATE",
                     [$id,$teacher,$published['subject_id'],$published['direction_id'],$published['exam_year']])->getResultArray();
                 if ($rows === []) {
