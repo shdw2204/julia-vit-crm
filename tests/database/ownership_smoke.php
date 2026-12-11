@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Finance\FinanceOwnership;
+use App\Libraries\Finance\FinanceRead;
+use App\Libraries\Finance\FinanceService;
 use App\Libraries\Finance\FinanceStore;
 use App\Libraries\Finance\Payments;
 use App\Libraries\Ownership;
@@ -53,6 +55,40 @@ denied(fn () => $store->transaction(fn () => $payments->allocate(1, 14, 100, 4, 
 if ($before !== $db->query('CHECKSUM TABLE finance_payments,finance_allocations,finance_ledger,notification_inbox,notification_deliveries')->getResultArray()) {
     throw new RuntimeException('A denied payment mutation changed financial or notification records.');
 }
+
+$finance = new FinanceService($store);
+$execute = static fn (int $actor, string $kind, array $fields): int =>
+    $finance->execute($kind, $fields, $actor, bin2hex(random_bytes(16)));
+$payment = $execute(1,'draft',['amount'=>'100.01','received_on'=>'2026-01-01','reference'=>'Scoped fixture']);
+$execute(1,'confirm',['id'=>(string) $payment]);
+$execute(1,'allocate',['id'=>(string) $payment,'preparation_id'=>'11','amount'=>'100.01','reason'=>'Scoped funding']);
+$tariff = $execute(1,'tariff',['name'=>'Scoped tariff','lesson_count'=>'3','validity_days'=>'30','amount'=>'100.01','reason'=>'Scoped tariff']);
+$package = $execute(1,'buy',['preparation_id'=>'11','tariff_id'=>(string) $tariff,'reason'=>'Scoped package']);
+$firstRead = new FinanceRead($store,1);
+$secondRead = new FinanceRead($store,4);
+if (array_map('intval',array_column($firstRead->payments(false,PHP_INT_MAX),'id')) !== [$payment]
+    || $secondRead->payments(false,PHP_INT_MAX) !== []
+    || count($firstRead->packages()) !== 1 || $secondRead->packages() !== []
+    || count($firstRead->tariffs()) !== 1 || $secondRead->tariffs() !== []
+    || (int) $firstRead->totals()['received'] !== 10001 || (int) $secondRead->totals()['received'] !== 0
+    || (int) $firstRead->totals()['remaining_cents'] !== 10001) {
+    throw new RuntimeException('Scope or package cent totals differ from the original financial facts.');
+}
+$db->table('finance_checks')->insert(['checked_at'=>'2026-01-02 00:00:00',
+    'issues'=>json_encode(['receipts'=>['rows'=>[['id'=>$payment],['id'=>1]],'more'=>true]], JSON_THROW_ON_ERROR)]);
+$ownIssues = $firstRead->latestCheck()['issues']['receipts'] ?? [];
+if (array_map('intval',array_column($ownIssues,'id')) !== [$payment] || $secondRead->latestCheck()['issues'] !== []) {
+    throw new RuntimeException('An integrity report exposed an ambiguous payment.');
+}
+$before = $db->query('CHECKSUM TABLE finance_payments,finance_allocations,finance_packages,finance_tariffs,finance_funding,finance_slots,finance_ledger,finance_requests,notification_inbox,notification_deliveries')->getResultArray();
+denied(fn () => $execute(4,'confirm',['id'=>(string) $payment]));
+denied(fn () => $execute(1,'allocate',['id'=>(string) $payment,'preparation_id'=>'14','amount'=>'1','reason'=>'Foreign preparation']));
+denied(fn () => $execute(4,'tariff',['previous_id'=>(string) $tariff,'name'=>'Foreign tariff','lesson_count'=>'3','validity_days'=>'30','amount'=>'100.01','reason'=>'Foreign tariff']));
+denied(fn () => $execute(4,'extend',['id'=>(string) $package,'days'=>'1','reason'=>'Foreign package']));
+if ($before !== $db->query('CHECKSUM TABLE finance_payments,finance_allocations,finance_packages,finance_tariffs,finance_funding,finance_slots,finance_ledger,finance_requests,notification_inbox,notification_deliveries')->getResultArray()) {
+    throw new RuntimeException('A rejected action changed an owned financial record or queue.');
+}
+echo "OK: own payment, tariff, package and exact 10001-cent total; foreign operations leave checksums intact.\n";
 
 $zone = new DateTimeZone('UTC');
 $calendar = new CalendarService($db, $zone, new DateTimeImmutable('2027-01-04 09:00:00', $zone));

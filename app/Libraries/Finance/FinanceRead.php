@@ -34,6 +34,49 @@ FROM cash
 SQL, array_fill(0, 3, $this->store->today))->getRowArray();
     }
 
+    /** System diagnostics may be truncated. Show only samples associated with this teacher's records. */
+    public function latestCheck(): ?array
+    {
+        if ($this->teacher === null) {
+            return null;
+        }
+        $db = $this->store->db;
+        $check = $db->table('finance_checks')->select('checked_at,issues')->orderBy('id','DESC')->get(1)->getRowArray();
+        if ($check === null) {
+            return null;
+        }
+        $teacher = $this->teacher;
+        $sources = [
+            'receipts' => ['finance_payments', 'id', FinanceOwnership::payment('x',$teacher)],
+            'allocations' => ['finance_allocations', 'id', FinanceOwnership::allocation('x',$teacher)],
+            'packages' => ['finance_packages', 'id', FinanceOwnership::package('x',$teacher)],
+            'slot_costs' => ['finance_packages', 'package_id', FinanceOwnership::package('x',$teacher)],
+            'debits' => ['finance_ledger', 'id', FinanceOwnership::ledger('x',$teacher)],
+            'slot_links' => ['finance_packages', 'package_id', FinanceOwnership::package('x',$teacher)],
+            'reversals' => ['finance_ledger', 'id', FinanceOwnership::ledger('x',$teacher)],
+        ];
+        $issues = [];
+        foreach (json_decode($check['issues'], true, flags: JSON_THROW_ON_ERROR) as $kind => $issue) {
+            if (! isset($sources[$kind])) {
+                continue;
+            }
+            [$table,$field,$scope] = $sources[$kind];
+            $ids = array_unique(array_map('intval', array_column($issue['rows'], $field)));
+            if ($ids === []) {
+                continue;
+            }
+            $rows = $db->table("$table x")->select('x.id')->whereIn('x.id',$ids)
+                ->where($scope,null,false)->get()->getResultArray();
+            $visible = array_flip(array_map('intval', array_column($rows,'id')));
+            foreach ($issue['rows'] as $row) {
+                if (isset($visible[(int) $row[$field]])) {
+                    $issues[$kind][] = $row;
+                }
+            }
+        }
+        return ['checked_at'=>$check['checked_at'],'issues'=>$issues];
+    }
+
     public static function netSql(string $category): string
     {
         $kinds = match ($category) {

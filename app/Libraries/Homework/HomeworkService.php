@@ -143,8 +143,8 @@ final class HomeworkService
     public function teacherTask(int $teacher, int $assignment, bool $lock = false): array
     {
         return $this->db->query(
-            'SELECT * FROM homework_assignments WHERE id=? AND teacher_id=?' . ($lock ? ' FOR UPDATE' : ''),
-            [$assignment, $teacher],
+            'SELECT a.* FROM homework_assignments a WHERE a.id=? AND ' . Ownership::homework('a',$teacher) . ($lock ? ' FOR UPDATE OF a' : ''),
+            [$assignment],
         )->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
@@ -449,7 +449,7 @@ SQL, [$recipient, $user])->getRowArray() ?? throw PageNotFoundException::forPage
             ->join('homework_attempts v', 'v.id=f.attempt_id', 'left')
             ->where('f.id', $file)->where('f.removed_at', null);
         if ($teacher) {
-            $query->where('a.teacher_id', $actor)->groupStart()->where('f.attempt_id', null)
+            $query->where(Ownership::homework('a',$actor),null,false)->groupStart()->where('f.attempt_id', null)
                 ->orWhere('v.submitted_at IS NOT NULL', null, false)->groupEnd();
         } else {
             $query->join('homework_recipients r', 'r.assignment_id=a.id')

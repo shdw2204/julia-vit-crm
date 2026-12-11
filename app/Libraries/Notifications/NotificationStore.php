@@ -145,6 +145,7 @@ final class NotificationStore
     public static function visibleSql(int $user, string $table): string
     {
         $lesson = Ownership::lesson('visible_lesson', $user);
+        $homework = Ownership::homework('visible_homework', $user);
         $payment = FinanceOwnership::payment('visible_payment', $user);
         $package = FinanceOwnership::package('visible_package', $user);
         return "(NOT EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')
@@ -152,6 +153,8 @@ final class NotificationStore
                 WHEN 'lesson' THEN EXISTS (SELECT 1 FROM calendar_entries visible_lesson WHERE visible_lesson.id=$table.object_id AND ($lesson))
                 WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))
                 WHEN 'package' THEN EXISTS (SELECT 1 FROM finance_packages visible_package WHERE visible_package.id=$table.object_id AND ($package))
+                WHEN 'homework_task' THEN EXISTS (SELECT 1 FROM homework_assignments visible_homework
+                    WHERE visible_homework.id=$table.object_id AND ($homework))
                 WHEN 'finance' THEN FALSE ELSE TRUE END))";
     }
 

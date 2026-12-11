@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Libraries\Ownership;
+
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Homework\HomeworkService;
 use App\Libraries\UserTimeZone;
@@ -62,7 +64,7 @@ final class Homework extends BaseController
         $from = $this->param('from');
         $through = $this->param('through');
         $zone = $this->zone();
-        $query = $db->table('homework_assignments a')->select('a.*')->where('a.teacher_id', $teacher);
+        $query = $db->table('homework_assignments a')->select('a.*')->where(Ownership::homework('a',$teacher),null,false);
         if ($before > 0) {
             $query->where('a.id <', $before);
         }
@@ -105,11 +107,12 @@ final class Homework extends BaseController
 SELECT DISTINCT s.id AS student_id,s.full_name FROM students s
 JOIN homework_recipients r ON r.student_id=s.id
 JOIN homework_assignments a ON a.id=r.assignment_id
-WHERE a.teacher_id=? ORDER BY s.full_name
+WHERE a.teacher_id=? AND s.created_by=a.teacher_id ORDER BY s.full_name
 SQL, [$teacher])->getResultArray();
-        $options['groups'] = $db->query(<<<'SQL'
+        $groupScope = Ownership::group('g',$teacher);
+        $options['groups'] = $db->query(<<<SQL
 SELECT g.id,g.name FROM student_groups g
-WHERE EXISTS (SELECT 1 FROM homework_assignments a WHERE a.teacher_id=? AND JSON_CONTAINS(a.group_ids,CAST(g.id AS JSON)))
+WHERE ($groupScope) AND EXISTS (SELECT 1 FROM homework_assignments a WHERE a.teacher_id=? AND JSON_CONTAINS(a.group_ids,CAST(g.id AS JSON)))
 ORDER BY g.name
 SQL, [$teacher])->getResultArray();
         return view('homework/list', [

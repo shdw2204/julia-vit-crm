@@ -1,7 +1,17 @@
+import sys
+
 from homework import login, post, request
 
 teacher = login('teacher@example.test', True)
 foreign = login('foreign-teacher@example.test', True)
+if '--create-empty-group' in sys.argv:
+    form, _ = request(foreign, 'teacher/preparations/14')
+    post(foreign, 'teacher/preparations/14/groups', form, {'name':'Проверка владельца новой группы'})
+    assert 'Проверка владельца новой группы' in request(foreign,'teacher/calendar/create')[0]
+    assert 'Проверка владельца новой группы' not in request(teacher,'teacher/calendar/create')[0]
+    print('OK: an empty group created over HTTP remains visible only to its creator')
+    sys.exit(0)
+
 student = login('student@example.test')
 other = login('other@example.test')
 

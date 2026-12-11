@@ -32,6 +32,7 @@ class Finance extends BaseController
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
+                'check' => $reader->latestCheck(),
             ],
             'payments', 'unallocated' => [
                 'payments' => $reader->payments($tab === 'unallocated', $before),

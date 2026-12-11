@@ -42,6 +42,16 @@ final class Ownership
                 WHERE own_part.entry_id=$alias.id AND (own_part.student_id<>own_pprep.student_id OR NOT ($participant)))";
     }
 
+    public static function homework(string $alias, int $teacher): string
+    {
+        $lesson = self::lesson('hw_lesson',$teacher);
+        return "$alias.teacher_id=$teacher AND NOT EXISTS (
+            SELECT 1 FROM homework_recipients hw_recipient JOIN students hw_student ON hw_student.id=hw_recipient.student_id
+            WHERE hw_recipient.assignment_id=$alias.id AND hw_student.created_by<>$teacher)
+            AND ($alias.lesson_id IS NULL OR EXISTS (SELECT 1 FROM calendar_entries hw_lesson
+                WHERE hw_lesson.id=$alias.lesson_id AND ($lesson)))";
+    }
+
     public function requirePreparation(int $id, int $teacher): void
     {
         $this->require('preparations', $id, self::preparation('owned', $teacher));
