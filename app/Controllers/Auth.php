@@ -317,7 +317,7 @@ class Auth extends BaseController
 
     private function sendEmail(string $email, string $subject, string $message): void
     {
-        if ((new \App\Libraries\System\Mail())->send($email,$subject,$message) !== 'sent') {
+        if ((new \App\Libraries\System\Mail())->send($email,$subject,$message,true) !== 'sent') {
             log_message('error', 'Authentication email delivery failed.');
         }
     }

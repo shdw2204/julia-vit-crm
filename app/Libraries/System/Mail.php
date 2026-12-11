@@ -9,10 +9,10 @@ use Throwable;
 
 final class Mail
 {
-    public function send(string $address, string $subject, string $text): string
+    public function send(string $address, string $subject, string $text, bool $essential = false): string
     {
         $config = (new Settings(db_connect()))->global();
-        if (! $config['mail_enabled']) {
+        if (! $config['mail_enabled'] && ! $essential) {
             return 'failed';
         }
         $from = (string) env('email.fromEmail',$config['mail_from']);

@@ -34,6 +34,7 @@
         <p>HTTPS webhook <?= env('notifications.webhookUrl') && env('notifications.webhookToken') ? 'настроен, доставка проверяется по журналу уведомлений' : 'ожидает настроек сервера' ?>.</p>
         <?php if ($externalStatus !== null): ?><p>Последняя попытка доставки <?= esc($externalStatus['outcome']) ?> · <?= esc($externalStatus['occurred_at']) ?> UTC</p><?php endif; ?>
         <p>Robokassa хранит параметры установки. Приём платежей будет настроен отдельно.</p>
+        <p>Секреты подписи <?= env('payments.robokassaPassword1') && env('payments.robokassaPassword2') ? 'заданы' : 'требуют настройки в окружении' ?>.</p>
     <?php endif; ?>
     <form method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="version" value="<?= esc((string) $version,'attr') ?>">

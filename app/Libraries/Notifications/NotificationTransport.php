@@ -18,7 +18,7 @@ final class NotificationTransport
                 $path = NotificationStore::link($row, $row['user_role'] === 'teacher') ?? 'notifications';
                 $text[] = $row['title'] . "\n" . $row['message'] . "\n" . site_url($path);
             }
-            return (new \App\Libraries\System\Mail())->send($recipient['email'],$title,implode("\n\n",$text));
+            return (new \App\Libraries\System\Mail())->send($recipient['email'],$title,implode("\n\n",$text),(bool) $recipient['critical']);
         }
 
         if (! (new \App\Libraries\System\Settings(db_connect()))->global()['webhook_enabled']) {

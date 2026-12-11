@@ -34,6 +34,13 @@ $settings->save(1,'registration',1,['registration_enabled'=>'1','registration_re
 if ($settings->registrationOwner() !== 4) {
     throw new RuntimeException('Registration recipient override did not take effect.');
 }
+$settings->save(1,'mail',2,['mail_enabled'=>'0']);
+$mail = new App\Libraries\System\Mail();
+if ($mail->send('system-check@example.test','Synthetic optional mail','Fixture') !== 'failed'
+    || $mail->send('system-check@example.test','Synthetic essential mail','Fixture',true) !== 'sent') {
+    throw new RuntimeException('Disabling optional mail took down essential account mail.');
+}
+$settings->save(1,'mail',3,['mail_enabled'=>'1']);
 $security = new Security($db);
 for ($i=0; $i<5; $i++) {
     if (! $security->allow('request','192.0.2.1','synthetic@example.test')) {
