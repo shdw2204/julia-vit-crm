@@ -189,7 +189,20 @@ class Students extends BaseController
 
         $now = gmdate('Y-m-d H:i:s');
         $db->transBegin();
+        $student = $db->query("SELECT user_id FROM students WHERE id=? AND created_by=? AND status='active' FOR UPDATE",
+            [$id, (int) session('user_id')])->getRowArray();
+        if ($student === null) {
+            $db->transRollback();
+            return redirect()->to(site_url("teacher/students/{$id}"))->with('error', 'Карточка уже изменилась.');
+        }
         $db->table('students')->where('id', $id)->update(['status' => 'archived', 'archived_at' => $now]);
+
+        $db->query("UPDATE student_invitations SET status='revoked',closed_at=UTC_TIMESTAMP()
+            WHERE student_id=? AND status='pending'", [$id]);
+        if ($db->affectedRows() === 1) {
+            $actor = (int) session('user_id');
+            (new \App\Libraries\System\Events($db))->record($actor, $actor, 'registration', 'invitation_revoked', $id);
+        }
 
         if (! empty($student['user_id'])) {
             $db->table('users')->where('id', $student['user_id'])->update(['status' => 'archived', 'archived_at' => $now]);

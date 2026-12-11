@@ -1,6 +1,5 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
-<?= $this->include('students/invitation') ?>
 <?php if(!empty($success)): ?><div class="notice success"><?= esc($success) ?></div><?php endif; ?>
 <?php if(!empty($error)): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
 <div class="page-head"><div><a class="small-link" href="<?= site_url('teacher/students') ?>">← Все ученики</a><h2><?= esc($student['full_name']) ?></h2><p class="muted">Карточка ученика #<?= (int)$student['id'] ?></p></div><div class="head-actions"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>
@@ -8,6 +7,7 @@
 <form method="post" action="<?= site_url('teacher/students/'.$student['id'].'/archive') ?>" class="inline-form" onsubmit="return confirm('Архивировать ученика?')"><?= csrf_field() ?><input name="reason" required placeholder="Причина архивации" aria-label="Причина архивации"><button class="button danger">Архивировать</button></form>
 <?php else: ?><form method="post" action="<?= site_url('teacher/students/'.$student['id'].'/restore') ?>"><?= csrf_field() ?><button class="button primary">Восстановить карточку</button></form><?php endif; ?>
 </div></div>
+<?= $this->include('students/invitation') ?>
 <div class="profile-grid"><section class="panel"><div class="panel-head"><h3>Основная информация</h3><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></div>
 <dl class="details-grid"><div><dt>ФИО</dt><dd><?= esc($student['full_name']) ?></dd></div><div><dt>Дата рождения</dt><dd><?= esc($student['birth_date']??'—') ?></dd></div><div><dt>Телефон</dt><dd><?= esc($student['phone']??'—') ?></dd></div><div><dt>Email аккаунта</dt><dd><?= esc($student['email']??'Не создан') ?></dd></div><div><dt>Статус аккаунта</dt><dd><?= esc($student['account_status']??'—') ?></dd></div><div><dt>Создана карточка</dt><dd><?= esc($student['created_at']) ?></dd></div></dl></section>
 <section class="panel"><div class="panel-head"><h3>Родители и представители</h3><?php if($student['status']==='active'): ?><a class="small-link" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>">Изменить</a><?php endif; ?></div>

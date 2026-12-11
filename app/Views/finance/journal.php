@@ -51,4 +51,4 @@ if ($more) {
         </tbody>
     </table>
 </div>
-<?php if ($more): ?><a href="<?= site_url($journalPath) ?>?before=<?= (int) end($events)['id'] ?>">Более ранние операции</a><?php endif; ?>
+<?php if ($more): ?><a href="<?= site_url($journalPath) ?>?before=<?= (int) end($events)['id'] ?><?= ! $financialTeacher && isset($pager) ? '&amp;page=' . $pager->number : '' ?>">Более ранние операции</a><?php endif; ?>

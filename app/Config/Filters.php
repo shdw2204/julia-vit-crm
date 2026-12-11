@@ -31,8 +31,8 @@ class Filters extends BaseFilters
 
     public array $globals = [
         'before' => [
-            'writegate' => ['except' => 'payments/robokassa/result'],
-            'csrf' => ['except' => 'payments/robokassa/result'],
+            'writegate' => ['except' => ['payments/robokassa/result']],
+            'csrf' => ['except' => ['payments/robokassa/result']],
         ],
         'after' => [
             'toolbar',

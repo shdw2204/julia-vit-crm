@@ -46,10 +46,16 @@ cleanup() {
     if [[ "$user_created" == 1 ]]; then sql "DROP USER IF EXISTS '$prefix'@'%'" >> "$raw" 2>&1; fi
     python3 - "$raw" "$report/smoke.log" <<'PY'
 import os
+import re
 import sys
 from pathlib import Path
 src, dst = map(Path, sys.argv[1:])
 log = src.read_text(errors="replace").replace(os.environ["CRM_CI_TEST_PASSWORD"], "[redacted]")
+for key in ('CRM_SYNTHETIC_ROBO_1', 'CRM_SYNTHETIC_ROBO_2'):
+    secret = os.environ.get(key)
+    if secret:
+        log = log.replace(secret, '[redacted]')
+log = re.sub(r'(auth/invitation/)[0-9a-f]{64}', r'\1[redacted]', log)
 dst.write_text(log)
 PY
     if [[ "$rc" != 0 ]]; then tail -90 "$report/smoke.log" >&2; else cat "$report/smoke.log"; fi
@@ -59,7 +65,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in calendar finance http notifications homework ownership; do
+for suffix in calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -525,3 +531,35 @@ EOF
     [[ "$(sql "SELECT facts.sha256 FROM private_file_facts facts JOIN homework_files f ON f.id=facts.file_id WHERE f.stored_name='$stored_file' AND facts.source='homework'" -BN "$target")" == "$file_sha" ]]
     echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
 fi
+
+# New end-to-end flows have their own synthetic data and fake payment credentials.
+env_for final 'App\Database\MySQLi'
+export CRM_SYNTHETIC_ROBO_1 CRM_SYNTHETIC_ROBO_2
+CRM_SYNTHETIC_ROBO_1=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+CRM_SYNTHETIC_ROBO_2=$("$php_bin" -r 'echo bin2hex(random_bytes(20));')
+cat >> .env <<EOF
+payments.robokassaTestDatabase = '$db_name'
+payments.robokassaPassword1 = '$CRM_SYNTHETIC_ROBO_1'
+payments.robokassaPassword2 = '$CRM_SYNTHETIC_ROBO_2'
+EOF
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "UPDATE users SET password_hash='$hash';" "$db_name" >> "$raw" 2>&1
+mysql_admin "$db_name" < tests/http/final_completion.sql >> "$raw" 2>&1
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+http_pid=$!
+http_group=1
+for trial in {1..30}; do
+    if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
+    sleep .2
+done
+CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/final_completion.py >> "$raw" 2>&1
+[[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
+    FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
+[[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM robokassa_test_orders WHERE paid_at IS NOT NULL" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger WHERE kind='received'" -BN "$db_name")" == '2:2002' ]]
+[[ "$(sql "SELECT GROUP_CONCAT(amount_cents ORDER BY package_id,slot_no) FROM finance_slots" -BN "$db_name")" == '334,334,333,334,334,333' ]]
+app spark crm:finance-check
+echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"

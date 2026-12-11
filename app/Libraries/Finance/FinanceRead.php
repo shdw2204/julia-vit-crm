@@ -135,7 +135,7 @@ SQL;
                     ELSE k.expires_before END <= $today", null, false);
         }
         $rows = $query->orderBy('k.purchased_at', 'DESC')->orderBy('k.id', 'DESC')
-            ->get($page?->limit(), $page?->offset())->getResultArray();
+            ->get($page?->limit(), $page?->offset() ?? 0)->getResultArray();
         if ($page !== null) {
             $rows = $page->take($rows);
         }
@@ -248,7 +248,7 @@ SQL)->getResultArray();
         if ($currentOnly) {
             $query->where("NOT $superseded", null, false);
         }
-        return $query->orderBy('t.id', 'DESC')->get($page?->limit(), $page?->offset())->getResultArray();
+        return $query->orderBy('t.id', 'DESC')->get($page?->limit(), $page?->offset() ?? 0)->getResultArray();
     }
 
     public function journal(int $before, ?int $student = null): array

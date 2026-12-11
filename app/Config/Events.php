@@ -27,7 +27,7 @@ use CodeIgniter\HotReloader\HotReloader;
 
 Events::on('pre_system', static function (): void {
     if (PHP_SAPI === 'cli' && realpath($_SERVER['argv'][0] ?? '') === ROOTPATH . 'spark'
-        && array_slice($_SERVER['argv'], 1) !== ['crm:backup'] && ! WriteGate::enter()) {
+        && ($_SERVER['argv'][1] ?? '') !== 'crm:backup' && ! WriteGate::enter()) {
         fwrite(STDERR, "CRM backup in progress. Retry this command.\n");
         exit(75);
     }

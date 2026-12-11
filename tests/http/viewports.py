@@ -20,7 +20,10 @@ student = login('other@example.test')
 pages = {'teacher':request(teacher,'teacher/analytics')[0],
          'student':request(student,'student/learning')[0],
          'teacherSettings':request(teacher,'settings/branding')[0],
-         'studentSettings':request(student,'settings/profile')[0]}
+         'studentSettings':request(student,'settings/profile')[0],
+         'teacherCalendar':request(teacher,'teacher/calendar')[0],
+         'studentCalendar':request(student,'student/calendar')[0],
+         'teacherInvitation':request(teacher,'teacher/students/12')[0]}
 
 def inline(match):
     url = unescape(match[1])
@@ -61,9 +64,9 @@ window.addEventListener('load', () => {
             print('Chromium timed out. Retrying once with a fresh profile.')
     data = re.search(r'<pre id="result">([^<]+)</pre>',run.stdout)[1]
     checks = data.split('|')
-    assert len(checks) == 20, data
+    assert len(checks) == len(pages) * len(sizes), data
     for check in checks:
         identifier,width,overflow,state = check.split(':')
         assert identifier.split('-')[1].startswith(width+'x') and state == 'navigation',check
         assert int(overflow) <= 1, check
-    print('OK: Chromium measured teacher analytics, student learning and both system settings pages at five viewports; CSS overflow px: '+data)
+    print('OK: Chromium measured both roles, settings, calendars and the invitation card at five viewports; CSS overflow px: '+data)

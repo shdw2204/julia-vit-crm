@@ -6,6 +6,9 @@
 /writable/logs/*
 /writable/session/*
 /writable/uploads/*
+/writable/.crm-*.lock
+/writable/robokassa-inbox-*/
+/writable/system-backups/
 !/writable/cache/.gitkeep
 !/writable/logs/.gitkeep
 !/writable/session/.gitkeep

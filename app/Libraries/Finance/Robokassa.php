@@ -45,7 +45,7 @@ final class Robokassa
             JOIN finance_tariffs t ON t.id=o.tariff_id
             JOIN subjects s ON s.id=p.subject_id JOIN directions d ON d.id=p.direction_id
             WHERE c.user_id=? AND c.status='active' AND p.status='active' AND ($owner)
-                AND NOT EXISTS (SELECT 1 FROM finance_tariffs next WHERE next.previous_id=t.id)
+                AND NOT EXISTS (SELECT 1 FROM finance_tariffs successor WHERE successor.previous_id=t.id)
             ORDER BY p.id,t.id LIMIT ? OFFSET ?", [$user, $limit, $offset])->getResultArray();
     }
 
@@ -90,7 +90,7 @@ final class Robokassa
             }
             $terms = $db->query('SELECT t.name,t.price_cents,t.lesson_count,t.validity_days FROM finance_tariffs t
                 JOIN finance_tariff_owners o ON o.tariff_id=t.id
-                WHERE t.id=? AND o.teacher_id=? AND NOT EXISTS (SELECT 1 FROM finance_tariffs next WHERE next.previous_id=t.id)',
+                WHERE t.id=? AND o.teacher_id=? AND NOT EXISTS (SELECT 1 FROM finance_tariffs successor WHERE successor.previous_id=t.id)',
                 [$tariff, $teacher])->getRowArray() ?? throw new DomainException('Тариф недоступен.');
             $id = $this->store->insert('robokassa_test_orders', [
                 'nonce' => bin2hex(random_bytes(16)), 'request_key' => $key, 'merchant' => $merchant,
@@ -178,7 +178,7 @@ final class Robokassa
             $payments = new Payments($this->store);
             $payment = $payments->draft([
                 'student_id' => (string) $order['student_id'], 'received_on' => $this->store->today,
-                'amount' => self::decimal($proof['amount']), 'reference' => 'RK-TEST:' . $order['nonce'],
+                'amount' => self::decimal($proof['amount']), 'reference' => 'RK-TEST:' . $order['id'],
             ], $teacher, robokassaTest: true);
             $reason = 'Подтверждённый callback тестовой оплаты Robokassa.';
             $payments->confirm($payment, $teacher, $reason);
