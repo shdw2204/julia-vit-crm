@@ -19,9 +19,12 @@ final class Robokassa
 
     public function merchant(): ?string
     {
+        if (! $this->isolated()) {
+            return null;
+        }
         $settings = (new Settings($this->store->db))->global();
         $merchant = $settings['payment_merchant'];
-        return $this->isolated() && $settings['payment_available'] && $settings['payment_test']
+        return $settings['payment_available'] && $settings['payment_test']
             && preg_match('/^[A-Za-z0-9._-]{1,100}$/D', $merchant)
             && env('payments.robokassaPassword1', '') !== '' && env('payments.robokassaPassword2', '') !== ''
             ? $merchant : null;
@@ -30,8 +33,16 @@ final class Robokassa
     public function isolated(): bool
     {
         $name = $this->store->db->getDatabase();
-        return preg_match('/^crm_(test|ci)_[a-z0-9_]{1,53}$/D', $name) === 1
-            && env('payments.robokassaTestDatabase', '') === $name;
+        if ($name === 'kozer1234_julia_crm' || env('payments.robokassaTestDatabase', '') !== $name) {
+            return false;
+        }
+        if ($name !== 'kozer1234_julia_crm_test' && preg_match('/^crm_(test|ci)_[a-z0-9_]{1,53}$/D', $name) !== 1) {
+            return false;
+        }
+
+        // The driver's name can differ from the schema selected by the current MySQL session.
+        $session = $this->store->db->query('SELECT DATABASE() AS db');
+        return $session !== false && ($session->getRowArray()['db'] ?? null) === $name;
     }
 
     public function options(int $user, int $offset, int $limit): array
