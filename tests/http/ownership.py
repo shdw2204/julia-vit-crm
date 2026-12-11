@@ -27,6 +27,9 @@ request(teacher, 'teacher/analytics/group/26/export', 404)
 request(foreign, 'teacher/analytics/group/25/export', 404)
 request(student, 'teacher/analytics/export', 302)
 request(foreign_pupil,'student/calendar/100',404)
+assert 'Проведено' in request(student,'student/calendar/703')[0]
+request(other,'student/calendar/703',404)
+request(teacher,'teacher/calendar/703',404)
 assert 'Ольга' not in request(foreign_pupil,'student/finance')[0]
 assert 'Проведено' in request(student, 'student/calendar/100')[0]
 assert 'Проведено' in request(other, 'student/calendar/100')[0]

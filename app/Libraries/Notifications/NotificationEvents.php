@@ -62,15 +62,24 @@ final class NotificationEvents
 
     public function lessonUsers(CalendarService $calendar, array $entry): array
     {
-        $roster = $entry['participants'] ?? null;
-        if ($roster === null && in_array($entry['status'], ['confirmed', 'cancelled'], true)) {
-            $roster = $this->store->db->table('calendar_participants')->select('student_id')
-                ->where('entry_id', $entry['id'])->get()->getResultArray();
+        return $this->lessonOwner($entry) === [] ? [] : $this->studentRecipients($calendar,$entry);
+    }
+
+    /** Frozen membership grants access to the student's history, independent of delivery eligibility. */
+    public function studentHistoryUsers(CalendarService $calendar, array $entry): array
+    {
+        if (in_array($entry['status'], ['confirmed', 'cancelled'], true)) {
+            return $this->studentRecipients($calendar,$entry);
         }
-        if ($roster === null && $this->lessonOwner($entry) === []) {
-            return [];
-        }
-        $roster ??= $calendar->roster($entry, $entry['starts_at']);
+        return $this->lessonUsers($calendar,$entry);
+    }
+
+    private function studentRecipients(CalendarService $calendar, array $entry): array
+    {
+        $roster = in_array($entry['status'], ['confirmed', 'cancelled'], true)
+            ? $this->store->db->table('calendar_participants')->select('student_id')
+                ->where('entry_id', $entry['id'])->get()->getResultArray()
+            : $calendar->roster($entry, $entry['starts_at']);
         return $this->studentUsers(array_column($roster, 'student_id'));
     }
 
@@ -80,11 +89,15 @@ final class NotificationEvents
             || ($action === 'created' && $entry['status'] !== 'scheduled')) {
             return;
         }
-        $users = $this->lessonUsers($calendar, $entry);
+        $owners = $this->lessonOwner($entry);
+        if ($owners === []) {
+            return;
+        }
+        $users = $this->studentRecipients($calendar, $entry);
         if ($action === 'rescheduled' && $before !== null) {
             $users = array_merge($users, $this->lessonUsers($calendar, $before));
         }
-        $this->store->publish(array_merge($users, $this->lessonOwner($entry)), "calendar:$history", 'lesson',
+        $this->store->publish(array_merge($users, $owners), "calendar:$history", 'lesson',
             self::LESSON_ACTIONS[$action], 'Откройте CRM, чтобы проверить расписание.', 'lesson', (int) $entry['id']);
     }
 
@@ -111,7 +124,7 @@ final class NotificationEvents
                     }
                     $start = (new DateTimeImmutable($entry['starts_at'], new DateTimeZone('UTC')))->getTimestamp();
                     $this->store->publish(
-                        array_merge($this->lessonUsers($calendar, $locked), $owners),
+                        array_merge($this->studentRecipients($calendar, $locked), $owners),
                         "reminder:{$entry['id']}:{$entry['starts_at']}:$offset", 'lesson', 'Напоминание о занятии',
                         "До занятия около $label. Актуальное время указано в CRM.",
                         'lesson', (int) $entry['id'], false, $entry['starts_at'], NotificationStore::utc($start - $offset + 600),

@@ -297,7 +297,10 @@ sql "INSERT INTO finance_payments (id,amount_cents,received_on,reference,created
      VALUES ('received',1,UTC_TIMESTAMP(),'2000-01-01',1001,700,'Synthetic ownership test');
      INSERT INTO calendar_entries (id,teacher_id,type,title,group_id,starts_at,ends_at,status)
      VALUES (702,1,'lesson','Доступное для подтверждения тестовое занятие',25,
-         UTC_TIMESTAMP()-INTERVAL 3 DAY,UTC_TIMESTAMP()-INTERVAL 2 DAY,'scheduled');" "$db_name" >> "$raw" 2>&1
+         UTC_TIMESTAMP()-INTERVAL 3 DAY,UTC_TIMESTAMP()-INTERVAL 2 DAY,'scheduled');
+     INSERT INTO calendar_entries (id,type,title,preparation_id,starts_at,ends_at,status,confirmed_by,confirmed_at)
+     VALUES (703,'lesson','Карантин истории',11,'2000-01-03 10:00:00','2000-01-03 11:00:00','confirmed',1,'2000-01-03 11:00:00');
+     INSERT INTO calendar_participants (entry_id,preparation_id,student_id) VALUES (703,11,10);" "$db_name" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/ownership.py --create-empty-group >> "$raw" 2>&1
 [[ "$(sql "SELECT CONCAT(g.teacher_id,':',COUNT(m.id)) FROM student_groups g LEFT JOIN group_memberships m ON m.group_id=g.id WHERE g.name='Проверка владельца новой группы' GROUP BY g.id" -BN "$db_name")" == '4:0' ]]
 before_iso=$(sql 'CHECKSUM TABLE student_groups,group_memberships,calendar_entries,calendar_participants,finance_payments,finance_allocations,finance_ledger,finance_requests,crm_time_settings,notification_inbox,notification_deliveries' -BN "$db_name")
@@ -382,6 +385,28 @@ INSERT INTO students (id,full_name,created_by) VALUES (14,'Legacy foreign',4);
 INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by) VALUES (14,14,1,1,2027,'group',4);
 INSERT INTO group_memberships (group_id,preparation_id,student_id,status,joined_at,left_at,created_by)
 VALUES (27,11,10,'ended','2026-01-01','2026-01-02',1),(27,14,14,'ended','2026-01-01','2026-01-02',4);
+INSERT INTO calendar_series (id,title,preparation_id,anchor_local,timezone,duration_minutes,frequency,repeat_every,stopped_at)
+VALUES (50,'Verified series',11,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01'),
+       (51,'Contradictory family root',11,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01'),
+       (52,'Contradictory family child',14,'2026-01-05 11:00:00','UTC',60,'weekly',1,'2026-02-01');
+UPDATE calendar_series SET root_series_id=51 WHERE id=52;
+INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
+VALUES ('series',50,'created',1,'2026-01-05',JSON_OBJECT('id',50)),
+       ('series',51,'created',1,'2026-01-05',JSON_OBJECT('id',51)),
+       ('series',52,'created',4,'2026-01-05',JSON_OBJECT('id',52));
+INSERT INTO calendar_entries (id,type,title,preparation_id,series_id,occurrence_local,starts_at,ends_at,status)
+VALUES (110,'lesson','Safe inherited owner',11,50,'2026-01-05 11:00:00','2026-01-05 11:00:00','2026-01-05 12:00:00','scheduled'),
+       (111,'lesson','Same teacher wrong preparation',12,50,'2026-01-12 11:00:00','2026-01-12 11:00:00','2026-01-12 12:00:00','scheduled'),
+       (112,'lesson','Wrong creation author',11,50,'2026-01-19 11:00:00','2026-01-19 11:00:00','2026-01-19 12:00:00','scheduled'),
+       (113,'lesson','Unknown creation author',11,50,'2026-01-26 11:00:00','2026-01-26 11:00:00','2026-01-26 12:00:00','scheduled'),
+       (114,'lesson','Family quarantined',11,51,'2026-01-05 11:00:00','2026-01-05 11:00:00','2026-01-05 12:00:00','scheduled'),
+       (115,'lesson','Insufficient source evidence',11,NULL,NULL,'2026-01-08 11:00:00','2026-01-08 12:00:00','scheduled'),
+       (116,'lesson','Contradictory frozen participant',11,50,'2026-02-02 11:00:00','2026-02-02 11:00:00','2026-02-02 12:00:00','cancelled');
+INSERT INTO calendar_participants (entry_id,preparation_id,student_id) VALUES (116,14,14);
+INSERT INTO calendar_history (entity_type,entity_id,action,actor_id,occurred_at,after_state)
+VALUES ('entry',110,'generated',NULL,'2026-01-05',JSON_OBJECT('id',110)),
+       ('entry',112,'created',4,'2026-01-19',JSON_OBJECT('id',112)),
+       ('entry',113,'created',NULL,'2026-01-26',JSON_OBJECT('id',113));
 INSERT INTO finance_payments (id,amount_cents,received_on,created_by,created_at,confirmed_by,confirmed_at) VALUES (1,1101,'2026-01-01',1,'2026-01-01',1,'2026-01-01');
 INSERT INTO finance_allocations (payment_id,preparation_id,amount_cents) VALUES (1,11,100),(1,14,200);
 INSERT INTO finance_ledger (kind,actor_id,occurred_at,effective_on,amount_cents,payment_id,allocation_id,preparation_id,reason)
@@ -404,6 +429,9 @@ migrate
 [[ "$(sql "$calendar_times" -BN "$db_name")" == "$before_times" ]]
 [[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM student_groups" -BN "$db_name")" == '1,NULL,NULL' ]]
 [[ "$(sql 'SELECT teacher_id FROM calendar_entries WHERE id=100' -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM calendar_entries WHERE id BETWEEN 110 AND 116" -BN "$db_name")" == '1,NULL,NULL,NULL,NULL,NULL,NULL' ]]
+[[ "$(sql "SELECT GROUP_CONCAT(COALESCE(teacher_id,'NULL') ORDER BY id) FROM calendar_series WHERE id BETWEEN 50 AND 52" -BN "$db_name")" == '1,NULL,NULL' ]]
+echo 'OK: migration 024 inherits owners only with matching series, target, creation evidence and participants.' >> "$raw" 
 [[ "$(sql 'SELECT GROUP_CONCAT(in_app ORDER BY id) FROM notification_inbox' -BN "$db_name")" == '0,1,0' ]]
 [[ "$(sql 'SELECT GROUP_CONCAT(status ORDER BY id) FROM notification_deliveries' -BN "$db_name")" == 'cancelled,pending,cancelled' ]]
 app tests/database/ownership_smoke.php "$db_name"

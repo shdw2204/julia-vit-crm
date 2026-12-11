@@ -60,6 +60,14 @@ final class NotificationStore
             throw new DomainException('Invalid notification.');
         }
 
+        if ($category === 'lesson' || $object === 'lesson') {
+            $scope = self::lessonScope('l');
+            if ($object !== 'lesson' || $objectId === null
+                || $this->db->query("SELECT 1 FROM calendar_entries l WHERE l.id=? AND ($scope)", [$objectId])->getRowArray() === null) {
+                return;
+            }
+        }
+
         // Stable write order limits deadlocks when the same event targets several users.
         $recipients = array_unique(array_map('intval', $recipients));
         sort($recipients, SORT_NUMERIC);
@@ -142,20 +150,36 @@ final class NotificationStore
         );
     }
 
+    private static function lessonScope(string $alias): string
+    {
+        return "$alias.type='lesson' AND " . Ownership::lesson($alias,"$alias.teacher_id");
+    }
+
     public static function visibleSql(int $user, string $table): string
     {
-        $lesson = Ownership::lesson('visible_lesson', $user);
+        $lesson = self::lessonScope('visible_lesson');
         $homework = Ownership::homework('visible_homework', $user);
         $payment = FinanceOwnership::payment('visible_payment', $user);
         $package = FinanceOwnership::package('visible_package', $user);
-        return "(NOT EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')
-            OR (CASE $table.object_type
-                WHEN 'lesson' THEN EXISTS (SELECT 1 FROM calendar_entries visible_lesson WHERE visible_lesson.id=$table.object_id AND ($lesson))
+        $teacher = "EXISTS (SELECT 1 FROM users visible_user WHERE visible_user.id=$user AND visible_user.role='teacher')";
+        return "(CASE WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
+            $table.object_type='lesson' AND EXISTS (SELECT 1 FROM calendar_entries visible_lesson
+                WHERE visible_lesson.id=$table.object_id AND ($lesson)
+                AND (NOT ($teacher) OR visible_lesson.teacher_id=$user))
+            WHEN NOT ($teacher) THEN TRUE
+            ELSE CASE $table.object_type
                 WHEN 'payment' THEN EXISTS (SELECT 1 FROM finance_payments visible_payment WHERE visible_payment.id=$table.object_id AND ($payment))
                 WHEN 'package' THEN EXISTS (SELECT 1 FROM finance_packages visible_package WHERE visible_package.id=$table.object_id AND ($package))
                 WHEN 'homework_task' THEN EXISTS (SELECT 1 FROM homework_assignments visible_homework
                     WHERE visible_homework.id=$table.object_id AND ($homework))
-                WHEN 'finance' THEN FALSE ELSE TRUE END))";
+                WHEN 'finance' THEN FALSE ELSE TRUE END END)";
+    }
+
+    public function canDeliver(int $id, int $user): bool
+    {
+        $scope = self::visibleSql($user,'n');
+        return $this->db->query("SELECT 1 FROM notification_inbox n WHERE n.id=? AND n.user_id=? AND ($scope)",
+            [$id,$user])->getRowArray() !== null;
     }
 
     public function countUnread(int $user): int

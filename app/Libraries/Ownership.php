@@ -14,13 +14,13 @@ final class Ownership
     }
 
     /** Aliases are supplied exclusively by application queries. */
-    public static function preparation(string $alias, int $teacher): string
+    public static function preparation(string $alias, int|string $teacher): string
     {
         return "$alias.created_by=$teacher AND EXISTS (
             SELECT 1 FROM students own_student WHERE own_student.id=$alias.student_id AND own_student.created_by=$teacher)";
     }
 
-    public static function group(string $alias, int $teacher): string
+    public static function group(string $alias, int|string $teacher): string
     {
         $prep = self::preparation('own_gp', $teacher);
         return "$alias.teacher_id=$teacher AND NOT EXISTS (
@@ -28,33 +28,42 @@ final class Ownership
             WHERE own_gm.group_id=$alias.id AND (own_gm.student_id<>own_gp.student_id OR NOT ($prep)))";
     }
 
-    public static function series(string $alias, int $teacher): string
+    public static function series(string $alias, int|string $teacher): string
     {
         $prep = self::preparation('own_sp', $teacher);
         $group = self::group('own_sg', $teacher);
+        $root = "COALESCE($alias.root_series_id,$alias.id)";
         return "$alias.teacher_id=$teacher
-            AND ($alias.root_series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_root
-                WHERE own_root.id=$alias.root_series_id AND own_root.teacher_id=$teacher))
+            AND EXISTS (SELECT 1 FROM calendar_series own_root WHERE own_root.id=$root AND own_root.root_series_id IS NULL
+                AND own_root.teacher_id=$teacher AND (own_root.preparation_id <=> $alias.preparation_id)
+                AND (own_root.group_id <=> $alias.group_id))
+            AND NOT EXISTS (SELECT 1 FROM calendar_series own_version WHERE own_version.root_series_id=$root
+                AND (NOT (own_version.teacher_id <=> $teacher)
+                    OR NOT (own_version.preparation_id <=> $alias.preparation_id)
+                    OR NOT (own_version.group_id <=> $alias.group_id)
+                    OR EXISTS (SELECT 1 FROM calendar_series own_nested WHERE own_nested.root_series_id=own_version.id)))
             AND ((EXISTS (SELECT 1 FROM preparations own_sp WHERE own_sp.id=$alias.preparation_id AND $prep))
                 OR (EXISTS (SELECT 1 FROM student_groups own_sg WHERE own_sg.id=$alias.group_id AND $group)))";
     }
 
-    public static function lesson(string $alias, int $teacher): string
+    public static function lesson(string $alias, int|string $teacher): string
     {
         $prep = self::preparation('own_lprep', $teacher);
         $group = self::group('own_lgroup', $teacher);
         $participant = self::preparation('own_pprep', $teacher);
         $series = self::series('own_series', $teacher);
         return "$alias.teacher_id=$teacher
+            AND EXISTS (SELECT 1 FROM users own_teacher WHERE own_teacher.id=$teacher AND own_teacher.role='teacher')
             AND ($alias.confirmed_by IS NULL OR $alias.confirmed_by=$teacher)
             AND ($alias.preparation_id IS NULL OR EXISTS (SELECT 1 FROM preparations own_lprep WHERE own_lprep.id=$alias.preparation_id AND $prep))
             AND ($alias.group_id IS NULL OR EXISTS (SELECT 1 FROM student_groups own_lgroup WHERE own_lgroup.id=$alias.group_id AND $group))
-            AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND ($series)))
+            AND ($alias.series_id IS NULL OR EXISTS (SELECT 1 FROM calendar_series own_series WHERE own_series.id=$alias.series_id AND ($series)
+                AND (own_series.preparation_id <=> $alias.preparation_id) AND (own_series.group_id <=> $alias.group_id)))
             AND NOT EXISTS (SELECT 1 FROM calendar_participants own_part JOIN preparations own_pprep ON own_pprep.id=own_part.preparation_id
                 WHERE own_part.entry_id=$alias.id AND (own_part.student_id<>own_pprep.student_id OR NOT ($participant)))";
     }
 
-    public static function homework(string $alias, int $teacher): string
+    public static function homework(string $alias, int|string $teacher): string
     {
         $lesson = self::lesson('hw_lesson',$teacher);
         return "$alias.teacher_id=$teacher AND NOT EXISTS (

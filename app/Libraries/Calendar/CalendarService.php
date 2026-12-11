@@ -240,7 +240,7 @@ final class CalendarService
         }
         return $this->write(function () {
             $total = 0;
-            $series = $this->db->table('calendar_series')->where('teacher_id IS NOT NULL', null, false)->where('stopped_at', null)
+            $series = $this->db->table('calendar_series')->where('stopped_at', null)
                 ->groupStart()->where('until_date', null)
                 ->orWhere('until_date >=', $this->now->setTimezone(new DateTimeZone('UTC'))->modify('-1 day')->format('Y-m-d'))
                 ->groupEnd()->orderBy('id')->get()->getResultArray();
@@ -254,6 +254,15 @@ final class CalendarService
 
     private function extendSeries(array $series, ?int $actor): int
     {
+        $owner = (int) ($series['teacher_id'] ?? 0);
+        $scope = Ownership::series('r', $owner);
+        if ($owner < 1 || $this->db->query("SELECT 1 FROM calendar_series r WHERE r.id=? AND ($scope)", [$series['id']])->getRowArray() === null) {
+            if ($actor !== null) {
+                throw new DomainException('Серия недоступна.');
+            }
+            log_message('error', 'Calendar generation skipped for series {id}: unresolved owner, target or version family.', ['id'=>$series['id']]);
+            return 0;
+        }
         $known = $this->db->table('calendar_entries')->select('occurrence_local')
             ->where('series_id', $series['id'])
             ->where('occurrence_local >=', $this->now->setTimezone(new DateTimeZone($series['timezone']))->format('Y-m-d 00:00:00'))
@@ -261,9 +270,6 @@ final class CalendarService
         $existing = array_column($known, 'occurrence_local', 'occurrence_local');
         $count = 0;
         $targetAvailable = $this->targetAvailable($series);
-        if (! $this->targetOwned($series)) {
-            return 0;
-        }
         $previousDates = [];
         if ($series['root_series_id'] !== null) {
             $previous = $this->db->table('calendar_entries')->select('occurrence_local')

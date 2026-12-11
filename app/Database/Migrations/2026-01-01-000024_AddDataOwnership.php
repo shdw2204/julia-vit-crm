@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Database\Migrations;
 
+use App\Libraries\Ownership;
 use CodeIgniter\Database\Migration;
 use RuntimeException;
 
@@ -31,27 +32,30 @@ SQL);
         $this->run(<<<'SQL'
 UPDATE calendar_series e
 JOIN (SELECT entity_id, MIN(actor_id) AS owner FROM calendar_history WHERE entity_type='series' AND action='created'
-      GROUP BY entity_id HAVING COUNT(DISTINCT actor_id)=1) h ON h.entity_id=e.id
+      GROUP BY entity_id HAVING COUNT(DISTINCT actor_id)=1 AND COUNT(actor_id)=COUNT(*)) h ON h.entity_id=e.id
 JOIN users u ON u.id=h.owner AND u.role='teacher'
 LEFT JOIN preparations p ON p.id=e.preparation_id LEFT JOIN students s ON s.id=p.student_id
 LEFT JOIN student_groups g ON g.id=e.group_id
 SET e.teacher_id=h.owner
 WHERE (p.created_by=h.owner AND s.created_by=h.owner) OR g.teacher_id=h.owner
 SQL);
-        $this->run(<<<'SQL'
-UPDATE calendar_series e JOIN calendar_series root ON root.id=e.root_series_id
-SET e.teacher_id=NULL WHERE NOT (e.teacher_id <=> root.teacher_id)
-SQL);
+        // DISTINCT materializes the invalid family members before the owner column is updated.
+        $this->run("UPDATE calendar_series r JOIN (
+            SELECT DISTINCT candidate.id FROM calendar_series candidate
+            WHERE candidate.teacher_id IS NOT NULL AND NOT (" . Ownership::series('candidate','candidate.teacher_id') . ")
+        ) invalid ON invalid.id=r.id SET r.teacher_id=NULL");
         $this->run(<<<'SQL'
 UPDATE calendar_entries e
-LEFT JOIN (SELECT entity_id, MIN(actor_id) AS owner, COUNT(DISTINCT actor_id) AS owners FROM calendar_history
+LEFT JOIN (SELECT entity_id, MIN(actor_id) AS owner, COUNT(DISTINCT actor_id) AS owners, COUNT(*) AS events, COUNT(actor_id) AS actors FROM calendar_history
       WHERE entity_type='entry' AND action='created' GROUP BY entity_id) h ON h.entity_id=e.id
 LEFT JOIN calendar_series r ON r.id=e.series_id
 LEFT JOIN preparations p ON p.id=e.preparation_id LEFT JOIN students s ON s.id=p.student_id
 LEFT JOIN student_groups g ON g.id=e.group_id
 JOIN users u ON u.id=COALESCE(h.owner,r.teacher_id) AND u.role='teacher'
 SET e.teacher_id=u.id
-WHERE (h.owners IS NULL OR h.owners<=1) AND (e.series_id IS NULL OR r.teacher_id=u.id)
+WHERE (h.entity_id IS NULL OR (h.owners=1 AND h.events=h.actors))
+  AND (e.series_id IS NULL OR (r.teacher_id=u.id
+       AND (r.preparation_id <=> e.preparation_id) AND (r.group_id <=> e.group_id)))
   AND (e.confirmed_by IS NULL OR e.confirmed_by=u.id)
   AND (e.type<>'lesson' OR (p.created_by=u.id AND s.created_by=u.id) OR g.teacher_id=u.id)
   AND NOT EXISTS (SELECT 1 FROM calendar_participants c JOIN preparations cp ON cp.id=c.preparation_id

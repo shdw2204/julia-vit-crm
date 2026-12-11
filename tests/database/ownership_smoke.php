@@ -79,12 +79,31 @@ if (array_map('intval',array_column($firstRead->payments(false,PHP_INT_MAX),'id'
     || (int) $firstRead->totals()['remaining_cents'] !== 10001) {
     throw new RuntimeException('Scope or package cent totals differ from the original financial facts.');
 }
+$db->table('finance_packages')->insert([
+    'preparation_id'=>14,'name'=>'Foreign diagnostic package','lesson_count'=>1,
+    'price_cents'=>500,'validity_days'=>7,'purchased_at'=>'2026-01-01 10:00:00',
+]);
+$otherPackage = (int) $db->insertID();
+$db->table('finance_packages')->insert([
+    'preparation_id'=>11,'tariff_id'=>$tariff,'name'=>'Mixed diagnostic package',
+    'lesson_count'=>1,'price_cents'=>100,'validity_days'=>7,'purchased_at'=>'2026-01-01 10:00:00',
+]);
+$mixedPackage = (int) $db->insertID();
+$db->table('finance_funding')->insert(['package_id'=>$mixedPackage,'allocation_id'=>1,'preparation_id'=>11,'amount_cents'=>100]);
+$slotRows = [['package_id'=>$package,'slot_no'=>2],['package_id'=>$package,'slot_no'=>3],
+    ['package_id'=>$otherPackage,'slot_no'=>1],['package_id'=>$mixedPackage,'slot_no'=>1]];
 $db->table('finance_checks')->insert(['checked_at'=>'2026-01-02 00:00:00',
-    'issues'=>json_encode(['receipts'=>['rows'=>[['id'=>$payment],['id'=>1]],'more'=>true]], JSON_THROW_ON_ERROR)]);
-$ownIssues = $firstRead->latestCheck()['issues']['receipts'] ?? [];
-if (array_map('intval',array_column($ownIssues,'id')) !== [$payment] || $secondRead->latestCheck()['issues'] !== []) {
-    throw new RuntimeException('An integrity report exposed an ambiguous payment.');
+    'issues'=>json_encode(['receipts'=>['rows'=>[['id'=>$payment],['id'=>1]],'more'=>true],
+        'slot_costs'=>['rows'=>$slotRows,'more'=>true], 'slot_links'=>['rows'=>array_reverse($slotRows),'more'=>true]], JSON_THROW_ON_ERROR)]);
+$ownIssues = $firstRead->latestCheck()['issues'];
+$otherIssues = $secondRead->latestCheck()['issues'];
+if (array_map('intval',array_column($ownIssues['receipts'],'id')) !== [$payment] || isset($otherIssues['receipts'])
+    || $ownIssues['slot_costs'] !== array_slice($slotRows,0,2)
+    || $ownIssues['slot_links'] !== array_reverse(array_slice($slotRows,0,2))
+    || $otherIssues['slot_costs'] !== [$slotRows[2]] || $otherIssues['slot_links'] !== [$slotRows[2]]) {
+    throw new RuntimeException('Slot diagnostics must use package_id, retain slot numbers and conceal mixed or foreign packages.');
 }
+echo "OK: slot costs and links filter by package_id, preserve individual slots and conceal mixed payments and sample metadata.\n";
 $before = $db->query('CHECKSUM TABLE finance_payments,finance_allocations,finance_packages,finance_tariffs,finance_funding,finance_slots,finance_ledger,finance_requests,notification_inbox,notification_deliveries')->getResultArray();
 denied(fn () => $execute(4,'confirm',['id'=>(string) $payment]));
 denied(fn () => $execute(1,'allocate',['id'=>(string) $payment,'preparation_id'=>'14','amount'=>'1','reason'=>'Foreign preparation']));
@@ -115,7 +134,7 @@ $seriesInput = ['type'=>'lesson','frequency'=>'weekly','repeat_every'=>'1',
     'starts_at'=>'2027-01-04T11:00','ends_at'=>'2027-01-04T12:00'];
 $calendar->create($seriesInput + ['target'=>'group:25','title'=>'Series one'], 1);
 $calendar->create($seriesInput + ['target'=>'group:29','title'=>'Series four'], 4);
-$series = $db->table('calendar_series')->select('id,teacher_id')->orderBy('teacher_id')->get()->getResultArray();
+$series = $db->table('calendar_series')->select('id,teacher_id')->whereIn('title',['Series one','Series four'])->orderBy('teacher_id')->get()->getResultArray();
 $firstSeries = (int) $series[0]['id'];
 $secondSeries = (int) $series[1]['id'];
 $seriesStateQuery = 'CHECKSUM TABLE calendar_series,calendar_entries,calendar_participants,calendar_history,finance_ledger,notification_inbox,notification_deliveries';
@@ -151,3 +170,112 @@ if ($future->extend() === 0 || $db->query(
 echo "OK: scoped vacation preview and changes, foreign series mutation denied and generated entries inherit owner.\n";
 
 echo "OK: upgraded ownership, quarantine, transaction rollback, and independent calendar windows.\n";
+
+$runtimeSeries = static function (int $id, ?int $owner, ?int $root, int $group) use ($db): void {
+    $db->table('calendar_series')->insert(['id'=>$id, 'teacher_id'=>$owner, 'root_series_id'=>$root,
+        'group_id'=>$group,'title'=>'Ownership review fixture','anchor_local'=>'2027-02-08 11:00:00',
+        'timezone'=>'UTC','duration_minutes'=>60,'frequency'=>'weekly','repeat_every'=>1]);
+};
+$runtimeSeries(200, 1, null, 25);
+$runtimeSeries(201, 4, 200, 29);
+$runtimeSeries(202, 1, 200, 25);
+$runtimeSeries(210, null, null, 25);
+$runtimeSeries(211, 1, 210, 25);
+$runtimeSeries(220, 1, null, 25);
+$runtimeSeries(221, null, 220, 25);
+$runtimeSeries(230, 1, null, 25);
+$runtimeSeries(231, 1, 230, 25);
+$runtimeSeries(232, 1, 231, 25);
+$runtimeSeries(240, 1, null, 25);
+$runtimeSeries(241, 1, 240, 25);
+$db->table('calendar_series')->where('id',240)->update(['stopped_at'=>'2027-02-01 09:00:00']);
+$unchanged = $db->query($seriesStateQuery)->getResultArray();
+foreach ([200=>1,201=>4,202=>1,210=>1,211=>1,220=>1,221=>1,230=>1,231=>1,232=>1] as $id=>$owner) {
+    denied(fn () => $future->stopSeries($id,['reason'=>'Quarantined series'], $owner));
+    denied(fn () => $future->reviseSeries($id, array_replace($seriesInput, [
+        'starts_at'=>'2027-02-08T11:00','ends_at'=>'2027-02-08T12:00','title'=>'Quarantined revision',
+        'reason'=>'Quarantined series','scope'=>'unfinished','expected_series'=>(string) $id,
+    ]),$owner,true));
+}
+if ($unchanged !== $db->query($seriesStateQuery)->getResultArray()) {
+    throw new RuntimeException('Editing a quarantined family changed business records.');
+}
+$noticeState = $db->query('CHECKSUM TABLE finance_ledger,notification_inbox,notification_deliveries')->getResultArray();
+if ($future->extend() === 0
+    || $db->table('calendar_entries')->whereIn('series_id',[200,201,202,210,211,220,221,230,231,232])->countAllResults() !== 0
+    || $db->table('calendar_entries')->where('series_id',241)->where('teacher_id',1)->countAllResults() === 0
+    || $noticeState !== $db->query('CHECKSUM TABLE finance_ledger,notification_inbox,notification_deliveries')->getResultArray()) {
+    throw new RuntimeException('CLI mishandled quarantined and valid families.');
+}
+echo "OK: mixed owners, unknown owners and nested roots block all related series; a valid child still generates.\n";
+
+$events = new App\Libraries\Notifications\NotificationEvents($notice);
+$notice->savePreferences(2,['lesson'=>['internal'=>'1','email'=>'1','external'=>'1']],'','');
+foreach (['confirmed','cancelled'] as $status) {
+    foreach (['valid','unknown','mixed'] as $kind) {
+        $db->table('calendar_entries')->insert([
+            'type'=>'lesson','teacher_id'=>$kind === 'unknown' ? null : 1,'group_id'=>25,'title'=>'Delivery scope fixture',
+            'starts_at'=>'2026-01-05 11:00:00','ends_at'=>'2026-01-05 12:00:00','status'=>$status,
+            'confirmed_by'=>$status === 'confirmed' ? 1 : null,'confirmed_at'=>$status === 'confirmed' ? '2026-01-05 12:00:00' : null,
+        ]);
+        $id = (int) $db->insertID();
+        $db->table('calendar_participants')->insert(['entry_id'=>$id,'preparation_id'=>11,'student_id'=>10]);
+        if ($kind === 'mixed') {
+            $db->table('calendar_participants')->insert(['entry_id'=>$id,'preparation_id'=>14,'student_id'=>14]);
+        }
+        $entry = $calendar->entry($id);
+        $published = $kind === 'valid';
+        if (array_map('intval',$events->studentHistoryUsers($calendar,$entry)) !== [2]
+            || array_map('intval',$events->lessonUsers($calendar,$entry)) !== ($published ? [2] : [])) {
+            throw new RuntimeException('History access and publication eligibility were conflated.');
+        }
+        $notice->transaction(fn () => $events->calendar($calendar,$id,$status,$entry,null));
+        $notice->transaction(fn () => $notice->publish([2],"direct:$id",'lesson','Fixture','Direct entry point','lesson',$id));
+        $records = $db->table('notification_inbox')->where(['user_id'=>2,'object_type'=>'lesson','object_id'=>$id])->countAllResults();
+        if ($records !== ($published ? 2 : 0)) {
+            throw new RuntimeException('Lesson produced an incorrect set of new notifications.');
+        }
+        if (! $published) {
+            $db->table('notification_inbox')->insert(['user_id'=>2,'event_key'=>hash('sha256',"legacy:$id"),
+                'category'=>'lesson','title'=>'Legacy quarantine notice','message'=>'Historical message','object_type'=>'lesson',
+                'object_id'=>$id,'in_app'=>1,'created_at'=>'2026-01-05 12:00:00']);
+            $notification = (int) $db->insertID();
+            foreach (['internal','email','external'] as $channel) {
+                $db->table('notification_deliveries')->insert(['notification_id'=>$notification,'channel'=>$channel,
+                    'status'=>$channel === 'internal' ? 'sent' : 'pending','available_at'=>'2026-01-05 12:00:00']);
+            }
+        }
+        $deliveryCases[$id] = $published;
+    }
+}
+foreach ($notice->history(2,'lesson','',0) as $row) {
+    if (isset($deliveryCases[$row['object_id']]) && ! $deliveryCases[$row['object_id']]) {
+        throw new RuntimeException('Quarantined notification is visible internally.');
+    }
+}
+$sent = [];
+$worker = new App\Libraries\Notifications\NotificationWorker($notice,
+    static function (string $channel, array $first, array $batch) use (&$sent,$deliveryCases): string {
+        foreach ($batch as $row) {
+            if (isset($deliveryCases[$row['object_id']])) {
+                $sent[$channel][] = (int) $row['object_id'];
+            }
+        }
+        return 'sent';
+    });
+$worker->run(time() + 600);
+foreach (['email','external'] as $channel) {
+    $ids = $sent[$channel] ?? [];
+    sort($ids);
+    $expected = array_keys(array_filter($deliveryCases));
+    if ($ids !== [$expected[0],$expected[0],$expected[1],$expected[1]]) {
+        throw new RuntimeException("Unexpected transport for $channel.");
+    }
+}
+$cancelled = $db->query("SELECT COUNT(*) AS n FROM notification_delivery_log l
+    JOIN notification_deliveries d ON d.id=l.delivery_id JOIN notification_inbox n ON n.id=d.notification_id
+    WHERE n.title='Legacy quarantine notice' AND l.outcome='cancelled'")->getRowArray();
+if ((int) $cancelled['n'] !== 8 || $db->table('notification_inbox')->where('title','Legacy quarantine notice')->countAllResults() !== 4) {
+    throw new RuntimeException('Quarantine failed to retain records and audit rejected delivery.');
+}
+echo "OK: confirmed and cancelled lessons enforce quarantine across internal, email and external channels while personal history stays accessible.\n";
