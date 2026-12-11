@@ -59,9 +59,11 @@
     </form>
     <?php endif; ?>
     <?php if ($section === 'mail'): ?>
+        <?php if (env('system.testMailRecipient','') !== ''): ?>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test">
             <label>Разрешённый адрес проверки <input type="email" name="address" required></label><button class="button secondary">Проверить отправку</button>
         </form>
+        <?php else: ?><p>Разрешённый адрес проверки задаётся на сервере.</p><?php endif; ?>
     <?php elseif ($section === 'account'): ?>
         <form method="post"><?= csrf_field() ?>
             <div class="form-grid">
@@ -87,12 +89,16 @@
     <?php elseif ($section === 'backups'): ?>
         <form method="post"><?= csrf_field() ?><button class="button primary">Поставить копирование в очередь</button></form>
         <?php if ($backups === []): ?><p>Запросов резервирования пока нет.</p><?php endif; ?>
+        <?php $states = ['queued'=>'В очереди','running'=>'Копирование','created'=>'Архив создан','verified'=>'SHA-256 проверен',
+            'restored'=>'Пробное восстановление выполнено','restore_failed'=>'Ошибка восстановления','failed'=>'Ошибка копирования']; ?>
         <?php foreach ($backups as $row): ?>
-            <details><summary>Копия №<?= (int) $row['id'] ?> · <?= esc($row['status']) ?> · <?= esc($row['requested_at']) ?> UTC</summary>
+            <details><summary>Копия №<?= (int) $row['id'] ?> · <?= esc($states[$row['status']]) ?> · <?= esc($row['requested_at']) ?> UTC</summary>
             <?php if ($row['artifact'] !== null): ?>
                 <p><?= esc((string) $row['bytes']) ?> байт · схема <?= esc($row['schema_version']) ?> · версия <?= esc($row['app_version']) ?></p>
                 <p>SHA-256 <?= esc($row['sha256']) ?></p>
-                <a href="<?= site_url('settings/backup/'.(int) $row['id']) ?>">Скачать зашифрованный архив</a>
+                <?php if (env('system.backupDownloads','') === 'enabled'): ?>
+                    <a href="<?= site_url('settings/backup/'.(int) $row['id']) ?>">Скачать зашифрованный архив</a>
+                <?php endif; ?>
             <?php endif; ?></details>
         <?php endforeach; ?>
     <?php endif; ?>

@@ -46,7 +46,13 @@ $personal = $settings->scope((int) session('user_id'))['values'];
                 <a class="nav-link" href="<?= site_url('notifications') ?>">Уведомления<?= $unread ? ' (' . $unread . ')' : '' ?></a>
                 <a class="nav-link" href="<?= site_url('settings') ?>">Настройки</a>
             </nav>
-            <div class="sidebar-footer">Julia Vit CRM · v0.9.1</div>
+            <div class="sidebar-footer" style="overflow-wrap:anywhere">
+                <?= esc($branding['project_name']) ?> · <?= esc($branding['crm_name']) ?>
+                <?php if ($branding['contact_details'] !== ''): ?><div><?= esc($branding['contact_details']) ?></div><?php endif; ?>
+                <?php if ($branding['contact_email'] !== ''): ?>
+                    <a href="mailto:<?= esc($branding['contact_email'],'attr') ?>"><?= esc($branding['contact_email']) ?></a>
+                <?php endif; ?>
+            </div>
         </aside>
 
         <main class="main-content">

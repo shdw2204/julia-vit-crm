@@ -42,9 +42,10 @@ post(teacher,'settings/mail',form,{'action':'test','address':'system-check@examp
 assert b'To: system-check@example.test' in (fixture/'mail.eml').read_bytes()
 
 
-old_session = login('student@example.test')
-form, _ = request(student,'settings/account')
-post(student,'settings/account',form,{'current':'local-calendar-test-password','next':'synthetic-changed-password','confirmation':'synthetic-changed-password'})
-assert 'password_changed' in request(student,'settings/audit?category=security')[0]
+account = login('foreign-pupil@example.test')
+old_session = login('foreign-pupil@example.test')
+form, _ = request(account,'settings/account')
+post(account,'settings/account',form,{'current':'local-calendar-test-password','next':'synthetic-changed-password','confirmation':'synthetic-changed-password'})
+assert 'password_changed' in request(account,'settings/audit?category=security')[0]
 request(old_session,'settings/account',302)
 print('OK: system operator scope, CSRF, optimistic versions, profile isolation, audit CSV, SMTP recipient restriction and session revocation')

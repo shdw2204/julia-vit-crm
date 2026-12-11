@@ -34,6 +34,7 @@ final class BackupWorker
             $this->state($id,['status'=>'running']);
             $dir = null;
             $result = null;
+            $stage = 'initialization';
             $oldMask = umask(0077);
             try {
                 if (! (new Settings($this->db))->operator($requester)) {
@@ -52,6 +53,7 @@ final class BackupWorker
                 }
                 $cnf = self::configFile('system.backupMysqlCnf',true);
                 $recipient = self::configFile('system.backupRecipient',false);
+                $stage = 'database-identity';
                 $proof = $this->db->query("SELECT DATABASE() AS db, @@server_uuid AS uuid")->getRowArray();
                 self::command(['mysql','--defaults-file='.$cnf,'--batch','--skip-column-names',$dbName,
                     '-e','SELECT DATABASE(),@@server_uuid'],null,"$dir/identity");
@@ -59,9 +61,11 @@ final class BackupWorker
                     throw new RuntimeException('Database identity differs.');
                 }
                 unlink("$dir/identity");
+                $stage = 'database-dump';
                 $inventory = self::inventory($cnf,$dbName,$dir);
                 self::command(['mysqldump','--defaults-file='.$cnf,'--single-transaction','--no-tablespaces',
                     '--routines','--triggers','--events','--set-gtid-purged=OFF','--hex-blob',$dbName],null,"$dir/database.sql");
+                $stage = 'private-files';
                 $uploads = WRITEPATH.'uploads';
                 if (! is_dir($uploads) && ! mkdir($uploads,0700)) {
                     throw new RuntimeException('Uploads directory unavailable.');
@@ -77,11 +81,13 @@ final class BackupWorker
                     'inventory'=>$inventory,'files'=>['database.sql'=>hash_file('sha256',"$dir/database.sql"),'private.tar'=>hash_file('sha256',"$dir/private.tar")]];
                 file_put_contents("$dir/manifest.json",json_encode($manifest,JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
                 self::command(['tar','-C',$dir,'-cf',"$dir/bundle.tar",'database.sql','private.tar','manifest.json']);
+                $stage = 'encryption';
                 self::command(['gpg','--batch','--no-tty','--trust-model','always','--recipient-file',$recipient,'--encrypt','--output',$result,"$dir/bundle.tar"]);
                 chmod($result,0600);
                 $sha = hash_file('sha256',$result) ?: throw new RuntimeException('Backup checksum failed.');
                 $this->state($id,['status'=>'created','artifact'=>$key,'bytes'=>filesize($result),'sha256'=>$sha,
                     'app_version'=>$app,'schema_version'=>$version,'finished_at'=>gmdate('Y-m-d H:i:s')]);
+                $stage = 'artifact-verification';
                 (new BackupQueue($this->db))->artifact($id);
                 (new Events($this->db))->record(0,null,'backup','created',$id,null,['sha256'=>$sha]);
                 return $id;
@@ -91,7 +97,7 @@ final class BackupWorker
                 }
                 $this->state($id,['status'=>'failed','artifact'=>null,'finished_at'=>gmdate('Y-m-d H:i:s')]);
                 (new Events($this->db))->record(0,null,'backup','failed',$id);
-                log_message('error','System backup {id} failed. Check service capabilities, identity and permissions.',['id'=>$id]);
+                log_message('error','System backup {id} failed at {stage}.',['id'=>$id,'stage'=>$stage]);
                 throw new DomainException('Создание резервной копии завершилось ошибкой.');
             } finally {
                 umask($oldMask);
@@ -135,6 +141,7 @@ final class BackupWorker
             if (! mkdir($dir,0700)) {
                 throw new RuntimeException('Restore workspace unavailable.');
             }
+            $stage = 'target-identity';
             try {
                 $configuredUuid = (string) env('system.restoreDatabaseUuid','');
                 $keyring = (string) env('system.restoreGpgHome','');
@@ -150,6 +157,7 @@ final class BackupWorker
                 if (! in_array(trim((string) file_get_contents("$dir/target")),["$target:$configuredUuid:0:0:0:OFF", "$target:$configuredUuid:0:0:0:DISABLED"],true)) {
                     throw new RuntimeException('Restore destination is not the expected empty schema.');
                 }
+                $stage = 'decryption';
                 self::command(['gpg','--homedir',$keyring,'--batch','--no-tty','--decrypt',$archive['path']],null,"$dir/bundle.tar");
                 self::command(['tar','-C',$dir,'-xf',"$dir/bundle.tar",'database.sql','private.tar','manifest.json']);
                 $manifest = json_decode((string) file_get_contents("$dir/manifest.json"),true,flags: JSON_THROW_ON_ERROR);
@@ -158,11 +166,14 @@ final class BackupWorker
                         throw new RuntimeException('Backup component checksum differs.');
                     }
                 }
+                $stage = 'private-files';
                 mkdir("$dir/files",0700);
                 self::command(['tar','-C',"$dir/files",'-xf',"$dir/private.tar"]);
                 self::regularTree("$dir/files");
                 self::command(['tar','-C',"$dir/files",'-df',"$dir/private.tar"]);
+                $stage = 'database-restore';
                 self::command(['mysql','--defaults-file='.$cnf,'--binary-mode',$target],"$dir/database.sql");
+                $stage = 'inventory';
                 if ($manifest['inventory'] !== self::inventory($cnf,$target,$dir)
                     || $archive['schema_version'] !== $manifest['schema']) {
                     throw new RuntimeException('Restored database inventory differs.');
@@ -172,6 +183,7 @@ final class BackupWorker
             } catch (Throwable $error) {
                 $this->state($id,['status'=>'restore_failed']);
                 (new Events($this->db))->record(0,null,'backup','restore_failed',$id);
+                log_message('error','System trial restore {id} failed at {stage}.',['id'=>$id,'stage'=>$stage]);
                 throw $error;
             } finally {
                 self::clean($dir);

@@ -487,13 +487,32 @@ system.restoreMysqlCnf = '$scratch/isolated-backup.cnf'
 system.restoreGpgHome = '$scratch/gpg'
 system.restoreIsolation = 'confirmed'
 EOF
+    stored_file=$(printf 'backup-private-fixture' | sha256sum | cut -d' ' -f1)
+    mkdir -p writable/uploads/homework
+    printf 'Private system restore fixture' > "writable/uploads/homework/$stored_file"
+    bytes=$(wc -c < "writable/uploads/homework/$stored_file")
+    file_sha=$(sha256sum "writable/uploads/homework/$stored_file" | cut -d' ' -f1)
+    sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+        VALUES (1,'Synthetic backup file','','',JSON_ARRAY(11),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());
+        INSERT INTO homework_files (assignment_id,stored_name,display_name,mime_type,byte_count)
+        VALUES (LAST_INSERT_ID(),'$stored_file','backup-private.txt','text/plain',$bytes);
+        INSERT INTO private_file_facts (source,file_id,sha256,uploaded_by,uploaded_at)
+        VALUES ('homework',LAST_INSERT_ID(),'$file_sha',1,UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
     sql "CREATE PROCEDURE system_backup_probe() SELECT 1;
-        CREATE EVENT system_backup_probe_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 YEAR DO SELECT 1;" "$db_name" >> "$raw" 2>&1
-    app spark crm:backup
+        CREATE EVENT system_backup_probe_event ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 1 YEAR DO SET @system_backup_probe_event=1;" "$db_name" >> "$raw" 2>&1
+    if ! app spark crm:backup; then
+        rg 'System backup [0-9]+ failed at' writable/logs >> "$raw" || true
+        exit 1
+    fi
     [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == created ]]
     app spark crm:backup verify 1
     [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == verified ]]
-    app spark crm:backup restore 1
+    if ! app spark crm:backup restore 1; then
+        rg 'System trial restore [0-9]+ failed at' writable/logs >> "$raw" || true
+        exit 1
+    fi
+    [[ "$(sql 'CALL system_backup_probe()' -BN "$target")" == 1 ]]
     [[ "$(sql "SELECT status FROM system_backups WHERE id=1" -BN "$db_name")" == restored ]]
+    [[ "$(sql "SELECT facts.sha256 FROM private_file_facts facts JOIN homework_files f ON f.id=facts.file_id WHERE f.stored_name='$stored_file' AND facts.source='homework'" -BN "$target")" == "$file_sha" ]]
     echo 'OK: complete queued encrypted backup, checksum verification and trial restore in empty isolated MySQL schema.' >> "$raw"
 fi
