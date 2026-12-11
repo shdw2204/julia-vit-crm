@@ -45,13 +45,16 @@ FROM finance_ledger l JOIN finance_payments pay ON pay.id=l.payment_id
 WHERE l.effective_on>=? AND l.effective_on<? AND l.kind IN ('received','receipt_correction') AND $cashWhere
 SQL;
         $eventArgs = [...$args,$previous,$end,$previous,$end];
-        $cols = <<<'SQL'
+        $receipt = FinanceRead::netSql('receipt');
+        $allocation = FinanceRead::netSql('allocation');
+        $earned = FinanceRead::netSql('lesson');
+        $cols = <<<SQL
 COALESCE(SUM(CASE WHEN kind='received' THEN amount_cents END),0) AS gross,
 COALESCE(SUM(CASE WHEN kind='receipt_correction' THEN amount_cents END),0) AS corrections,
-COALESCE(SUM(CASE WHEN kind IN ('received','receipt_correction') THEN amount_cents END),0) AS received,
-COALESCE(SUM(CASE WHEN kind IN ('allocated','allocation_reversed') THEN amount_cents END),0) AS allocated,
+$receipt AS received,
+$allocation AS allocated,
 COALESCE(SUM(CASE WHEN kind='allocation_reversed' THEN amount_cents END),0) AS reversed,
-COALESCE(SUM(CASE WHEN kind IN ('debit','return') THEN amount_cents END),0) AS earned,
+$earned AS earned,
 COALESCE(SUM(CASE WHEN kind='return' THEN amount_cents END),0) AS returned,
 COALESCE(SUM(CASE WHEN kind IN ('debit','return') THEN lesson_count END),0) AS used,
 COUNT(CASE WHEN kind='package_voided' THEN 1 END) AS voided
@@ -61,8 +64,7 @@ SQL;
             SELECT d.frame,$cols FROM periods d LEFT JOIN events l ON l.effective_on>=d.lo AND l.effective_on<d.hi
             GROUP BY d.frame",[...$eventArgs,$start,$end,$previous,$start])->getResultArray();
         $series = $db->query("WITH owned AS ($owned), events AS ($events), buckets AS ($buckets)
-            SELECT b.label,COALESCE(SUM(CASE WHEN l.kind IN ('received','receipt_correction') THEN l.amount_cents END),0) AS cash,
-                COALESCE(SUM(CASE WHEN l.kind IN ('allocated','allocation_reversed') THEN l.amount_cents END),0) AS allocated
+            SELECT b.label,$receipt AS cash,$allocation AS allocated
             FROM buckets b LEFT JOIN events l ON l.effective_on>=b.lo AND l.effective_on<b.hi
             GROUP BY b.label,b.lo ORDER BY b.lo",[...$eventArgs,...$bucketArgs])->getResultArray();
         $byPrep = $db->query("WITH owned AS ($owned), events AS ($events)

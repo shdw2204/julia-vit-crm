@@ -141,6 +141,10 @@ SQL;
                    AVG(CASE WHEN g.source='homework' AND g.decision='accepted' THEN 100.000000*g.score/g.max_score END) AS homework
                 FROM buckets b LEFT JOIN grades g ON g.happened_at>=b.lo AND g.happened_at<b.hi
                 GROUP BY b.label,b.lo ORDER BY b.lo",[...$bounds,...$bind])->getResultArray(),
+            'learners'=>array_column($this->db->query("SELECT student_id,
+                    AVG(CASE WHEN source='assessment' THEN 100.000000*score/max_score END) AS assessment,
+                    AVG(CASE WHEN source='homework' AND decision='accepted' THEN 100.000000*score/max_score END) AS homework
+                FROM ($rows) journal GROUP BY student_id",$bind)->getResultArray(),null,'student_id'),
             'items'=>$this->db->query("SELECT source,source_id,full_name,title,happened_at,recipient_id,assignment_id,
                   100.000000*score/NULLIF(max_score,0) AS percentage
                 FROM ($rows) journal ORDER BY happened_at DESC,source,source_id DESC LIMIT 50",$bind)->getResultArray(),

@@ -27,7 +27,7 @@ final class Scope
         foreach (self::FILTERS as $field=>$label) {
             $value = $forced[$field] ?? $input[$field] ?? '';
             if ((! is_string($value) && ! is_int($value)) || ! preg_match('/^[0-9]{0,18}$/D',(string) $value)) {
-                throw new DomainException("Некорректный фильтр «$label».");
+                throw new DomainException("Некорректный фильтр «{$label}».");
             }
             $filters[$field] = (int) $value;
         }

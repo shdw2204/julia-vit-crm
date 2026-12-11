@@ -120,10 +120,16 @@ $destinations = ['Ученики'=>'teacher/students','Занятия'=>'teacher
         <h2>Ученики и подготовки</h2>
         <?php if ($reports['people']['roster'] === []): ?><p>В выбранной выборке подготовок нет.</p><?php endif; ?>
         <ul><?php foreach ($reports['people']['roster'] as $row): ?>
-            <?php $attendance = $reports['calendar']['individual'][$row['id']] ?? ['held'=>0,'present'=>0,'absent'=>0]; ?>
+            <?php
+                $attendance = $reports['calendar']['individual'][$row['id']] ?? ['held'=>0,'present'=>0,'absent'=>0];
+                $grades = $reports['progress']['learners'][$row['student_id']] ?? [];
+                $homework = $reports['homework']['learners'][$row['student_id']] ?? [];
+            ?>
             <li><a href="<?= $current('teacher/analytics/student/' . (int) $row['student_id'],['student'=>(int) $row['student_id']]) ?>"><?= esc($row['full_name']) ?></a>
                 · <a href="<?= $current('teacher/analytics/preparation/' . (int) $row['id'],['preparation'=>(int) $row['id']]) ?>"><?= esc($row['subject'] . ' · ' . $row['direction']) ?> №<?= (int) $row['id'] ?></a>
-                · проведено <?= (int) $attendance['held'] ?> · посещаемость <?= esc(Presentation::percent(Presentation::ratio($attendance['present'],(int) $attendance['present']+(int) $attendance['absent']))) ?></li>
+                · проведено <?= (int) $attendance['held'] ?> · посещаемость <?= esc(Presentation::percent(Presentation::ratio($attendance['present'],(int) $attendance['present']+(int) $attendance['absent']))) ?>
+                · среднее ученика <?= esc(Presentation::percent($grades['assessment'] ?? null)) ?>
+                · сдано работ учеником <?= (int) ($homework['submitted'] ?? 0) ?> · принято <?= (int) ($homework['accepted'] ?? 0) ?></li>
         <?php endforeach; ?></ul>
         <?php if ($options['group'] !== []): ?>
             <h3>Группы</h3>

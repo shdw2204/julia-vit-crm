@@ -13,13 +13,14 @@ final class FinanceRead
     public function totals(): array
     {
         $states = self::packageStatesSql();
+        $cash = self::netSql('receipt');
+        $earned = self::netSql('lesson');
         return $this->store->db->query(<<<SQL
 WITH package_states AS ($states), stock AS (
     SELECT s.amount_cents, k.frozen, (NOT k.frozen AND COALESCE(k.expires_before <= ?,0)) AS expired
     FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
 ), cash AS (
-    SELECT COALESCE(SUM(IF(kind IN ('received','receipt_correction'),amount_cents,0)),0) AS received,
-           COALESCE(SUM(IF(kind IN ('debit','return'),amount_cents,0)),0) AS earned
+    SELECT $cash AS received, $earned AS earned
     FROM finance_ledger
 )
 SELECT cash.*,
@@ -29,6 +30,16 @@ SELECT cash.*,
     (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE expired) AS expired_cents
 FROM cash
 SQL, array_fill(0, 3, $this->store->today))->getRowArray();
+    }
+
+    public static function netSql(string $category): string
+    {
+        $kinds = match ($category) {
+            'receipt'=>"'received','receipt_correction'",
+            'allocation'=>"'allocated','allocation_reversed'",
+            'lesson'=>"'debit','return'",
+        };
+        return "COALESCE(SUM(CASE WHEN kind IN ($kinds) THEN amount_cents END),0)";
     }
 
     public static function packageStatesSql(): string

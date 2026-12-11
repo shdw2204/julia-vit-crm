@@ -139,10 +139,13 @@ final class Analytics extends BaseController
             }
         }
         if (isset($reports['people'])) {
-            $rows[] = ['Подготовка','Ученик','Предмет','Направление','Проведено','Присутствий','Неявок'];
+            $rows[] = ['Подготовка','Ученик','Предмет','Направление','Проведено','Присутствий','Неявок','Средний результат ученика, %','Сдано учеником','Принято работ'];
             foreach ($reports['people']['roster'] as $row) {
                 $stats = $reports['calendar']['individual'][$row['id']] ?? ['held'=>0,'present'=>0,'absent'=>0];
-                $rows[] = [$row['id'],$row['full_name'],$row['subject'],$row['direction'],$stats['held'],$stats['present'],$stats['absent']];
+                $grades = $reports['progress']['learners'][$row['student_id']] ?? [];
+                $homework = $reports['homework']['learners'][$row['student_id']] ?? [];
+                $rows[] = [$row['id'],$row['full_name'],$row['subject'],$row['direction'],$stats['held'],$stats['present'],$stats['absent'],
+                    $grades['assessment'] ?? null,$homework['submitted'] ?? 0,$homework['accepted'] ?? 0];
             }
         }
         if (isset($reports['learning'])) {

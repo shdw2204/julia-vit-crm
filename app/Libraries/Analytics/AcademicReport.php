@@ -133,7 +133,7 @@ SQL;
         [$buckets,$bucketArgs] = $this->buckets;
         $rows = <<<SQL
 , recipients AS (
-    SELECT r.id,r.status,a.status AS task_status,a.due_at,COALESCE(a.published_at,a.created_at) AS assigned_at
+    SELECT r.id,r.student_id,r.status,a.status AS task_status,a.due_at,COALESCE(a.published_at,a.created_at) AS assigned_at
     FROM homework_recipients r JOIN homework_assignments a ON a.id=r.assignment_id
     WHERE a.teacher_id=$teacher AND a.status<>'draft' AND EXISTS (
         SELECT 1 FROM owned p WHERE p.student_id=r.student_id AND JSON_CONTAINS(r.sources,$source))
@@ -171,7 +171,11 @@ SQL;
         FROM buckets b LEFT JOIN attempts v ON (v.submitted_at>=b.lo AND v.submitted_at<b.hi)
             OR (v.reviewed_at>=b.lo AND v.reviewed_at<b.hi)
         GROUP BY b.label,b.lo ORDER BY b.lo",$bucketArgs);
-        return compact('stock','series') + array_column($stats,null,'frame');
+        $learners = $this->query("$rows SELECT r.student_id,
+            COUNT(DISTINCT CASE WHEN v.submitted_at>=? AND v.submitted_at<? THEN r.id END) AS submitted,
+            COUNT(DISTINCT CASE WHEN v.decision='accepted' AND v.reviewed_at>=? AND v.reviewed_at<? THEN r.id END) AS accepted
+            FROM recipients r LEFT JOIN homework_attempts v ON v.recipient_id=r.id GROUP BY r.student_id",[$from,$until,$from,$until]);
+        return compact('stock','series') + ['learners'=>array_column($learners,null,'student_id')] + array_column($stats,null,'frame');
     }
 
     public function progress(): array
