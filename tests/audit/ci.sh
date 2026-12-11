@@ -277,7 +277,7 @@ mv "$scratch/023.php" "$learning_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
 echo 'OK: migration 023 upgrades populated schema 022 with identical checksums for existing CRM records.' >> "$raw"
-setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
+setsid env PHP_CLI_SERVER_WORKERS=4 "$php_bin" -d upload_max_filesize=24M -d post_max_size=25M -S "127.0.0.1:$port" -t public > "$scratch/server.log" 2>&1 &
 http_pid=$!
 for trial in {1..30}; do
     if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi

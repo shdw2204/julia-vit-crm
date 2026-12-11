@@ -50,6 +50,13 @@ for ($i=0; $i<5; $i++) {
 if ($security->allow('request','192.0.2.2','synthetic@example.test')) {
     throw new RuntimeException('Recovery account cap did not hold across IP addresses.');
 }
+$files = new App\Libraries\Homework\HomeworkFiles($db);
+try {
+    $files->path('../outside');
+    throw new LogicException('Expected an invalid private key to be rejected.');
+} catch (RuntimeException) {
+    // The path is rejected before resolving it against the storage directory.
+}
 $queue = new BackupQueue($db);
 $otherConnection = Database::connect(null,false);
 $queue->locked(function () use ($otherConnection): void {

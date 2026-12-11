@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from homework import fixture, login, post, request
 
 teacher = login('teacher@example.test', True)
@@ -40,6 +43,36 @@ assert 'Укажите разрешённый адрес' in request(teacher,'se
 form, _ = request(teacher,'settings/mail')
 post(teacher,'settings/mail',form,{'action':'test','address':'system-check@example.test'})
 assert b'To: system-check@example.test' in (fixture/'mail.eml').read_bytes()
+
+
+same_account = login('student@example.test')
+editable = [(client,request(client,'settings/profile')[0],f'Concurrent value {index}')
+            for index,client in enumerate((student,same_account))]
+barrier = Barrier(2)
+
+def write_profile(case):
+    client, form, value = case
+    barrier.wait()
+    return post(client,'settings/profile',form,{'version':'1','contact_details':value})
+
+with ThreadPoolExecutor(2) as pool:
+    list(pool.map(write_profile,editable))
+saved, _ = request(same_account,'settings/profile')
+assert sum(value in saved for _,_,value in editable) == 1
+assert 'Concurrent value' not in request(other,'settings/profile')[0]
+
+
+fields = {'title':'Rejected synthetic upload','description':'Synthetic file policy','due':'2090-02-01T10:00',
+          'preparations[]':['11'],'action':'save'}
+for filename, content, expected in [
+    ('forged.png', b'not a real png', 'Допустимы корректные файлы'),
+    ('oversized.txt', b'x' * (21 * 1024 * 1024), 'превышает действующий лимит'),
+]:
+    form, _ = request(teacher,'teacher/homework/create')
+    post(teacher,'teacher/homework/create',form,fields,[(filename,'text/plain',content)])
+    assert expected in request(teacher,'teacher/homework/create')[0]
+    assert 'Rejected synthetic upload' not in request(teacher,'teacher/homework')[0]
+print('OK: MIME mismatch and a 21 MiB upload are rejected before creating an assignment')
 
 
 account = login('foreign-pupil@example.test')
