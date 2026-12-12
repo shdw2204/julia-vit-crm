@@ -7,24 +7,6 @@
     <?php foreach (['success', 'error'] as $key): ?>
         <?php if ($value = session()->getFlashdata($key)): ?><p role="status"><?= esc($value) ?></p><?php endif; ?>
     <?php endforeach; ?>
-    <dl class="details-grid settings-summary">
-        <div><dt>Тихие часы</dt><dd>
-            <?= !empty($prefs['quiet_start']) && !empty($prefs['quiet_end'])
-                ? esc(substr($prefs['quiet_start'],0,5) . ' — ' . substr($prefs['quiet_end'],0,5)) : 'Выключены' ?>
-        </dd></div>
-        <div><dt>Часовой пояс</dt><dd><?= esc($zone->getName()) ?></dd></div>
-    </dl>
-    <div class="table-card notification-channel-summary">
-        <table aria-label="Активные каналы по категориям">
-            <thead><tr><th>Категория</th><th>Активные каналы</th></tr></thead>
-            <tbody>
-            <?php foreach (NotificationStore::CATEGORIES as $category => $label): ?>
-                <?php $enabled = array_intersect_key(NotificationStore::CHANNELS, array_filter($prefs['channels'][$category])); ?>
-                <tr><td><?= esc($label) ?></td><td><?= $enabled === [] ? 'Выключены' : esc(implode(' · ', $enabled)) ?></td></tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
     <form data-drawer-form="Настроить уведомления" method="post" action="<?= site_url('notifications/settings') ?>">
         <?= csrf_field() ?>
         <div class="channel-grid">
@@ -49,5 +31,23 @@
         <p>Критические сообщения безопасности всегда появляются в CRM и отправляются на подтверждённый email.</p>
         <button class="button primary" type="submit">Сохранить</button>
     </form>
+    <dl class="details-grid settings-summary">
+        <div><dt>Тихие часы</dt><dd>
+            <?= !empty($prefs['quiet_start']) && !empty($prefs['quiet_end'])
+                ? esc(substr($prefs['quiet_start'],0,5) . ' — ' . substr($prefs['quiet_end'],0,5)) : 'Выключены' ?>
+        </dd></div>
+        <div><dt>Часовой пояс</dt><dd><?= esc($zone->getName()) ?></dd></div>
+    </dl>
+    <div class="table-card notification-channel-summary">
+        <table aria-label="Активные каналы по категориям">
+            <thead><tr><th>Категория</th><th>Активные каналы</th></tr></thead>
+            <tbody>
+            <?php foreach (NotificationStore::CATEGORIES as $category => $label): ?>
+                <?php $enabled = array_intersect_key(NotificationStore::CHANNELS, array_filter($prefs['channels'][$category])); ?>
+                <tr><td><?= esc($label) ?></td><td><?= $enabled === [] ? 'Выключены' : esc(implode(' · ', $enabled)) ?></td></tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
 </section>
 <?= $this->endSection() ?>
