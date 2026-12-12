@@ -37,7 +37,7 @@ $last = $rows === [] ? null : end($rows)['id'];
         </form>
     </details>
     <?php else: ?>
-        <nav aria-label="Список заданий">
+        <nav class="tabs" aria-label="Список заданий">
             <a href="<?= site_url($base) ?>" <?= $filters['history'] === 0 ? 'aria-current="page"' : '' ?>>Активные</a>
             <a href="<?= site_url($base) ?>?history=1" <?= $filters['history'] === 1 ? 'aria-current="page"' : '' ?>>История</a>
         </nav>
@@ -47,8 +47,8 @@ $last = $rows === [] ? null : end($rows)['id'];
         <?php foreach ($rows as $row): ?>
             <?php $status = $teacher ? $row['status'] : HomeworkService::displayState($row['status'], $row['work_status'], $row['due_at']); ?>
             <li><a href="<?= site_url("$base/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a>
-                <span> · <?= esc(HomeworkService::STATES[$status]) ?></span>
-                <span> · до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format('d.m.Y H:i')) ?></span>
+                <span class="status-pill"><?= esc(HomeworkService::STATES[$status]) ?></span>
+                <span class="muted">до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format('d.m.Y H:i')) ?></span>
             </li>
         <?php endforeach; ?>
     </ul>

@@ -37,7 +37,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <a href="<?= site_url('teacher/preparations/' . $member['preparation_id']) ?>">Подготовка №<?= (int) $member['preparation_id'] ?></a>
             <?php if ($member['status'] === 'active'): ?>
                 <details><summary>Изменить участие</summary>
-                    <?php if ($destinations && $member['prep_status'] === 'active'): ?>
+                    <?php if ($destinations && $member['card_status'] === 'active' && $member['prep_status'] === 'active'): ?>
                         <form class="inline-actions" method="post" action="<?= site_url($memberPath . '/move') ?>">
                             <?= csrf_field() ?>
                             <select required name="target_group_id" aria-label="Новая группа">

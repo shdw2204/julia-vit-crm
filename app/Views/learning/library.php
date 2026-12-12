@@ -8,13 +8,16 @@
     <p><a href="<?= site_url('teacher/learning/plans') ?>">Назначения и прохождение</a></p>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <?php if ($rows === []): ?><p>На этой странице нет программ.</p><?php endif; ?>
+    <div class="library-grid">
     <?php foreach ($rows as $row): ?>
         <article class="card">
+            <?= view('layouts/icon',['symbol'=>'learning']) ?>
             <h3><a href="<?= site_url('teacher/learning/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
             <p><?= esc($row['subject'] . ' · ' . $row['direction']) ?> · версия <?= (int) $row['number'] ?>
                 · <?= $row['archived_at'] !== null ? 'Архив' : ($row['published_at'] === null ? 'Черновик' : 'Опубликована') ?></p>
         </article>
     <?php endforeach; ?>
+    </div>
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/learning']) ?>
 </section>
 <section class="panel progress-screen" data-editor="Создать программу">

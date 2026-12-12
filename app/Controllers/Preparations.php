@@ -212,9 +212,7 @@ class Preparations extends BaseController
         $studentPrep=$this->owned($studentPrepId);
         $context = $contextPrepId === null ? $studentPrep : $this->owned($contextPrepId);
         $back = $contextPrepId === null ? 'teacher/groups/'.$groupId : 'teacher/preparations/'.$contextPrepId;
-        $card = $db->query('SELECT status FROM students WHERE id=? AND created_by=? FOR UPDATE',
-            [$studentPrep['student_id'], $this->teacher()])->getRowArray();
-        if (($card['status'] ?? '') !== 'active') {
+        if (! $this->activeStudent((int) $studentPrep['student_id'])) {
             return redirect()->to(site_url($back))->with('error','Карточка ученика неактивна.');
         }
 
@@ -259,6 +257,11 @@ class Preparations extends BaseController
         }
         $back = $source === null ? 'teacher/preparations/'.$contextPrepId : 'teacher/groups/'.$source;
         $context = $this->owned($contextPrepId ?? (int) $member['preparation_id']);
+        $participant = $contextPrepId === null ? $context : $this->owned((int) $member['preparation_id']);
+        if ($participant['status'] !== 'active' || $participant['format'] !== 'group'
+            || ! $this->activeStudent((int) $member['student_id'])) {
+            return redirect()->to(site_url($back))->with('error','Перевод доступен только для активного ученика и групповой подготовки.');
+        }
         $targetId=(int) filter_var($this->request->getPost('target_group_id'), FILTER_VALIDATE_INT);
         $target=$this->group($targetId);
         if(!$context||$context['format']!=='group'||$context['status']!=='active'||!$member||!$target
@@ -341,6 +344,13 @@ class Preparations extends BaseController
     {
         return db_connect()->table('student_groups g')->where('g.id',$id)->whereIn('g.status',['forming','active'])
             ->where($this->groupScope(),null,false)->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    private function activeStudent(int $studentId): bool
+    {
+        $card = db_connect()->query('SELECT status FROM students WHERE id=? AND created_by=? FOR UPDATE',
+            [$studentId, $this->teacher()])->getRowArray();
+        return ($card['status'] ?? '') === 'active';
     }
 
     private function membershipTimestamp(): string

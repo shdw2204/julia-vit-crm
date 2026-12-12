@@ -9,29 +9,27 @@
     <?php endforeach; ?>
     <form method="post" action="<?= site_url('notifications/settings') ?>">
         <?= csrf_field() ?>
-        <table>
-            <thead><tr><th scope="col">Категория</th>
-                <?php foreach (NotificationStore::CHANNELS as $channel): ?><th scope="col"><?= esc($channel) ?></th><?php endforeach; ?>
-            </tr></thead>
-            <tbody>
+        <div class="channel-grid">
             <?php foreach (NotificationStore::CATEGORIES as $category => $label): ?>
-                <tr><th scope="row"><?= esc($label) ?></th>
+                <fieldset>
+                    <legend><?= esc($label) ?></legend>
                     <?php foreach (NotificationStore::CHANNELS as $channel => $channelLabel): ?>
-                        <td><input type="checkbox" name="channels[<?= esc($category, 'attr') ?>][<?= esc($channel, 'attr') ?>]"
-                            aria-label="<?= esc($label . ' — ' . $channelLabel, 'attr') ?>" value="1"
-                            <?= $prefs['channels'][$category][$channel] ? 'checked' : '' ?>></td>
+                        <label>
+                            <input type="checkbox" name="channels[<?= esc($category, 'attr') ?>][<?= esc($channel, 'attr') ?>]"
+                                value="1" <?= $prefs['channels'][$category][$channel] ? 'checked' : '' ?>>
+                            <?= esc($channelLabel) ?>
+                        </label>
                     <?php endforeach; ?>
-                </tr>
+                </fieldset>
             <?php endforeach; ?>
-            </tbody>
-        </table>
+        </div>
         <fieldset><legend>Тихие часы для email и внешнего канала</legend>
             <p>Часовой пояс: <?= esc($zone->getName()) ?>. Пустые поля отключают тихие часы.</p>
             <label>С <input name="quiet_start" type="time" value="<?= esc($prefs['quiet_start'] ?? '', 'attr') ?>"></label>
             <label>До <input name="quiet_end" type="time" value="<?= esc($prefs['quiet_end'] ?? '', 'attr') ?>"></label>
         </fieldset>
         <p>Критические сообщения безопасности всегда появляются в CRM и отправляются на подтверждённый email.</p>
-        <button type="submit">Сохранить</button>
+        <button class="button primary" type="submit">Сохранить</button>
     </form>
 </section>
 <?= $this->endSection() ?>

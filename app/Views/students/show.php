@@ -28,7 +28,33 @@
     'pageKey' => 'notes', 'filters' => ['preparations' => $prepPage->number, 'history'=>$historyPage->number]]) ?>
 </section><section class="panel"><div class="panel-head"><h3>История изменений</h3></div>
 <?php if(empty($history)): ?><p class="muted">История пока пуста.</p><?php endif; ?>
-<?php foreach($history as $item): ?><div class="history-item"><b><?= esc($item['change_reason']??'Изменение данных') ?></b><small><?= esc($item['created_at']) ?> · <?= esc($item['changed_by_email']) ?></small><details><summary>Показать изменения</summary><pre><?= esc(json_encode(['до'=>json_decode($item['old_values'],true),'после'=>json_decode($item['new_values'],true)],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)) ?></pre></details></div><?php endforeach; ?>
+<?php foreach ($history as $item): ?>
+    <?php $states = ['до'=>json_decode($item['old_values'],true),'после'=>json_decode($item['new_values'],true)]; ?>
+    <div class="history-item">
+        <b><?= esc($item['change_reason'] ?? 'Изменение данных') ?></b>
+        <small><?= esc($item['created_at']) ?> UTC · <?= esc($item['changed_by_email']) ?></small>
+        <details>
+            <summary>Показать изменения</summary>
+            <?php foreach ($states as $when=>$state): ?>
+                <?php if (isset($state['contacts']) && is_array($state['contacts'])): ?>
+                    <h4>Представители · <?= $when ?></h4>
+                    <?php if (! $state['contacts']): ?><p>Нет представителей</p><?php endif; ?>
+                    <?php foreach ($state['contacts'] as $contact): ?>
+                        <p><?= esc($contact['full_name'] ?? '') ?>
+                            <?php if (! empty($contact['is_primary'])): ?><span class="primary-tag">Основной</span><?php endif; ?>
+                        </p>
+                        <?php foreach (['relationship','phone','email','comment'] as $key): ?>
+                            <?php if (($contact[$key] ?? '') !== ''): ?><small><?= esc($contact[$key]) ?></small><?php endif; ?>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            <?php endforeach; ?>
+            <details><summary>Все данные записи</summary>
+                <pre><?= esc(json_encode($states,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)) ?></pre>
+            </details>
+        </details>
+    </div>
+<?php endforeach; ?>
 <?= view('layouts/list_page', ['pager'=>$historyPage, 'path'=>'teacher/students/'.(int)$student['id'],
     'pageKey'=>'history','filters'=>['notes'=>$notePage->number, 'preparations'=>$prepPage->number]]) ?>
 </section></div>

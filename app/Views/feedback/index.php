@@ -14,9 +14,9 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
     <?php if ($teacher): ?>
         <p><a class="button primary" href="<?= $url("$base/create", array_filter(array_intersect_key($filters, array_flip(['student','preparation'])))) ?>">Создать рекомендацию</a></p>
     <?php endif; ?>
-    <nav aria-label="Обсуждения">
-        <a href="<?= $url($base) ?>">Все</a> ·
-        <a href="<?= $url($base, ['status'=>'waiting']) ?>">Ожидают моего ответа</a> ·
+    <nav class="tabs" aria-label="Обсуждения">
+        <a href="<?= $url($base) ?>">Все</a>
+        <a href="<?= $url($base, ['status'=>'waiting']) ?>">Ожидают моего ответа</a>
         <a href="<?= $url($base, ['status'=>'processed']) ?>">Обработанные</a>
     </nav>
     <?php if ($error !== null): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>

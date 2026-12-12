@@ -7,13 +7,17 @@ import sys
 from urllib.request import HTTPCookieProcessor
 from urllib.parse import quote
 from playwright.sync_api import sync_playwright
-from homework import login, request, root
+from homework import browser as anonymous, login, post, request, root
 
 assert re.fullmatch(r'http://127\.0\.0\.1:\d+/', root)
 out = Path(sys.argv[1])
 out.mkdir(exist_ok=True)
 teacher = login('teacher@example.test', True)
 student = login('student@example.test')
+learner = anonymous()
+post(learner, 'auth/login', request(learner, 'auth/login')[0],
+     dict(email='new-invite@example.test', password='synthetic-invitation-2027'))
+plan = re.search(r'student/learning/plan/\d+', request(learner, 'student/learning')[0])[0]
 group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
 shared = ['', 'settings/profile', 'settings/audit', 'settings/storage', 'notifications', 'notifications/settings']
 routes = [
@@ -24,6 +28,7 @@ routes = [
         'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'homework', 'homework/create', 'progress', 'feedback', 'analytics', 'accounts'
     )] + [group, group+'/edit']),
+    ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework']),
     ('student', student, shared + ['student/'+part for part in (
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
     )]),

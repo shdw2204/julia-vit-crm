@@ -30,5 +30,9 @@
 <?= view('layouts/list_page', ['pager' => $memberPage, 'path' => 'teacher/preparations/' . (int) $preparation['id'],
     'pageKey' => 'members', 'filters' => ['groups' => $groupPage->number]]) ?>
 <p class="muted">У каждого ученика остаётся собственная подготовка и индивидуальная история. Перевод между группами сохраняет запись участия и не меняет финансовый баланс. Между разными подготовками баланс автоматически не переносится.</p></section>
-<?php else: ?><section class="panel"><h3>Индивидуальный формат</h3><p class="muted">Для индивидуальной подготовки группы не создаются.</p></section><?php endif; ?>
+<?php else: ?><section class="panel"><h3>Индивидуальный формат</h3><p class="muted">Чтобы записать ученика в группу, создайте отдельную групповую подготовку. Текущий баланс останется на индивидуальной подготовке.</p>
+<div class="inline-actions">
+    <a class="button primary" href="<?= site_url('teacher/groups/create') ?>">Создать группу</a>
+    <a class="button secondary" href="<?= site_url('teacher/preparations/create') ?>?student_id=<?= (int) $preparation['student_id'] ?>">Новая подготовка</a>
+</div></section><?php endif; ?>
 <?= $this->endSection() ?>

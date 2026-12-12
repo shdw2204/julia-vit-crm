@@ -71,6 +71,10 @@ post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': 2003}, st
 post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': 13})
 members = f"SELECT id FROM group_memberships WHERE group_id={aid} AND status='active'"
 assert not sql(members)
+sql("UPDATE students SET status='archived' WHERE id=2001")
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': 2001})
+assert not sql(members)
+sql("UPDATE students SET status='active' WHERE id=2001")
 gate = Barrier(2)
 
 
@@ -91,6 +95,10 @@ assert submit(a+'/edit', 'Закрыто', 1, 'archived') == a+'/edit'
 assert sql(f'SELECT status FROM student_groups WHERE id={aid}') == 'active'
 move = f'{a}/members/{member}/move'
 post(teacher, f'{b}/members/{member}/end', request(teacher, b)[0], status=404)
+sql(f"UPDATE students SET status='archived' WHERE id={winner}")
+post(teacher, move, request(teacher, a)[0], {'target_group_id': bid})
+assert sql(members) == str(member)
+sql(f"UPDATE students SET status='active' WHERE id={winner}")
 sql("CREATE TRIGGER reject_move BEFORE INSERT ON group_memberships FOR EACH ROW SIGNAL SQLSTATE '45000'")
 try:
     post(teacher, move, request(teacher, a)[0], {'target_group_id': bid})

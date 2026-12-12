@@ -63,7 +63,7 @@ final class Groups extends BaseController
         $db = db_connect();
         $group = $this->group($id);
         $pager = new ListPage($this->request->getGet('page'));
-        $members = $pager->take($db->table('group_memberships m')->select('m.*,s.full_name,p.status AS prep_status')
+        $members = $pager->take($db->table('group_memberships m')->select('m.*,s.full_name,s.status AS card_status,p.status AS prep_status')
             ->join('students s', 's.id=m.student_id')->join('preparations p', 'p.id=m.preparation_id')
             ->join('student_groups g', 'g.id=m.group_id')
             ->where(Ownership::group('g', (int) session('user_id')), null, false)

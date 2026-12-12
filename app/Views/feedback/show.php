@@ -34,7 +34,7 @@ $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->for
     <h2>Обсуждение</h2>
     <?php foreach (array_slice($messages,0,50) as $message): ?>
         <?php $mid = (int) $message['id']; ?>
-        <article class="card" id="message-<?= $mid ?>">
+        <article class="card message<?= (int) $message['author_id'] === $user ? ' mine' : '' ?>" id="message-<?= $mid ?>">
             <h3><?= $message['author_role'] === 'teacher' ? 'Преподаватель' : esc($message['full_name']) ?></h3>
             <p class="muted"><?= esc($local($message['created_at'])) ?>
                 <?= $message['edited_at'] === null ? '' : ' · изменено ' . esc($local($message['edited_at'])) ?></p>
