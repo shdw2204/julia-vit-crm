@@ -261,17 +261,17 @@ class Auth extends BaseController
             return view('auth/reset_password', ['token'=>$token,'error'=>'Пароль должен занимать не более 72 байт.']);
         }
 
-        $now = gmdate('Y-m-d H:i:s');
         $store = new NotificationStore($db);
-        $changed = $store->transaction(function () use ($db, $row, $now, $store, $password): bool {
+        $changed = $store->transaction(function () use ($db, $row, $store, $password): bool {
             // Serialize reset attempts for the same account, including requests using different tokens.
-            $user = $db->query("SELECT id FROM users WHERE id=? AND status='active' FOR UPDATE",
+            $user = $db->query("SELECT id FROM users WHERE id=? AND status='active' AND email_verified_at IS NOT NULL FOR UPDATE",
                 [$row['user_id']])->getRowArray();
             if ($user === null) {
                 return false;
             }
+            $now = gmdate('Y-m-d H:i:s');
             $db->table('auth_tokens')->where(['id'=>$row['id'],'consumed_at'=>null])
-                ->where('expires_at >',$now)->update(['consumed_at'=>$now]);
+                ->where('expires_at > UTC_TIMESTAMP(6)', null, false)->update(['consumed_at'=>$now]);
             if ($db->affectedRows() !== 1) {
                 return false;
             }

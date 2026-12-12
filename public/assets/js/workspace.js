@@ -41,6 +41,11 @@ function filterLinks() {
 }
 search.addEventListener('input', filterLinks);
 search.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        finder.close();
+        return;
+    }
     if (event.key === 'Enter' && !event.isComposing) results.querySelector('a')?.click();
     if (event.key === 'ArrowDown') results.querySelector('a')?.focus();
 });

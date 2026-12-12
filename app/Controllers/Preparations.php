@@ -24,19 +24,35 @@ class Preparations extends BaseController
     public function create()
     {
         $db=db_connect();
-        $students=$db->table('students')->where('created_by',$this->teacher())->where('status','active')->orderBy('full_name')->get()->getResultArray();
+        $picker = new ListPage($this->request->getGet('page'));
+        $q = $this->request->getGet('q');
+        $q = is_string($q) ? trim($q) : '';
+        $selected = filter_var($this->request->getPost('student_id') ?? $this->request->getGet('student_id'), FILTER_VALIDATE_INT);
+        $owned = $db->table('students')->select('id,full_name')->where('created_by',$this->teacher())->where('status','active');
+        $query = clone $owned;
+        if ($q !== '') {
+            $query->like('full_name',$q);
+        }
+        $students = $picker->take($query->orderBy('full_name')->orderBy('id')
+            ->get($picker->limit(),$picker->offset())->getResultArray());
+        if ($selected && ! in_array($selected,array_column($students,'id'))) {
+            $card = $owned->where('id',$selected)->get()->getRowArray();
+            if ($card) {
+                array_unshift($students,$card);
+            }
+        }
         $subjects=$db->table('subjects')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
         $directions=$db->table('directions')->where('status','active')->orderBy('sort_order')->get()->getResultArray();
 
         if($this->request->getMethod()!=='POST') return view('preparations/form',[
-            'pageTitle'=>'Новая подготовка','students'=>$students,'subjects'=>$subjects,'directions'=>$directions,
+            'pageTitle'=>'Новая подготовка','students'=>$students,'picker'=>$picker,'q'=>$q,'subjects'=>$subjects,'directions'=>$directions,
             'errors'=>[],'selectedStudent'=>(int)$this->request->getGet('student_id')]);
 
         if(!$this->validate([
             'student_id'=>'required|is_natural_no_zero','subject_id'=>'required|is_natural_no_zero',
             'direction_id'=>'required|is_natural_no_zero','exam_year'=>'required|integer|greater_than_equal_to[2000]|less_than_equal_to[2200]',
             'format'=>'required|in_list[individual,group]','started_at'=>'permit_empty|valid_date[Y-m-d]'
-        ])) return view('preparations/form',['pageTitle'=>'Новая подготовка','students'=>$students,
+        ])) return view('preparations/form',['pageTitle'=>'Новая подготовка','students'=>$students,'picker'=>$picker,'q'=>$q,
             'subjects'=>$subjects,'directions'=>$directions,'errors'=>$this->validator->getErrors(),
             'selectedStudent'=>(int)$this->request->getPost('student_id')]);
 
@@ -81,8 +97,10 @@ class Preparations extends BaseController
         $cohort = $db->table('student_groups g')->where($this->groupScope(), null, false)
             ->where('g.subject_id', $prep['subject_id'])->where('g.direction_id', $prep['direction_id'])
             ->where('g.exam_year', $prep['exam_year']);
+        $dest = new ListPage($this->request->getGet('dest'));
+        $pick = new ListPage($this->request->getGet('pick'));
         $available = (clone $cohort)->select('g.id,g.name')->whereIn('g.status', ['forming','active'])
-            ->orderBy('g.created_at', 'DESC')->orderBy('g.id','DESC')->get()->getResultArray();
+            ->orderBy('g.created_at', 'DESC')->orderBy('g.id','DESC')->get($dest->limit(),$dest->offset())->getResultArray();
         $groups = $cohort->select("g.*,(SELECT COUNT(*) FROM group_memberships gm
                 JOIN preparations gp ON gp.id=gm.preparation_id
                 WHERE gm.group_id=g.id AND gm.status='active' AND gp.created_by=" . $this->teacher() . ') AS members_count', false)
@@ -101,10 +119,12 @@ class Preparations extends BaseController
             ->join('students s','s.id=p.student_id')
             ->where(Ownership::preparation('p',$this->teacher()),null,false)->where('p.subject_id',$prep['subject_id'])->where('p.direction_id',$prep['direction_id'])
             ->where('p.exam_year',$prep['exam_year'])->where('p.format','group')->where('p.status','active')
-            ->where('s.status','active')->orderBy('s.full_name')->get()->getResultArray();
+            ->where('s.status','active')->orderBy('s.full_name')->orderBy('p.id')
+            ->get($pick->limit(),$pick->offset())->getResultArray();
 
         return view('preparations/show',['pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
-            'members'=>$memberPage->take($members),'eligiblePreparations'=>$eligible,'availableGroups'=>$available,
+            'members'=>$memberPage->take($members),'eligiblePreparations'=>$pick->take($eligible),'availableGroups'=>$dest->take($available),
+            'pick'=>$pick,'dest'=>$dest,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
     }
 

@@ -1,7 +1,15 @@
 <?= $this->extend('layouts/main') ?><?= $this->section('content') ?>
 <div class="page-head"><div><h2>Новая подготовка</h2><p class="muted">Выберите ученика, предмет, направление, год и формат.</p></div></div>
 <?php if(!empty($errors)): ?><div class="notice error"><?php foreach($errors as $e): ?><div><?= esc($e) ?></div><?php endforeach; ?></div><?php endif; ?>
-<form method="post" class="panel student-form"><?= csrf_field() ?>
+<?php if (session('error')): ?><p class="notice error" role="alert"><?= esc(session('error')) ?></p><?php endif; ?>
+<form class="filter-bar" method="get">
+    <input type="search" name="q" value="<?= esc($q,'attr') ?>" aria-label="Поиск ученика" placeholder="Поиск по имени">
+    <button class="button secondary">Найти ученика</button>
+    <a href="<?= site_url('teacher/preparations/create') ?>">Сбросить</a>
+</form>
+<?= view('layouts/list_page',['pager'=>$picker,'path'=>'teacher/preparations/create','filters'=>['q'=>$q]]) ?>
+<?php if (! $students): ?><p>Активных учеников по запросу нет.</p><?php endif; ?>
+<form method="post"  class="panel student-form"><?= csrf_field() ?>
 <label>Ученик *<select name="student_id" required><option value="">Выберите ученика</option><?php foreach($students as $s): ?><option value="<?= (int)$s['id'] ?>" <?= old('student_id',$selectedStudent)==$s['id']?'selected':'' ?>><?= esc($s['full_name']) ?></option><?php endforeach; ?></select></label>
 <div class="form-grid"><label>Предмет *<select name="subject_id" required><?php foreach($subjects as $s): ?><option value="<?= (int)$s['id'] ?>" <?= old('subject_id')==$s['id']?'selected':'' ?>><?= esc($s['name']) ?></option><?php endforeach; ?></select></label>
 <label>Направление *<select name="direction_id" required><?php foreach($directions as $d): ?><option value="<?= (int)$d['id'] ?>" <?= old('direction_id')==$d['id']?'selected':'' ?>><?= esc($d['name']) ?></option><?php endforeach; ?></select></label>

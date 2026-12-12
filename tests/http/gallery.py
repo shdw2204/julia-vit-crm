@@ -66,6 +66,7 @@ with sync_playwright() as pw:
             start = len(captures)
             for width, height in sizes:
                 page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate('scrollTo(0,0)')
                 capture('page')
                 if client and not path:
                     if width < 881:
@@ -79,6 +80,8 @@ with sync_playwright() as pw:
                     page.keyboard.type('zzz')
                     assert page.locator('#finder p').is_visible()
                     page.keyboard.press('Escape')
+                    page.wait_for_selector('#finder', state='hidden')
+                    page.wait_for_selector('.search-open:focus')
                 if path.endswith('/calendar'):
                     page.locator('[data-mode=agenda]').click()
                     assert page.locator('.calendar-week.agenda-mode').count()

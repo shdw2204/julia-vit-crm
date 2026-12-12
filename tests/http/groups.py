@@ -2,11 +2,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 import re
+import secrets
 import subprocess
 import sys
 from urllib.parse import quote, urlsplit
 
-from homework import login, post, request, root
+from homework import browser, login, post, request, root
 
 
 database, *mysql = sys.argv[1:]
@@ -115,6 +116,19 @@ request(foreign, a, 404)
 assert 'Поток Альфа' not in request(teacher, base)[0]
 post(teacher, b+'/members', request(teacher, b)[0], {'preparation_id': 4003-winner})
 assert 'по настоящее время' in request(teacher, b)[0]
+assert 'Поток Альфа' not in request(foreign, 'teacher/students/2003')[0]
+assert 'Поток Бета' in request(teacher, f'teacher/students/{4003-winner}')[0]
+picker = 'teacher/preparations/create'
+assert request(teacher, picker+'?q=Page-fixture&page=2')[0].count('>Page-fixture</option>') == 30
+assert 'Чужая карточка' not in request(teacher, picker+'?student_id=2003')[0]
+assert 'Илья Снежный' in request(teacher, picker+'?student_id=2002')[0]
+sql("""INSERT INTO student_profile_history(student_id,changed_by,old_values,new_values,change_reason,created_at)
+WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<31)
+SELECT 2001,1,JSON_OBJECT(),JSON_OBJECT(),CONCAT('revision-',n),'2026-03-01' FROM seq ORDER BY n""")
+card = 'teacher/students/2001'
+assert 'revision-1</b>' not in request(teacher, card)[0]
+assert 'revision-1</b>' in request(teacher, card+'?history=2')[0]
+request(foreign, card+'?history=2', 404)
 sql("""INSERT INTO calendar_entries (teacher_id,type,title,group_id,starts_at,ends_at,status)
 SELECT 1,'lesson',label,25,t,t+INTERVAL 60 MINUTE,'scheduled' FROM (
 SELECT 'Квадратные уравнения' label, UTC_DATE()+INTERVAL 12 HOUR t UNION ALL
@@ -122,3 +136,20 @@ SELECT 'Разбор заданий', UTC_DATE()+INTERVAL 15 HOUR UNION ALL
 SELECT 'Пробный экзамен', UTC_DATE()+INTERVAL 2 DAY+INTERVAL 10 HOUR
 ) sample""")
 print('OK: group owner, mixed membership, access, CSRF, capacity race, replay, rollback, move, end, status, audit, ledger')
+
+# A reset issued while the account was verified cannot be used after verification is withdrawn.
+key = secrets.token_hex(32)
+sql(f"""INSERT INTO users (id,email,password_hash,role,status,email_verified_at)
+SELECT 2100,'recovery-check@example.test',password_hash,'student','active',UTC_TIMESTAMP() FROM users WHERE id=2;
+INSERT INTO auth_tokens(user_id,purpose,token_hash,expires_at)
+VALUES(2100,'password_reset',SHA2('{key}',256),UTC_TIMESTAMP()+INTERVAL 1 HOUR);""")
+anonymous = browser()
+reset = 'auth/reset-password/' + key
+form = request(anonymous, reset)[0]
+sql('UPDATE users SET email_verified_at=NULL WHERE id=2100')
+value = secrets.token_hex(16)
+result = post(anonymous, reset, form, dict(password=value, confirm_password=value), status=200)[0]
+assert 'Ссылка недействительна' in result
+assert sql('SELECT consumed_at IS NULL FROM auth_tokens WHERE user_id=2100') == '1'
+assert sql('SELECT a.password_hash=b.password_hash FROM users a JOIN users b ON b.id=2 WHERE a.id=2100') == '1'
+print('OK: recovery verifies account eligibility at redemption')
