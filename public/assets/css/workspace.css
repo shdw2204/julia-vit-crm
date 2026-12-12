@@ -751,3 +751,24 @@ html[data-theme=dark] .sidebar .nav-link[aria-current] { color:var(--forest); }
 .lesson-sheet-scroll tr:has(input:checked) { background:var(--accent-soft); }
 .lesson-sheet-scroll :is(thead,tbody) th:first-child input { margin-inline-end:5px; }
 .lesson-sheet-scroll td:nth-child(2),.lesson-sheet-scroll td:nth-child(3) { white-space:nowrap; }
+
+@media (max-width:680px) {
+    .month-dates h3 a {
+        flex:none; padding-inline:2px; white-space:nowrap;
+    }
+    .plan-context-header .tabs {
+        gap:4px;
+    }
+    .plan-context-header .tabs a {
+        min-height:30px; padding:4px 6px; font-size:12px;
+    }
+    .plan-summary > div {
+        flex-basis:130px;
+    }
+    .lesson-sheet-tools {
+        gap:5px 8px;
+    }
+    .lesson-sheet-tools .button {
+        min-height:34px; padding:5px 7px; font-size:12px;
+    }
+}
