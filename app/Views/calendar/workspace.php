@@ -9,10 +9,14 @@ $url = static fn ($date, string $view): string => site_url($path) . '?' . http_b
     'week'=>$date->format('Y-m-d'), 'view'=>$view,
 ] + $filters);
 $months = [1=>'Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+$periodMonths = [1=>'января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+$last = $to->modify('-1 day');
 $period = match ($mode) {
     'day' => $from->format('d.m.Y'),
     'month' => $months[(int) $month->format('n')] . ' ' . $month->format('Y'),
-    default => $from->format('d.m') . ' – ' . $to->modify('-1 day')->format('d.m.Y'),
+    default => $from->format('m.Y') === $last->format('m.Y')
+        ? $from->format('j') . ' – ' . $last->format('j') . ' ' . $periodMonths[(int) $last->format('n')] . ' ' . $last->format('Y')
+        : $from->format('d.m') . ' – ' . $last->format('d.m.Y'),
 };
 $previous = match ($mode) {
     'day' => $selected->modify('-1 day'),
@@ -53,7 +57,7 @@ for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
     $dates['lanes'] = max(1, count($used));
     $days[] = $dates;
 }
-$dayNames = [1=>'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+$dayNames = [1=>'пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 $create = static fn ($start, $end): string => site_url($path . '/create') . '?' . http_build_query([
     'starts_at'=>$start, 'ends_at'=>$end,
 ]);
@@ -64,13 +68,14 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
         && $entry['status'] === 'scheduled';
     $label = $start->format($settings['time_format']) . '–' . $end->format($settings['time_format']);
     ?>
-    <a data-drawer-link class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
+    <a data-drawer-link aria-label="<?= esc($entry['title'],'attr') ?>" title="<?= esc($entry['title'],'attr') ?>" class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
         href="<?= site_url($path . '/' . (int) $entry['id']) ?>"
         <?php if ($timed): ?>
         style="--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
         <?php endif; ?>
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
+        <?php if ($timed && ($entry['student_name'] || $entry['group_name'])): ?><span class="schedule-recipient"><?= esc($entry['student_name'] ?? $entry['group_name']) ?></span><?php endif; ?>
         <strong><?= esc($entry['title']) ?></strong>
         <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
         <?php if ($editable && $timed): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
@@ -88,43 +93,65 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
     <?php if ($message = session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"><?= esc($message) ?></p><?php endif; ?>
 <?php endforeach; ?>
 <section class="schedule-workspace">
-    <div class="schedule-controls">
-        <nav class="schedule-period" aria-label="Период календаря">
-            <a class="button secondary" href="<?= esc($url($previous, $mode),'attr') ?>" aria-label="Предыдущий период">←</a>
-            <h2><?= esc($period) ?></h2>
-            <a class="button secondary" href="<?= esc($url($following, $mode),'attr') ?>" aria-label="Следующий период">→</a>
-            <a class="button secondary" href="<?= esc($url($now, $mode),'attr') ?>">Сегодня</a>
-        </nav>
-        <nav class="schedule-modes" aria-label="Режим календаря">
-            <?php foreach (['day'=>'День','week'=>'Неделя','month'=>'Месяц','agenda'=>'Список'] as $key=>$label): ?>
-                <a class="button secondary" <?= $mode === $key ? 'aria-current="page"' : '' ?> href="<?= esc($url($selected, $key),'attr') ?>"><?= $label ?></a>
-            <?php endforeach; ?>
-        </nav>
-        <a data-drawer-link class="button primary" href="<?= site_url($path . '/create') ?>">+ Занятие</a>
-        <a data-drawer-link class="button secondary" href="<?= site_url($path . '/create') ?>?type=block">+ Отпуск или событие</a>
-        <a class="small-link" href="<?= site_url($path . '/settings') ?>">Рабочие часы и серии</a>
-        <a class="small-link" href="<?= site_url($path . '/history') ?>">История</a>
-    </div>
-    <div class="schedule-controls schedule-filters">
-        <form method="get" action="<?= site_url($path) ?>">
+    <div class="reference-schedule-toolbar">
+        <form id="calendar-filters" method="get" action="<?= site_url($path) ?>" data-calendar-filters>
             <input type="hidden" name="view" value="<?= esc($mode,'attr') ?>">
-            <label>Дата <input type="date" name="week" value="<?= esc($selected->format('Y-m-d'),'attr') ?>"></label>
-            <label>Ученик <select name="student"><option value="">Все</option>
-                <?php foreach ($students as $student): ?><option value="<?= (int) $student['id'] ?>" <?= $studentId === (int) $student['id'] ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
-            </select></label>
-            <label>Группа <select name="group"><option value="">Все</option>
-                <?php foreach ($groups as $group): ?><option value="<?= (int) $group['id'] ?>" <?= $groupId === (int) $group['id'] ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
-            </select></label>
-            <label>Статус <select name="status"><option value="">Все</option>
-                <?php foreach (CalendarService::STATUSES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>" <?= $status === $key ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?>
-            </select></label>
-            <button type="submit" class="button secondary">Показать</button>
+            <input type="hidden" name="week" value="<?= esc($selected->format('Y-m-d'),'attr') ?>">
+            <?php if ($studentId && $groupId): ?>
+                <input type="hidden" name="student" value="<?= $studentId ?>">
+                <input type="hidden" name="group" value="<?= $groupId ?>">
+            <?php endif; ?>
+            <select name="target" aria-label="Ученики и группы">
+                <option value="">Все ученики и группы</option>
+                <?php if ($studentId && $groupId): ?><option value="combined" selected>Ученик и группа</option><?php endif; ?>
+                <optgroup label="Ученики">
+                    <?php foreach ($students as $student): ?><option value="student:<?= (int) $student['id'] ?>" <?= !$groupId && $studentId === (int) $student['id'] ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
+                </optgroup>
+                <optgroup label="Группы">
+                    <?php foreach ($groups as $group): ?><option value="group:<?= (int) $group['id'] ?>" <?= !$studentId && $groupId === (int) $group['id'] ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
+                </optgroup>
+            </select>
         </form>
-        <small><?= esc($zone->getName()) ?></small>
+        <nav class="schedule-period" aria-label="Период календаря">
+            <a class="button secondary" href="<?= esc($url($previous, $mode),'attr') ?>" aria-label="Предыдущий период">‹</a>
+            <details class="schedule-date">
+                <summary><h2><?= esc($period) ?></h2></summary>
+                <form method="get" action="<?= site_url($path) ?>">
+                    <input type="hidden" name="view" value="<?= esc($mode,'attr') ?>">
+                    <?php foreach ($filters as $field=>$value): ?><input type="hidden" name="<?= esc($field,'attr') ?>" value="<?= esc((string) $value,'attr') ?>"><?php endforeach; ?>
+                    <label>Дата <input type="date" name="week" value="<?= esc($selected->format('Y-m-d'),'attr') ?>"></label>
+                    <button class="button secondary" type="submit">Перейти</button>
+                    <a class="button secondary" href="<?= esc($url($now, $mode),'attr') ?>">Сегодня</a>
+                </form>
+            </details>
+            <a class="button secondary" href="<?= esc($url($following, $mode),'attr') ?>" aria-label="Следующий период">›</a>
+        </nav>
+        <div class="schedule-actions">
+            <a data-drawer-link class="button secondary schedule-create" href="<?= site_url($path . '/create') ?>" aria-label="+ Занятие" title="Добавить занятие">+</a>
+            <nav class="schedule-modes" aria-label="Режим календаря">
+                <?php foreach (['day'=>'День','week'=>'Неделя','month'=>'Месяц','agenda'=>'Список'] as $key=>$label): ?>
+                    <a class="button secondary" <?= $mode === $key ? 'aria-current="page"' : '' ?> href="<?= esc($url($selected, $key),'attr') ?>"><?= $label ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <select name="status" form="calendar-filters" aria-label="Статус занятия">
+                <option value="">Все статусы</option>
+                <?php foreach (CalendarService::STATUSES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>" <?= $status === $key ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?>
+            </select>
+            <button type="submit" form="calendar-filters" class="button secondary schedule-apply">Показать</button>
+            <details class="schedule-options">
+                <summary class="button secondary" aria-label="Настройки календаря" title="Настройки календаря">⚙</summary>
+                <div>
+                    <a data-drawer-link href="<?= site_url($path . '/create') ?>?type=block">Отпуск или событие</a>
+                    <a href="<?= site_url($path . '/settings') ?>">Рабочие часы и серии</a>
+                    <a href="<?= site_url($path . '/history') ?>">История</a>
+                    <small><?= esc($zone->getName()) ?></small>
+                    <?php if ($mode === 'week'): ?>
+                        <div class="view-options" hidden><button type="button" aria-pressed="true" data-mode="week">Сетка</button><button type="button" aria-pressed="false" data-mode="agenda">Список на неделю</button></div>
+                    <?php endif; ?>
+                </div>
+            </details>
+        </div>
     </div>
-    <?php if ($mode === 'week'): ?>
-        <div class="view-options schedule-quick" hidden><button type="button" aria-pressed="true" data-mode="week">Сетка</button><button type="button" aria-pressed="false" data-mode="agenda">Список на неделю</button></div>
-    <?php endif; ?>
     <?php if ($mode === 'month'): ?>
         <div class="month-viewport" tabindex="0" aria-label="Расписание на месяц">
             <div class="month-grid schedule-month">

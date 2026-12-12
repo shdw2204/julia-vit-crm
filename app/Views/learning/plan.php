@@ -26,6 +26,68 @@ $collect = static function (string $parent = '', string $section = '') use (&$co
 };
 $collect();
 ?>
+<?php if ($teacher):
+    $confirmed = count(array_filter($lessonRows, static fn (array $row): bool => $row['status'] === 'confirmed'));
+    $total = count($lessonRows);
+    $classShare = $total ? (int) round($confirmed * 100 / $total) : 0;
+    $groups = count(array_filter($lessonRows, static fn (array $row): bool => $row['group_id'] !== null));
+    $prepOptions = [];
+    foreach ($otherPlans as $choice) {
+        $prepOptions[(int) $choice['preparation_id']] ??= $choice;
+    }
+?>
+<section class="reference-plan-context">
+    <div class="reference-plan-selectors">
+        <a class="reference-plan-select" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $plan['student_id'] ?>">
+            <span class="initial" aria-hidden="true"><?= esc(mb_substr($plan['full_name'],0,1)) ?></span>
+            <span><strong><?= esc($plan['full_name']) ?></strong><small>Планы ученика</small></span><span aria-hidden="true">⌄</span>
+        </a>
+        <details class="reference-plan-select">
+            <summary><span><strong><?= $plan['group_name'] === null ? 'Подготовка' : esc($plan['group_name']) ?></strong><small>Экзамен <?= (int) $plan['exam_year'] ?></small></span><span aria-hidden="true">⌄</span></summary>
+            <div class="reference-selector-options">
+                <?php foreach ($prepOptions as $prepId=>$choice): ?>
+                    <a href="<?= site_url('teacher/learning/plans') ?>?preparation=<?= $prepId ?>"><?= esc($choice['group_name'] ?? $choice['title']) ?></a>
+                <?php endforeach; ?>
+                <a href="<?= site_url('teacher/preparations/' . (int) $plan['preparation_id']) ?>">Открыть подготовку</a>
+            </div>
+        </details>
+        <details class="reference-plan-select">
+            <summary><span><strong><?= esc($plan['title']) ?></strong><small><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></small></span><span aria-hidden="true">⌄</span></summary>
+            <div class="reference-selector-options">
+                <?php foreach ($otherPlans as $choice): ?>
+                    <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
+                <?php endforeach; ?>
+                <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+            </div>
+        </details>
+        <?php if ($plan['archived_at'] === null): ?>
+            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить программу</a>
+        <?php endif; ?>
+    </div>
+    <div class="reference-plan-overview" aria-label="Сводка плана">
+        <article class="reference-plan-period">
+            <dl>
+                <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd></div>
+                <div><dt>Часовой пояс</dt><dd><?= esc($zone->getName()) ?></dd></div>
+                <div><dt>Занятий в плане</dt><dd><?= $total ?></dd></div>
+                <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd></div>
+            </dl>
+        </article>
+        <article>
+            <h2>Прогресс выполнения <span><?= $classShare ?>%</span></h2>
+            <progress aria-label="Проведено занятий" value="<?= $confirmed ?>" max="<?= max(1,$total) ?>"></progress>
+            <p>Проведено <?= $confirmed ?> из <?= $total ?> · Осталось <?= $total - $confirmed ?></p>
+        </article>
+        <article>
+            <h2>Структура плана</h2>
+            <progress aria-label="Доля индивидуальных занятий" value="<?= $total - $groups ?>" max="<?= max(1,$total) ?>"></progress>
+            <p>Индивидуальные — <?= $total - $groups ?> · Групповые — <?= $groups ?></p>
+        </article>
+    </div>
+    <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
+    <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+</section>
+<?php else: ?>
 <section class="plan-context">
     <div class="plan-context-header">
         <div class="page-head">
@@ -60,6 +122,7 @@ $collect();
     <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
 </section>
+<?php endif; ?>
 <?= view('learning/lesson_table', compact('teacher','role','plan','path','lessonRows','rows','zone')) ?>
 <?php if ($plan['description'] !== '' || $teacher): ?>
     <details class="plan-topics">

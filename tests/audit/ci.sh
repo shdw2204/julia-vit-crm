@@ -255,6 +255,14 @@ sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_a
     JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
     CROSS JOIN (SELECT 2 AS day_offset UNION ALL SELECT 3) d
     WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_at,ends_at,status)
+    SELECT p.created_by,'lesson',CONCAT('Контрольный слот ',d.day_offset),p.id,
+        '2026-12-09 13:00:00'+INTERVAL d.day_offset DAY,
+        '2026-12-09 14:30:00'+INTERVAL d.day_offset DAY,'scheduled'
+    FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
+    JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
+    CROSS JOIN (SELECT 0 AS day_offset UNION ALL SELECT 5 UNION ALL SELECT 7 UNION ALL SELECT 12) d
+    WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1

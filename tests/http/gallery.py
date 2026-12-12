@@ -1,5 +1,6 @@
 """Capture actual authenticated pages without exporting cookies, HTML forms or traces."""
 from html import escape
+import json
 from pathlib import Path
 import re
 import shutil
@@ -156,7 +157,9 @@ def verify_drawers(page, context):
     assert page.url == calendar
     page.keyboard.press('Escape')
     panel.wait_for(state='hidden')
+    page.locator('.schedule-options summary').click()
     page.locator('[data-mode=agenda]').click()
+    page.locator('.schedule-options summary').click()
     page.get_by_role('link', name='+ Занятие', exact=True).click()
     panel.locator('select[name=target]').wait_for()
     targets = panel.locator('select[name=target] option[value^="preparation:"]')
@@ -321,7 +324,9 @@ with sync_playwright() as pw:
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
                     if path == 'teacher/calendar':
-                        assert page.locator('.month-grid').evaluate(
+                        assert page.locator('.schedule-day').count() == 7
+                        assert page.get_by_role('link', name='Неделя', exact=True).get_attribute('aria-current') == 'page'
+                        assert page.locator('.schedule-grid').evaluate(
                             "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
                         )
                     assert page.locator('.sidebar .nav-link[aria-current]').evaluate("""link => {
@@ -466,6 +471,56 @@ with sync_playwright() as pw:
                 editor.wait_for(state='hidden')
             assert sheet.locator('[data-lesson-row]:visible').count() == 2 and page.evaluate('window.sheetPageIdentity')
             print('OK: spreadsheet add, search, multiple selection, bulk exclude, editing and persisted order in Chromium')
+            sheet.locator('.sheet-comment summary').first.click()
+            inline = sheet.locator('.sheet-comment[open] form')
+            inline.locator('textarea').fill('Комментарий изменён в ячейке')
+            inline.get_by_role('button', name='Сохранить', exact=True).click()
+            sheet.locator('.sheet-comment summary', has_text='Комментарий изменён в ячейке').wait_for()
+            assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
+
+            page.goto(root + 'teacher/calendar?week=2026-12-09')
+            filter_target = page.locator('[name=target]')
+            sample = filter_target.locator('optgroup[label="Ученики"] option').first.get_attribute('value')
+            with page.expect_navigation():
+                filter_target.select_option(sample)
+            assert filter_target.input_value() == sample
+            with page.expect_navigation():
+                page.get_by_role('link', name='Следующий период').click()
+            assert filter_target.input_value() == sample
+            print('OK: inline comment persisted, calendar filter survives week navigation')
+
+            # Match the number of visible rows in the input reference using only synthetic schedules.
+            for _ in range(4):
+                form = request(teacher, add_lesson)[0]
+                entry = re.search(r'<option value="(\d+)">[^<]+Контрольный слот', form)[1]
+                revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
+                post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision})
+
+            measurements = {}
+            references = [
+                ('calendar', 'teacher/calendar?week=2026-12-09', 1920, 917, {
+                    'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
+                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'.schedule-slot',
+                    'lesson':'.schedule-event'
+                }),
+                ('plan', teacher_plan, 1919, 917, {
+                    'navigation':'.sidebar', 'header':'.topbar', 'selectors':'.reference-plan-selectors',
+                    'overview':'.reference-plan-overview', 'toolbar':'.lesson-sheet-tools', 'table':'.lesson-sheet-scroll',
+                    'table_header':'.lesson-sheet-scroll thead', 'first_row':'[data-lesson-row]'
+                }),
+            ]
+            for name, route, width, height, selectors in references:
+                page.set_viewport_size(dict(width=width, height=height))
+                page.goto(root + route)
+                page.locator(selectors['toolbar']).wait_for()
+                page.evaluate('document.fonts.ready')
+                page.mouse.move(0,0)
+                measurements[name] = {key:page.locator(selector).first.bounding_box()
+                                      for key, selector in selectors.items()}
+                measurements[name]['viewport'] = [width,height]
+                page.screenshot(path=out / f'reference-{name}.png', animations='disabled')
+            (out / 'reference-geometry.json').write_text(json.dumps(measurements, indent=2))
+
 
         if role == 'student':
             page.goto(root+'student/homework')

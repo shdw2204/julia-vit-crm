@@ -772,3 +772,172 @@ html[data-theme=dark] .sidebar .nav-link[aria-current] { color:var(--forest); }
         min-height:34px; padding:5px 7px; font-size:12px;
     }
 }
+
+/* Measured desktop geometry for the calendar and assigned-plan reference screens. */
+.reference-shell {
+    --bg:#f7f6fc;
+    --subtle:#f4f3f8;
+    --line:#dedde4;
+    --control:12px;
+}
+html[data-theme=dark] .reference-shell {
+    --bg:#201e29;
+    --subtle:#2b2838;
+    --line:#454052;
+}
+.reference-shell .sidebar,
+.reference-shell .topbar { background:var(--bg); }
+.reference-shell .reference-more > summary { cursor:pointer; padding:10px 16px; }
+.reference-shell .sidebar .nav-link[aria-current] {
+    background:var(--subtle); border:1px solid var(--line); box-shadow:inset 4px 0 var(--mint); color:var(--text);
+}
+.reference-shell .sidebar .nav-link:is(:hover,[aria-current]) svg { color:var(--text); }
+.reference-schedule-toolbar,
+.reference-schedule-toolbar .schedule-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.reference-schedule-toolbar { margin-bottom:16px; gap:10px; }
+.reference-schedule-toolbar .schedule-actions { margin-inline-start:auto; }
+.reference-schedule-toolbar .schedule-period { flex-wrap:nowrap; }
+.reference-schedule-toolbar .schedule-period > a { width:46px; }
+.reference-schedule-toolbar .schedule-period h2 { min-width:190px; font-size:14px; padding:10px 4px; }
+.reference-schedule-toolbar select[name=target] { width:min(310px,80vw); }
+.reference-schedule-toolbar select[name=status] { width:170px; }
+.reference-schedule-toolbar .button,
+.reference-schedule-toolbar select { min-height:46px; }
+.reference-schedule-toolbar .schedule-modes {
+    gap:2px; padding:3px; border:1px solid var(--line); border-radius:14px; background:var(--surface);
+}
+.reference-schedule-toolbar .schedule-modes .button {
+    border:0; border-radius:10px; min-height:38px; padding-inline:12px;
+}
+.schedule-date,.schedule-options { position:relative; }
+.schedule-date summary,.schedule-options summary { cursor:pointer; list-style:none; }
+.schedule-date summary::-webkit-details-marker,.schedule-options summary::-webkit-details-marker { display:none; }
+.schedule-options summary { width:46px; font-size:20px; }
+.schedule-date > form,.schedule-options > div {
+    position:absolute; z-index:5; top:calc(100% + 6px); background:var(--surface); border:1px solid var(--line);
+    border-radius:12px; box-shadow:var(--shadow); padding:12px; min-width:190px;
+}
+.schedule-options > div { inset-inline-end:0; display:grid; gap:8px; min-width:200px; }
+.schedule-date > form > label { display:block; margin-bottom:8px; }
+.reference-shell .schedule-workspace { --schedule-axis:44px; --schedule-hour:64px; }
+.reference-shell .calendar-scroll { max-height:max(330px,calc(100dvh - 156px)); }
+.reference-shell .schedule-head { background:var(--subtle); }
+.reference-shell .schedule-head section { padding:10px 6px; text-align:center; }
+.reference-shell .schedule-head .schedule-today {
+    background:transparent; box-shadow:inset 0 -3px #79c782;
+}
+.reference-shell .schedule-scale span { padding-top:2px; text-align:center; }
+.reference-shell .schedule-slot:nth-child(odd) { border-bottom-style:solid; }
+.reference-shell .schedule-day > .schedule-event { margin:0; }
+.reference-shell .schedule-event {
+    border-inline-start-width:1px; border-radius:9px; background:var(--subtle);
+    align-content:start; white-space:normal;
+}
+.reference-shell .schedule-event strong { grid-row:3; font-weight:500; }
+.reference-shell .schedule-recipient { font-weight:640; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.reference-shell .schedule-event small { font-size:11px; }
+.reference-shell .schedule-event.calendar-scheduled:after {
+    content:""; position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:#79dc8c;
+}
+@media(min-width:1200px) {
+    .reference-shell .app-shell { grid-template-columns:286px minmax(0,1fr); }
+    .reference-shell .workspace { max-width:none; padding:12px 35px 20px 20px; }
+    .reference-shell .topbar { min-height:58px; padding:7px 35px 7px 20px; }
+    .reference-shell .topbar h1 { font-size:18px; }
+    .reference-shell .sidebar { padding:8px 9px; gap:12px; }
+    .reference-shell .brand { height:50px; border-bottom:1px solid var(--line); padding:0 0 8px; }
+    .reference-shell .brand small { display:none; }
+    .reference-shell .sidebar .nav-link { min-height:46px; padding:9px 16px; }
+}
+@media(max-width:680px) {
+    .reference-schedule-toolbar .schedule-period h2 { min-width:auto; }
+    .reference-schedule-toolbar .schedule-period > a { width:34px; }
+    .reference-schedule-toolbar .schedule-actions { margin-inline-start:0; }
+}
+
+.reference-plan-context { display:grid; gap:14px; }
+.reference-plan-selectors {
+    display:grid; grid-template-columns:minmax(150px,280px) minmax(160px,330px) minmax(210px,460px) 1fr;
+    align-items:start; gap:12px;
+}
+.reference-plan-select {
+    position:relative; min-width:0; border:1px solid var(--line); background:var(--surface);
+    border-radius:14px; color:var(--text); text-decoration:none;
+}
+a.reference-plan-select,.reference-plan-select > summary {
+    display:flex; align-items:center; gap:8px; justify-content:space-between; min-height:44px; padding:4px 11px;
+}
+.reference-plan-select > summary { cursor:pointer; list-style:none; }
+.reference-plan-select > summary::-webkit-details-marker { display:none; }
+.reference-plan-select strong { display:block; font-size:14px; line-height:1.25; }
+.reference-plan-select small { display:block; font-size:11px; }
+.reference-plan-select .initial { width:32px; height:32px; font-size:12px; margin:0; }
+.reference-plan-select > span:nth-child(2) { flex:1; }
+.reference-selector-options {
+    position:absolute; z-index:12; left:0; top:calc(100% + 4px); width:100%;
+    max-height:240px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px;
+}
+.reference-selector-options a { display:block; padding:7px; }
+.reference-plan-assign { justify-self:end; min-height:46px; }
+.reference-plan-overview {
+    display:grid; grid-template-columns:31fr 30fr 39fr; gap:8px;
+    padding:10px; background:var(--surface); border:1px solid var(--line); border-radius:18px;
+}
+.reference-plan-overview article {
+    min-height:116px; padding:9px 12px; border:1px solid var(--line); border-radius:14px; background:var(--subtle);
+}
+.reference-plan-overview .reference-plan-period { background:var(--surface); }
+.reference-plan-period dl { display:grid; grid-template-columns:1fr 1.1fr; gap:12px 9px; }
+.reference-plan-period dt { font-size:11px; font-weight:650; text-transform:uppercase; color:var(--muted); }
+.reference-plan-period dd { font-weight:700; margin:0; }
+.reference-plan-overview h2 { font-size:14px; letter-spacing:0; }
+.reference-plan-overview h2 span { float:right; }
+.reference-plan-overview progress { display:block; appearance:none; width:100%; height:10px; border:0; margin:7px 0; border-radius:8px; }
+.reference-plan-overview progress::-webkit-progress-bar { background:var(--line); border-radius:8px; }
+.reference-plan-overview article:nth-child(2) progress::-webkit-progress-value { background:var(--mint); border-radius:8px; }
+.reference-plan-overview article:nth-child(3) progress::-webkit-progress-value { background:#c7aff8; border-radius:8px; }
+.reference-plan-overview p { font-size:13px; color:var(--muted); }
+.reference-shell .lesson-sheet { margin-top:24px; gap:14px; }
+.reference-shell .lesson-sheet-tools { align-items:center; }
+.reference-shell .lesson-sheet-tools .button { min-height:38px; padding:6px 10px; }
+.reference-shell .lesson-sheet-tools .sheet-add,
+.reference-shell .lesson-sheet-tools .sheet-edit { width:38px; font-size:18px; }
+.reference-shell .lesson-sheet-tools .sheet-search { margin-inline-start:auto; }
+.reference-shell .lesson-sheet-tools input[data-lesson-search] { width:min(320px,74vw); max-width:none; min-height:38px; margin-top:0; }
+.sheet-field-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; clip-path:inset(50%); overflow:hidden; }
+.sheet-filters { display:flex; align-items:end; gap:6px; flex-wrap:wrap; }
+.reference-shell .lesson-sheet-tools .sheet-filters label { display:flex; gap:4px; align-items:center; }
+.reference-shell :is(.sheet-filters select) { margin-top:0; min-height:38px; padding:3px 6px; }
+.reference-shell .lesson-sheet-scroll { background:var(--surface); border-radius:14px; }
+.reference-shell .lesson-sheet-scroll table { table-layout:fixed; font-size:13px; }
+.reference-shell .sheet-col-number { width:70px; }
+.reference-shell .sheet-col-date { width:106px; }
+.reference-shell .sheet-col-time { width:96px; }
+.reference-shell .sheet-col-type { width:130px; }
+.reference-shell .sheet-col-section { width:138px; }
+.reference-shell .sheet-col-topic { width:30%; }
+.reference-shell .sheet-col-status { width:168px; }
+.reference-shell .lesson-sheet-scroll :is(th,td) { height:45px; border-inline-end:0; }
+.reference-shell .lesson-sheet-scroll thead th { height:47px; }
+.reference-shell .lesson-sheet-scroll thead th:nth-child(n+5):nth-child(-n+7) { border-inline-start:1px solid var(--line); }
+.reference-shell .lesson-sheet-scroll tbody a { color:var(--text); }
+.reference-shell .lesson-sheet-scroll .status-pill { background:none; padding:0; color:var(--text); }
+.reference-shell .lesson-sheet-scroll .status-scheduled:before { background:#80bded; }
+.reference-shell .lesson-sheet-scroll .status-confirmed:before { background:#77bd8b; }
+.sheet-comment summary { cursor:pointer; }
+.sheet-comment form { padding-block:5px; }
+.sheet-comment [role=alert] { color:#b33956; }
+@media(max-width:1199px) {
+    .reference-shell .sheet-col-number { width:62px; }
+    .reference-shell .sheet-col-date,.reference-shell .sheet-col-time { width:83px; }
+    .reference-shell .sheet-col-type,.reference-shell .sheet-col-section { width:104px; }
+    .reference-shell .sheet-col-topic { width:17%; }
+    .reference-shell .sheet-col-status { width:148px; }
+    .reference-plan-selectors { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:680px) {
+    .reference-plan-selectors,.reference-plan-overview { grid-template-columns:minmax(0,1fr); }
+    .reference-plan-overview article { min-height:0; }
+    .reference-plan-assign { justify-self:start; }
+    .reference-shell .lesson-sheet-tools .sheet-search { margin-inline-start:0; }
+}

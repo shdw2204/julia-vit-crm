@@ -49,7 +49,7 @@ class Calendar extends BaseController
             }
         }
         $mode = $this->request->getGet('view');
-        $mode = in_array($mode, ['day', 'week', 'month', 'agenda'], true) ? $mode : (is_string($requested) ? 'week' : 'month');
+        $mode = in_array($mode, ['day', 'week', 'month', 'agenda'], true) ? $mode : 'week';
         $month = $selected->modify('first day of this month');
         [$from, $to] = match ($mode) {
             'day' => [$selected, $selected->modify('+1 day')],
@@ -67,10 +67,19 @@ class Calendar extends BaseController
             ->where(Ownership::lesson('e', $this->teacher()), null, false)
             ->where('e.starts_at <', Schedule::utc($to))->where('e.ends_at >', Schedule::utc($from));
         $groupId = filter_var($this->request->getGet('group'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $studentId = filter_var($this->request->getGet('student'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $target = $this->request->getGet('target');
+        if (is_string($target)) {
+            if ($target === '') {
+                $groupId = $studentId = false;
+            } elseif (preg_match('/^(group|student):([1-9][0-9]{0,17})$/D', $target, $match)) {
+                $groupId = $match[1] === 'group' ? (int) $match[2] : false;
+                $studentId = $match[1] === 'student' ? (int) $match[2] : false;
+            }
+        }
         if ($groupId) {
             $query->where('e.group_id', $groupId);
         }
-        $studentId = filter_var($this->request->getGet('student'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         if ($studentId) {
             $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
                 ->where('cp.student_id', $studentId);
@@ -92,7 +101,7 @@ class Calendar extends BaseController
 
         return $this->render('workspace', 'Календарь', compact(
             'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours',
-        ));
+        ) + ['referenceShell' => true]);
     }
 
     public function create(): string

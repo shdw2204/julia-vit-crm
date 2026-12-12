@@ -78,10 +78,18 @@ function enhanceWorkspace() {
             });
         }
     }
+    const calendarFilters = workspace.querySelector('[data-calendar-filters]');
+    if (calendarFilters) {
+        const apply = workspace.querySelector('.schedule-apply');
+        apply.hidden = true;
+        for (const field of calendarFilters.elements) {
+            if (field.tagName === 'SELECT') field.addEventListener('change', () => calendarFilters.requestSubmit());
+        }
+    }
     const calendarScroll = workspace.querySelector('[data-calendar-scroll]');
     if (calendarScroll && !calendarScroll.querySelector('.agenda-mode')) {
         const firstSlot = calendarScroll.querySelector('.schedule-slot');
-        if (firstSlot) calendarScroll.scrollTop = firstSlot.getBoundingClientRect().height * 14;
+        if (firstSlot) calendarScroll.scrollTop = firstSlot.getBoundingClientRect().height * 16;
     }
     const plan = workspace.querySelector('[data-plan-topics]');
     if (plan) {

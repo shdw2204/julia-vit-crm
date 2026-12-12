@@ -611,6 +611,47 @@
         for (const link of workspace.querySelectorAll('[data-drawer-link]')) link.setAttribute('aria-haspopup', 'dialog');
     }
 
+    workspace.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!form.matches('form[data-plan-inline]') || event.defaultPrevented) return;
+        event.preventDefault();
+        if (form.dataset.pending) return;
+        const origin = location.href;
+        const action = sameOrigin(form.getAttribute('action'));
+        if (!action) return;
+        const state = rememberPage();
+        const error = form.querySelector('[role=alert]');
+        const submit = event.submitter || form.querySelector('button[type=submit]');
+        const body = new URLSearchParams(new FormData(form));
+        form.dataset.pending = 'true';
+        submit.disabled = true;
+        error.hidden = true;
+        try {
+            const result = await readPage(action, {method:'POST', body});
+            updateCsrf(result);
+            const serverError = result.page?.querySelector('meta[name=crm-error]')?.content;
+            const success = result.page?.querySelector('meta[name=crm-success]')?.content;
+            if (serverError || !result.main || !result.response.redirected || !success) {
+                if (result.response.status === 403) updateCsrf(await readPage(origin));
+                throw new Error(serverError || 'Сервер отклонил изменение. Проверьте права и актуальность плана.');
+            }
+            try {
+                await refreshWorkspace(origin, state, null, () => {});
+                feedback(success);
+            } catch {
+                feedback(success + ' Обновите страницу для проверки.', false);
+            }
+        } catch (failure) {
+            error.textContent = failure instanceof TypeError
+                ? 'Не удалось получить ответ сервера. Введённый комментарий сохранён в поле.'
+                : failure.message;
+            error.hidden = false;
+        } finally {
+            delete form.dataset.pending;
+            submit.disabled = false;
+        }
+    });
+
     let opening = false;
     workspace.addEventListener('click', async event => {
         const anchor = event.target.closest('a[data-drawer-link]');

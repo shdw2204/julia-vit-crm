@@ -203,8 +203,10 @@ final class Learning extends BaseController
         if (! in_array($id, array_map('intval', array_column($otherPlans, 'id')), true)) {
             array_unshift($otherPlans, $plan);
         }
-        $lessonRows = (new LearningPlanLessons($store))->rows($plan, $teacher);
-        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows'));
+        $lessons = new LearningPlanLessons($store);
+        $lessonRows = $lessons->rows($plan, $teacher);
+        $referenceShell = $teacher;
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows','referenceShell'));
     }
 
     public function lessonForm(int $id, ?int $entryId = null): string

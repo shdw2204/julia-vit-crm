@@ -29,6 +29,9 @@ $pageTitle ??= ($workspace + $study + $manage)[$current] ?? $branding['crm_name'
 $href = static fn ($key) => site_url(match ($key) {
     'home'=>'/', 'settings','notifications'=>$key, default=>$role . '/' . $key,
 });
+$referenceShell = $teacher && ($referenceShell ?? false);
+$allLinks = $workspace + $study + $manage;
+$referenceLinks = array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip(['home','calendar','students','groups','learning','finance','feedback']));
 ?>
 <head>
     <meta charset="utf-8">
@@ -49,7 +52,7 @@ $href = static fn ($key) => site_url(match ($key) {
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
 </head>
-<body data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
+<body<?= $referenceShell ? ' class="reference-shell"' : '' ?> data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
 <a class="skip" href="#workspace">К содержанию</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
@@ -59,6 +62,17 @@ $href = static fn ($key) => site_url(match ($key) {
             <span><strong><?= esc($branding['project_name']) ?></strong><small><?= esc($branding['crm_name']) ?></small></span>
         </a>
         <nav aria-label="Основная навигация">
+            <?php if ($referenceShell): ?>
+                <?php foreach ($referenceLinks as $key=>$label): ?>
+                    <a class="nav-link" href="<?= $href($key) ?>" <?= $current === $key ? 'aria-current="page"' : '' ?>><?= $icon($key) ?><span><?= $label ?></span></a>
+                <?php endforeach; ?>
+                <details class="reference-more">
+                    <summary>Ещё разделы</summary>
+                    <?php foreach (array_diff_key($allLinks,$referenceLinks) as $key=>$label): ?>
+                        <a class="nav-link" href="<?= $href($key) ?>"><?= $icon($key) ?><span><?= $label ?></span></a>
+                    <?php endforeach; ?>
+                </details>
+            <?php else: ?>
             <?php foreach (['Рабочее пространство'=>$workspace,'Обучение'=>$study,'Управление'=>$manage] as $section=>$links): ?>
                 <span class="nav-section"><?= $section ?></span>
                 <?php foreach ($links as $key=>$label): ?>
@@ -67,6 +81,7 @@ $href = static fn ($key) => site_url(match ($key) {
                     </a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
+            <?php endif; ?>
         </nav>
         <div class="sidebar-footer">
             <?php if ($branding['contact_details'] !== ''): ?><p><?= esc($branding['contact_details']) ?></p><?php endif; ?>
