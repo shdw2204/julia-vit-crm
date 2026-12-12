@@ -9,7 +9,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
 <section class="card">
     <h2><?= $teacher ? 'Уведомления преподавателя' : 'Мои уведомления' ?></h2>
     <p><a href="<?= site_url('notifications/settings') ?>">Настройки уведомлений</a></p>
-    <form method="get" action="<?= site_url('notifications') ?>">
+    <form class="progress-filters" method="get" action="<?= site_url('notifications') ?>">
         <label>Категория
             <select name="category">
                 <option value="">Все категории</option>
@@ -41,7 +41,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
             'cancelled' => 'отменено', 'failed' => 'ошибка', 'uncertain' => 'результат неизвестен'];
         $date = (new DateTimeImmutable($row['created_at'], new DateTimeZone('UTC')))->setTimezone($zone);
         ?>
-        <article class="card">
+        <article class="card notification-row<?= $row['read_at'] === null ? ' unread' : '' ?>">
             <h3><?= esc($row['title']) ?></h3>
             <p><?= esc(NotificationStore::CATEGORIES[$row['category']]) ?> ·
                 <time datetime="<?= esc($date->format(DATE_ATOM), 'attr') ?>"><?= esc($date->format($displayFormat['date_format'].' '.$displayFormat['time_format'])) ?></time>
@@ -52,6 +52,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
                 <small><?= esc(NotificationStore::CHANNELS[$channel] . ' — ' . $statuses[$status]) ?></small>
             <?php endforeach; ?>
 
+            <div class="inline-actions">
             <?php if ($link !== null): ?><p><a href="<?= site_url($link) ?>">Открыть в CRM</a></p><?php endif; ?>
             <?php $actions = $row['hidden_at'] !== null ? ['restore' => 'Вернуть'] :
                 (($row['read_at'] === null ? ['read' => 'Прочитано'] : []) + ['hide' => 'Скрыть']); ?>
@@ -60,6 +61,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
                     <?= csrf_field() ?><button type="submit"><?= esc($label) ?></button>
                 </form>
             <?php endforeach; ?>
+            </div>
         </article>
     <?php endforeach; ?>
     <?php if ($hasNext && $next !== null): ?>

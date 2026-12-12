@@ -71,3 +71,11 @@ jobs:
           path: ${{ runner.temp }}/crm-ci-report/smoke.log
           if-no-files-found: ignore
           retention-days: 7
+      - name: Publish synthetic Chromium screenshots
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: julia-vit-gallery
+          path: ${{ runner.temp }}/crm-ci-report/gallery
+          if-no-files-found: warn
+          retention-days: 30

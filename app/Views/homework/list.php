@@ -14,7 +14,8 @@ $last = $rows === [] ? null : end($rows)['id'];
     <?php if ($teacher): ?>
         <p><a class="button" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
         <?php if ($filterError): ?><p role="alert"><?= esc($filterError) ?></p><?php endif; ?>
-        <form method="get" action="<?= site_url($base) ?>">
+        <details open class="filter-drawer"><summary>Фильтры</summary>
+    <form method="get" action="<?= site_url($base) ?>">
             <label>Ученик <select name="student"><option value="">Все</option>
                 <?php foreach ($options['students'] as $row): ?>
                     <option value="<?= (int) $row['student_id'] ?>" <?= $filters['student'] === (int) $row['student_id'] ? 'selected' : '' ?>><?= esc($row['full_name']) ?></option>
@@ -34,8 +35,9 @@ $last = $rows === [] ? null : end($rows)['id'];
             <label>По <input type="date" name="through" value="<?= esc($filters['through'], 'attr') ?>"></label>
             <button type="submit" class="button">Применить</button>
         </form>
+    </details>
     <?php else: ?>
-        <nav aria-label="Список заданий">
+        <nav class="tabs" aria-label="Список заданий">
             <a href="<?= site_url($base) ?>" <?= $filters['history'] === 0 ? 'aria-current="page"' : '' ?>>Активные</a>
             <a href="<?= site_url($base) ?>?history=1" <?= $filters['history'] === 1 ? 'aria-current="page"' : '' ?>>История</a>
         </nav>
@@ -45,8 +47,8 @@ $last = $rows === [] ? null : end($rows)['id'];
         <?php foreach ($rows as $row): ?>
             <?php $status = $teacher ? $row['status'] : HomeworkService::displayState($row['status'], $row['work_status'], $row['due_at']); ?>
             <li><a href="<?= site_url("$base/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a>
-                <span> · <?= esc(HomeworkService::STATES[$status]) ?></span>
-                <span> · до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format('d.m.Y H:i')) ?></span>
+                <span class="status-pill"><?= esc(HomeworkService::STATES[$status]) ?></span>
+                <span class="muted">до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format('d.m.Y H:i')) ?></span>
             </li>
         <?php endforeach; ?>
     </ul>

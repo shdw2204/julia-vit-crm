@@ -24,6 +24,16 @@ require __DIR__ . '/form_helpers.php';
             <article class="panel finance-tile"><span><?= esc($label) ?></span><strong><?= esc((string) $value) ?></strong></article>
         <?php endforeach; ?>
     </div>
+    <?php if (min($totals['received'],$totals['earned']) >= 0 && max($totals['received'],$totals['earned']) > 0): ?>
+        <section class="panel cash-chart">
+            <h2>Поступления и проведённые занятия</h2>
+            <?php foreach (['received'=>'Получено','earned'=>'Заработано'] as $key=>$label): ?>
+                <label><?= $label ?> · <?= esc(Money::label($totals[$key])) ?>
+                    <progress value="<?= (int) $totals[$key] ?>" max="<?= (int) max($totals['received'],$totals['earned']) ?>"></progress>
+                </label>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
     <section class="panel finance-panel">
         <h2>Проверка целостности</h2>
         <?php if ($check === null): ?>
@@ -40,20 +50,19 @@ require __DIR__ . '/form_helpers.php';
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
-        <details class="panel finance-panel" open>
+        <details class="panel finance-panel" open data-editor="Зарегистрировать поступление Robokassa">
             <summary>Зарегистрировать поступление Robokassa</summary>
             <?php $openForm('draft', $tab); ?>
             <div class="form-grid">
-                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
-                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
-                <label>Номер платежа Robokassa <input name="reference" maxlength="120"></label>
-                <label>Ученик
-                    <select name="student_id"><option value="">Не указан</option>
+                <label class="span-2">Ученик
+                    <select name="student_id" required><option value="">Выберите ученика</option>
                         <?php foreach ($students as $student): ?>
                             <option value="<?= (int) $student['id'] ?>"><?= esc($student['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
+                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
             </div>
             <button type="submit" class="button primary">Создать черновик</button></form>
         </details>

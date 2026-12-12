@@ -47,6 +47,10 @@ class Calendar extends BaseController
             ->join('students s', 's.id = p.student_id', 'left')
             ->where(Ownership::lesson('e', $this->teacher()), null, false)
             ->where('e.starts_at <', Schedule::utc($to))->where('e.ends_at >', Schedule::utc($from));
+        $groupId = filter_var($this->request->getGet('group'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if ($groupId) {
+            $query->where('e.group_id', $groupId);
+        }
         if ($status !== '') {
             $query->where('e.status', $status);
         } else {
@@ -54,7 +58,7 @@ class Calendar extends BaseController
         }
         $entries = $query->orderBy('e.starts_at')->orderBy('e.id')->get()->getResultArray();
 
-        return $this->render('index', 'Календарь', compact('from', 'to', 'status', 'entries'));
+        return $this->render('index', 'Календарь', compact('from', 'to', 'status', 'entries', 'groupId'));
     }
 
     public function create(): string

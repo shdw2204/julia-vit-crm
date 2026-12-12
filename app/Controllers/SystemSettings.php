@@ -156,8 +156,17 @@ final class SystemSettings extends BaseController
         } catch (DomainException) {
             throw PageNotFoundException::forPageNotFound();
         }
+        $bytes = file_get_contents($path);
+        if ($bytes === false) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        if ($kind === 'avatar') {
+            $actor = $this->actor();
+            (new Events(db_connect()))->record($actor,$actor,'files','downloaded',null,null,
+                ['source'=>'avatar','sha256'=>hash('sha256',$bytes),'byte_count'=>strlen($bytes)]);
+        }
         return $this->response->setContentType(str_ends_with($path,'.png') ? 'image/png' : 'image/jpeg')
-            ->setHeader('X-Content-Type-Options','nosniff')->setHeader('Cache-Control','private, no-store')->setBody(file_get_contents($path));
+            ->setHeader('X-Content-Type-Options','nosniff')->setHeader('Cache-Control','private, no-store')->setBody($bytes);
     }
 
     public function backup(int $id)

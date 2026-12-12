@@ -121,6 +121,12 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('students/(:num)/notes', 'Students::addNote/$1');
     $routes->post('students/(:num)/notes/(:num)/edit', 'Students::updateNote/$1/$2');
     $routes->post('students/(:num)/notes/(:num)/archive', 'Students::archiveNote/$1/$2');
+    $routes->get('groups', 'Groups::index');
+    $routes->match(['get','post'], 'groups/create', 'Groups::form');
+    $routes->get('groups/(:num)', 'Groups::show/$1');
+    $routes->match(['get','post'], 'groups/(:num)/edit', 'Groups::form/$1');
+    $routes->post('groups/(:num)/members', 'Preparations::enroll/$1');
+    $routes->post('groups/(:num)/members/(:num)/(move|end)', 'Preparations::changeMember/$1/$2/$3');
     $routes->get('preparations', 'Preparations::index');
     $routes->get('preparations/create', 'Preparations::create');
     $routes->post('preparations/create', 'Preparations::create');

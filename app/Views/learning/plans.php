@@ -32,12 +32,15 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
     <?php endif; ?>
     <?php if ($rows === []): ?><p>Учебных планов по выбранным условиям пока нет.</p><?php endif; ?>
     <?php foreach ($rows as $row): ?>
-        <article class="card">
+        <article class="card plan-row">
             <h3><a href="<?= site_url("$role/learning/plan/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
             <p><?= $teacher ? esc($row['full_name']) . ' · ' : '' ?>версия <?= (int) $row['number'] ?> · <?= esc($percent($row['stats'])) ?>
                 · просрочено тем <?= (int) $row['stats']['overdue'] ?></p>
             <?php if ($row['group_name'] !== null): ?>
                 <p><?= $teacher ? '<a href="' . site_url($base) . '?batch=' . (int) $row['group_assignment_id'] . '">' . esc($row['group_name']) . '</a>' : esc($row['group_name']) ?></p>
+            <?php endif; ?>
+            <?php if ($row['stats']['total'] > 0): ?>
+                <progress aria-label="Завершено тем" value="<?= (int) $row['stats']['done'] ?>" max="<?= (int) $row['stats']['total'] ?>"></progress>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

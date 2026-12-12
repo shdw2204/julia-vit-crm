@@ -1,0 +1,89 @@
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('content') ?>
+<?php
+$path = 'teacher/groups/' . (int) $group['id'];
+$zone = \App\Libraries\UserTimeZone::forUser(db_connect(), (int) session('user_id'));
+$local = static fn ($value) => \App\Libraries\Calendar\Schedule::fromUtc($value,$zone)->format('d.m.Y H:i');
+$open = in_array($group['status'], ['forming','active'], true);
+$full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_members'];
+?>
+<?= $this->include('groups/messages') ?>
+<a class="small-link" href="<?= site_url('teacher/groups') ?>">← Все группы</a>
+<section class="panel identity">
+    <div class="page-head">
+        <div>
+            <span class="status-pill"><?= $states[$group['status']] ?></span>
+            <h2><?= esc($group['name']) ?></h2>
+            <p><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int) $group['exam_year'] ?></p>
+            <small>Преподаватель · <?= esc($group['teacher']) ?></small>
+        </div>
+        <a class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
+    </div>
+    <nav class="tabs" aria-label="Связанные разделы">
+        <a href="<?= site_url('teacher/analytics/group/' . $group['id']) ?>">Аналитика</a>
+        <a href="<?= site_url('teacher/calendar') ?>?group=<?= (int) $group['id'] ?>">Расписание</a>
+        <a href="<?= site_url('teacher/learning/plans') ?>?group=<?= (int) $group['id'] ?>">Учебные планы</a>
+    </nav>
+</section>
+<div class="group-detail">
+<section class="panel">
+    <h2>Состав · <?= (int) $group['enrolled'] ?><?= $group['max_members'] ? ' из ' . (int) $group['max_members'] : '' ?></h2>
+    <?php if (! $members): ?><p class="muted">Участников пока нет.</p><?php endif; ?>
+    <?php foreach ($members as $member): ?>
+        <?php $memberPath = $path . '/members/' . $member['id']; ?>
+        <article class="member-row">
+            <h3><a href="<?= site_url('teacher/students/' . $member['student_id']) ?>"><?= esc($member['full_name']) ?></a></h3>
+            <p class="muted"><?= $local($member['joined_at']) ?> — <?= $member['left_at'] ? $local($member['left_at']) : 'по настоящее время' ?></p>
+            <a href="<?= site_url('teacher/preparations/' . $member['preparation_id']) ?>">Подготовка №<?= (int) $member['preparation_id'] ?></a>
+            <?php if ($member['status'] === 'active'): ?>
+                <details><summary>Изменить участие</summary>
+                    <?php if ($destinations && $member['card_status'] === 'active' && $member['prep_status'] === 'active'): ?>
+                        <form class="inline-actions" method="post" action="<?= site_url($memberPath . '/move') ?>">
+                            <?= csrf_field() ?>
+                            <select required name="target_group_id" aria-label="Новая группа">
+                                <option value="">Выберите группу</option>
+                                <?php foreach ($destinations as $target): ?>
+                                    <option value="<?= (int) $target['id'] ?>"><?= esc($target['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button class="button secondary">Перевести</button>
+                        </form>
+                        <small>При переводе баланс остаётся на подготовке ученика.</small>
+                    <?php endif; ?>
+                    <form method="post" action="<?= site_url($memberPath . '/end') ?>">
+                        <?= csrf_field() ?><button class="button danger">Завершить участие</button>
+                    </form>
+                </details>
+            <?php endif; ?>
+        </article>
+    <?php endforeach; ?>
+    <?= view('layouts/list_page', ['pager'=>$pager,'path'=>$path,'pageKey'=>'page','filters'=>['q'=>$q,'dest'=>$targetPage->number]]) ?>
+    <?php if ($targetPage->hasNext() || $targetPage->number > 1): ?>
+        <h3>Группы для перевода</h3>
+        <?= view('layouts/list_page', ['pager'=>$targetPage,'path'=>$path,'pageKey'=>'dest','filters'=>['page'=>$pager->number]]) ?>
+    <?php endif; ?>
+</section>
+<section class="panel">
+    <h2>Добавить ученика</h2>
+    <?php if (! $open || $full): ?>
+        <p><?= $full ? 'Свободных мест нет.' : 'Чтобы добавить ученика, откройте набор или возобновите занятия.' ?></p>
+    <?php else: ?>
+        <p class="muted">Подходят активные групповые подготовки по тому же предмету, направлению и году.</p>
+        <form class="inline-actions" method="get">
+            <input type="search" name="q" value="<?= esc($q,'attr') ?>" aria-label="Найти ученика" placeholder="Имя ученика">
+            <button class="button secondary">Найти</button>
+        </form>
+        <?php foreach ($candidates as $candidate): ?>
+            <form class="candidate" method="post" action="<?= site_url($path . '/members') ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="preparation_id" value="<?= (int) $candidate['id'] ?>">
+                <span><?= esc($candidate['full_name']) ?></span><button class="button primary">Добавить</button>
+            </form>
+        <?php endforeach; ?>
+        <?php if (! $candidates): ?><p>Подходящих подготовок не найдено.</p><?php endif; ?>
+        <?= view('layouts/list_page', ['pager'=>$pick,'path'=>$path,'pageKey'=>'pick','filters'=>['q'=>$q]]) ?>
+        <a class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
+    <?php endif; ?>
+</section>
+</div>
+<?= $this->endSection() ?>

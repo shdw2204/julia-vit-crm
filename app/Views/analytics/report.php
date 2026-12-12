@@ -21,6 +21,7 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <a href="<?= $current('teacher/analytics/progress') ?>">Успеваемость</a>
         <a href="<?= $current($exportPath) ?>">Скачать CSV</a>
     </nav>
+    <details open class="filter-drawer"><summary>Фильтры</summary>
     <form method="get" action="<?= site_url($path) ?>" class="progress-filters">
         <label>Период <select name="period">
             <?php foreach (['today'=>'Сегодня','week'=>'Неделя','month'=>'Месяц','quarter'=>'Квартал','year'=>'Год','custom'=>'Произвольный период'] as $key=>$label): ?>
@@ -39,6 +40,7 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <?php endforeach; ?>
         <button type="submit" class="button primary">Применить</button>
     </form>
+    </details>
     <p class="muted">CSV включает сводки по всей выборке. Подробные списки ограничены 50 записями для оценок и оплат и 100 строками для остальных таблиц.</p>
     <p>Период <?= esc($params['from']) ?> — <?= esc($params['through']) ?> · <?= esc($scope->zone->getName()) ?></p>
     <p class="muted">Предыдущий период <?= esc($scope->previous->format('Y-m-d')) ?> — <?= esc($scope->start->modify('-1 day')->format('Y-m-d')) ?>.

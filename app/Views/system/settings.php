@@ -1,9 +1,9 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <div class="panel" style="overflow-wrap:anywhere">
-    <nav aria-label="Подразделы настроек">
+    <nav class="settings-nav" aria-label="Подразделы настроек">
     <?php foreach ($sections as $key=>$name): ?>
-        <a class="button secondary" href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
+        <a <?= $key === $section ? 'aria-current="page"' : '' ?> class="button secondary"  href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
     <?php endforeach; ?>
     <a class="button secondary" href="<?= site_url('notifications/settings') ?>">Уведомления</a>
     <a class="button secondary" href="<?= site_url('profile/timezone') ?>">Часовые пояса</a>

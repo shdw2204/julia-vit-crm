@@ -29,11 +29,35 @@ for page in ('packages','expired','journal','corrections','tariffs','unallocated
 print('OK: finance routes load and enforce teacher/student scope')
 
 form, _ = request(teacher, base+'/payments', contains='Robokassa')
-payment = action('draft', form, amount='650.01', received_on=today.isoformat(), reference='WEB09')
+draft = next(f for f in re.findall(r'<form\b[^>]*>.*?</form>', form, flags=re.S)
+             if f'action="{root}{base}/action/draft"' in f)
+controls = re.findall(r'<(?:select|input)\b(?![^>]*type="hidden")[^>]*>', draft)
+assert [re.search(r'name="([^"]+)"', c)[1] for c in controls] == ['student_id', 'amount', 'received_on']
+assert all('required' in c for c in controls)
+assert 'name="reference"' not in draft and 'Номер платежа Robokassa' not in form
+fields = dict(student_id='12', amount='650.01', received_on=today.isoformat())
+for missing in fields:
+    assert action('draft', form, **{k: v for k, v in fields.items() if k != missing}) == base+'/payments'
+    form, _ = request(teacher, base+'/payments')
+for invalid in (dict(student_id=''), dict(amount='0'), dict(reference='RK-TEST:123')):
+    assert action('draft', form, **(fields | invalid)) == base+'/payments'
+    form, _ = request(teacher, base+'/payments')
+payment = action('draft', form, **fields)
 assert re.fullmatch(base+r'/payment/[0-9]+', payment), payment
 pay_number = payment.rsplit('/',1)[1]
-form, _ = request(teacher, payment, contains='Подтвердить поступление')
+detail, _ = request(teacher, payment, contains='Подтвердить поступление')
+assert 'Игорь' in detail and '650,01 ₽' in detail and 'Номер платежа' not in detail
+# Retry the same logical operation with a fresh CSRF token.
+key = re.search(r'name="request_key" value="([^"]+)"', form)[1]
+_, replay = submit(teacher, base+'/action/draft', detail, request_key=key, back='payments', **fields)
+assert replay['Location'] == root + payment
+assert root + payment not in request(teacher, base+'/journal')[0]
+form, _ = request(teacher, payment)
 action('confirm', form, id=pay_number)
+journal, _ = request(teacher, base+'/journal')
+receipts = [row for row in re.findall(r'<tr>.*?</tr>', journal, re.S) if f'href="{root}{payment}"' in row]
+assert len(receipts) == 1 and '650,01 ₽' in receipts[0] and today.isoformat() in receipts[0]
+print('OK: three required manual payment fields, no reference, replay returns same ID, one confirmed journal entry')
 form, _ = request(teacher, payment, contains='Нераспределённый остаток')
 action('allocate', form, id=pay_number, preparation_id='11', amount='300.01', reason='Ученица Анна')
 form, _ = request(teacher, payment, contains='Распределения оплаты')
@@ -232,7 +256,7 @@ assert reversed_amounts['Финансы','Поступления с коррек
 form, _ = request(teacher,base+'/payments')
 # This scenario switched the accounting zone to New York, which may still be on yesterday's Moscow date.
 accounting_today = datetime.now(ZoneInfo('America/New_York')).date()
-student_payment = action('draft',form,amount='25.07',student_id='10',received_on=accounting_today.isoformat(),reference='STUDY-ANALYTICS')
+student_payment = action('draft',form,amount='25.07',student_id='10',received_on=accounting_today.isoformat())
 assert re.fullmatch(base+r'/payment/[0-9]+', student_payment), student_payment
 form, _ = request(teacher,student_payment)
 action('confirm',form,id=student_payment.rsplit('/',1)[1])

@@ -100,13 +100,24 @@ def run():
     page, _ = request(teacher, 'teacher/homework/create')
     fields = {'title': title, 'description': 'Описание задания', 'instructions': 'Выполните пункты по порядку',
               'due': due, 'preparations[]': ['11'], 'groups[]': ['25'], 'lesson_id': '100', 'action': 'save'}
+    assert 'Ссылка на материал' in page
+    for bad in ('javascript:alert(1)', 'data:text/html,test', 'file:///tmp/x', 'ftp://example.test/x',
+                '//example.test', 'https://', 'https://user@example.test', 'https://example.test/a b',
+                'https://example.test/"onclick="bad', 'https://example.test/' + 'a' * 4097):
+        _, denied = post(teacher, 'teacher/homework/create', page, fields | {'material_url': bad})
+        assert denied['Location'] == root + 'teacher/homework/create'
+        page = request(teacher, 'teacher/homework/create')[0]
+        assert 'role="alert"' in page
+    initial = 'https://www.youtube.com/watch?v=Example1234&t=12s'
+    fields['material_url'] = initial
     _, headers = post(teacher, 'teacher/homework/create', page, fields,
                       [('material.txt', 'text/plain', b'Synthetic teacher material.\n')])
     task = headers['Location'].removeprefix(root)
     assert re.fullmatch(r'teacher/homework/[0-9]+', task), task
     page, _ = request(teacher, task)
     material = file_path(page, 'material.txt')
-    assert 'Черновик' in page
+    assert 'Черновик' in page and initial in page
+    assert initial not in request(student, 'student/homework')[0]
     assert title not in request(student, 'student/homework')[0]
     request(student, material, 404)
     request(foreign_teacher, task, 404)
@@ -116,12 +127,36 @@ def run():
     post(foreign_teacher, 'teacher/homework/create', page, fields | {'action': 'publish'})
     assert 'недоступны' in request(foreign_teacher, 'teacher/homework/create')[0]
     page, _ = request(teacher, f'{task}/edit')
+    assert f'value="{initial}"' in page
     post(teacher, f'{task}/edit', page, fields | {'version': version(page), 'action': 'publish'})
     page, _ = request(teacher, task)
     assert 'Анна' in page and 'Ольга' in page and 'Игорь' not in page
     work = student_path(request(student, 'student/homework')[0], title)
     other_work = student_path(request(other, 'student/homework')[0], title)
     assert work != other_work
+    assert f'href="{initial}" target="_blank" rel="noopener noreferrer"' in request(student, work)[0]
+    assert initial in request(other, other_work)[0]
+    request(foreign_teacher, task + '/edit', 404)
+    edit = task + '/edit'
+    revision_page = request(teacher, edit)[0]
+    post(teacher, edit, revision_page, fields | {'version': version(revision_page), 'material_url': 'JaVaScRiPt:alert(1)'})
+    assert initial in request(student, work)[0]
+    assert version(request(teacher, task)[0]) == version(revision_page)
+    for link in ('http://example.test/lesson#part', '', 'https://drive.google.com/file/d/example/view?usp=sharing'):
+        edit_page = request(teacher, edit)[0]
+        post(teacher, edit, edit_page, fields | {'version': version(edit_page), 'material_url': link})
+        visible = request(student, work)[0]
+        assert initial not in visible
+        if link:
+            assert f'href="{link}"' in visible
+            assert f'value="{link}"' in request(teacher, edit)[0]
+        else:
+            assert 'Открыть материал' not in visible
+    history = request(teacher, task)[0]
+    assert 'Было · ' + initial in history and 'Стало · ' + link in history
+    assert 'Стало · Без ссылки' in history
+    del fields['material_url']
+    print('OK: homework URL schemes, draft isolation, edit, removal and teacher-only link history')
     tokyo_due = (datetime.fromisoformat(due) + timedelta(hours=9)).strftime('%d.%m.%Y %H:%M')
     other_page, _ = request(other, other_work)
     assert 'Asia/Tokyo' in other_page and tokyo_due in other_page
@@ -196,12 +231,15 @@ def run():
 
     page, _ = request(teacher, task + '/edit')
     post(teacher, task + '/edit', page, fields | {'version': version(page), 'instructions': 'Уточнённые условия'})
+    assert link in request(student, work)[0]
     assert 'Уточнённые условия' in request(student, work)[0] and 'Первая попытка' in request(student, work)[0]
     page, _ = request(teacher, task)
     post(teacher, task + '/cancelled', page, {'version': version(page)})
     page, _ = request(teacher, task)
+    assert link not in request(student, work)[0]
     post(teacher, task + '/archived', page, {'version': version(page)})
     page, _ = request(student, work)
+    assert link not in page
     assert 'В архиве' in page and 'Вторая попытка' in page
     assert request(student, attachment)[0] == 'Synthetic student answer.\n'
     print('OK: private files, CSRF, exam isolation, deadline reminder, concurrent submission, return, resubmission, grade and archive')
