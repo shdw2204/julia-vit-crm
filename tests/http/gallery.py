@@ -136,7 +136,7 @@ def verify_drawers(page, context):
     panel.locator('[name=to]').fill('11:00')
     panel.locator('.drawer-footer button[type=submit]').click()
     panel.wait_for(state='hidden')
-    calendar = root + 'teacher/calendar?week=2030-01-07'
+    calendar = root + 'teacher/calendar?week=2030-01-07&view=week'
     page.goto(calendar)
     slot = page.locator('[data-calendar-start="2030-01-09T08:30"]')
     slot.click()
@@ -172,6 +172,16 @@ def verify_drawers(page, context):
     assert month_response.value.ok and 'view=month' in page.url
     page.locator('.schedule-month section').first.wait_for()
     assert page.locator('.schedule-month section').count() >= 28
+    day = page.locator('[data-month-date="2030-01-09"]')
+    day.get_by_role('link', name='Добавить занятие 09.01.2030').click()
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value().startswith('2030-01-09T')
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    day.locator('.schedule-event', has_text='Синтетическое занятие Drawer').click()
+    panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
 
 
     list_url = root + 'teacher/homework?status=draft'
@@ -280,7 +290,7 @@ with sync_playwright() as pw:
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
                     if path == 'teacher/calendar':
-                        assert page.locator('.schedule-grid').evaluate(
+                        assert page.locator('.month-grid').evaluate(
                             "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
                         )
                     assert page.locator('.sidebar .nav-link[aria-current]').evaluate("""link => {
@@ -294,7 +304,7 @@ with sync_playwright() as pw:
                     capture('dark')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 0
-                if path.endswith('/calendar'):
+                if path == 'student/calendar':
                     page.locator('[data-mode=agenda]').click()
                     assert page.locator('.calendar-week.agenda-mode').count()
                     capture('agenda')
@@ -345,6 +355,7 @@ with sync_playwright() as pw:
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
             if role == 'learner' and path == plan:
+                page.locator('details[data-plan-topics] > summary').click()
                 table = page.get_by_role('table', name='Темы учебного плана')
                 assert table.locator('[data-topic-row]').count() > 0
                 page.locator('[data-plan-search]').fill('NoSuchTopicFixture')
@@ -439,7 +450,6 @@ picks = [
     ('teacher', 'teacher/calendar?view=day', 'page', 390, 'Дневное расписание на телефоне'),
     ('teacher', 'teacher/calendar?view=month', 'page', 1280, 'Календарь на месяц'),
     ('teacher', 'teacher/calendar', 'dark', 1280, 'Календарь в тёмной теме'),
-    ('teacher', 'teacher/calendar', 'agenda', 768, 'Календарь в режиме списка'),
     ('teacher', 'teacher/calendar', 'drawer', 390, 'Создание занятия'),
     ('teacher', 'teacher/homework', 'drawer', 1280, 'Новое домашнее задание поверх списка'),
     ('teacher', 'teacher/homework/create', 'validation', 390, 'Ошибка валидации'),

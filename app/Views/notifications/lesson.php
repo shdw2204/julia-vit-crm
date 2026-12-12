@@ -5,7 +5,7 @@ $start = (new DateTimeImmutable($entry['starts_at'], new DateTimeZone('UTC')))->
 $end = (new DateTimeImmutable($entry['ends_at'], new DateTimeZone('UTC')))->setTimezone($zone);
 $format = $displayFormat['date_format'] . ' ' . $displayFormat['time_format'];
 ?>
-<section class="card">
+<section class="card" data-drawer-preview="Занятие">
     <h2>Занятие</h2>
     <p><?= esc($statusLabel) ?></p>
     <p><?= esc($start->format($format)) ?> — <?= esc($end->format($format)) ?> · <?= esc($zone->getName()) ?></p>

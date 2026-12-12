@@ -79,7 +79,8 @@ $collect();
         <?php endif; ?>
     <?php endif; ?>
 </section>
-<section class="plan-topics" data-plan-topics>
+<?= view('learning/lesson_table', compact('teacher','role','plan','path','lessonRows','rows','zone')) ?>
+<details class="plan-topics" data-plan-topics><summary>Темы программы и прохождение</summary>
     <div class="plan-tools">
         <h2>Прохождение</h2>
         <label>Поиск <input type="search" data-plan-search placeholder="Тема или раздел"></label>
@@ -118,7 +119,7 @@ $collect();
     <?php if ($upcoming !== []): ?>
         <p>Следующая тема · <a href="<?= $topicPath($upcoming[0]) ?>"><?= esc($upcoming[0]['title']) ?></a></p>
     <?php endif; ?>
-</section>
+</details>
 <section class="panel progress-screen">
     <h2>Динамика прохождения</h2>
     <?php if ($rangeError !== null): ?><p role="alert"><?= esc($rangeError) ?></p><?php endif; ?>
@@ -137,7 +138,7 @@ $collect();
         <ul><?php foreach ($events as $event): ?>
             <?php $after = json_decode($event['after_state'],true);
             $actions = ['assigned'=>'Назначена программа','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
-                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь'];
+                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана'];
             ?>
             <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
                 <?php if (! empty($after['title'])): ?> · <?= esc($after['title']) ?><?php endif; ?>

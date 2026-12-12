@@ -223,3 +223,36 @@ for title in ('Смеси','Концентрация','Новая тема ве�
 assert '100,0%' in request(student,student_plan)[0]
 assert 'Учебная программа завершена' in request(student,'notifications?category=results')[0]
 print('OK: last topic triggers completion, repeated no-op does not add audit entries')
+
+# Classroom slots are grouped into a plan without modifying the calendar or publishing a program version.
+add_path = plan + '/lessons/add'
+request(foreign, add_path, 404)
+request(other, student_plan, 404)
+add_page = request(teacher, add_path)[0]
+assert '<option value="100">' in add_page
+assert send(teacher, add_path, add_page, {
+    'entry_id':'100', 'node_key':mix, 'assignment_revision':field(add_page,'assignment_revision'),
+    'teacher_comment':'Internal fixture row',
+}) == plan
+sheet = request(teacher, plan)[0]
+headers = re.findall(r'<th scope="col">([^<]+)</th>', sheet.split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0])
+assert headers == ['№ занятия', 'Дата', 'Время', 'Тип', 'Раздел', 'Тема', 'Комментарий', 'Статус']
+assert 'Internal fixture row' in sheet and 'Добавлено занятие' in sheet
+student_sheet = request(student, student_plan)[0].split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0]
+assert 'student/calendar/100' in student_sheet and 'Internal fixture row' not in student_sheet
+edit_page = request(teacher, plan + '/lessons/100/edit')[0]
+previous = field(edit_page, 'assignment_revision')
+assert send(teacher, plan+'/lessons/edit', edit_page, {
+    'entry_id':'100', 'node_key':mix, 'position':'1', 'assignment_revision':previous,
+    'teacher_comment':'Edited fixture row',
+}) == plan
+updated = request(teacher, plan)[0]
+assert 'Edited fixture row' in updated and 'Изменена строка занятия' in updated
+send(teacher, plan+'/lessons/remove', updated, {'lessons[]':'100', 'assignment_revision':previous})
+updated = request(teacher, plan)[0]
+assert 'Edited fixture row' in updated
+send(teacher, plan+'/lessons/remove', updated, {'lessons[]':'100', 'assignment_revision':field(updated,'assignment_revision')})
+removed = request(teacher, plan)[0]
+assert 'Занятия в план пока не добавлены.' in removed and 'Занятия исключены из плана' in removed
+request(student, 'student/calendar/100')
+print('OK: lesson sheet order and column labels, add/edit/exclude audit, stale revision, row ownership and comment privacy')

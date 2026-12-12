@@ -79,6 +79,9 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('learning/program/(:num)/file/(:num)', 'Learning::previewFile/$1/$2');
     $routes->get('learning/plans', 'Learning::plans/teacher');
     $routes->get('learning/plan/(:num)', 'Learning::plan/teacher/$1');
+    $routes->get('learning/plan/(:num)/lessons/add', 'Learning::lessonForm/$1');
+    $routes->get('learning/plan/(:num)/lessons/(:num)/edit', 'Learning::lessonForm/$1/$2');
+    $routes->post('learning/plan/(:num)/lessons/(add|edit|remove)', 'Learning::saveLessons/$1/$2');
     $routes->post('learning/plan/(:num)/(dates|upgrade)', 'Learning::changePlan/$1/$2');
     $routes->get('learning/plan/(:num)/topic/([a-f0-9]{32})', 'Learning::topic/teacher/$1/$2');
     $routes->post('learning/plan/(:num)/topic/([a-f0-9]{32})/(mark|link)', 'Learning::changePlan/$1/$3/$2');

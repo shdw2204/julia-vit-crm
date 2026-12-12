@@ -256,8 +256,10 @@ http_group=0
 
 # Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
+plan_rows_migration=app/Database/Migrations/2026-01-01-000032_CreateLearningPlanLessons.php
 link_migration=app/Database/Migrations/2026-01-01-000031_AddHomeworkMaterialUrl.php
 mv "$link_migration" "$scratch/031.php"
+mv "$plan_rows_migration" "$scratch/032.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
 progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
@@ -362,6 +364,7 @@ sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,statu
 snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox,feedback_threads,feedback_messages,feedback_history'
 before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
+mv "$scratch/032.php" "$plan_rows_migration"
 mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
@@ -372,7 +375,9 @@ for trial in {1..30}; do
     if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
     sleep .2
 done
+before_plan_lessons=$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/learning.py >> "$raw" 2>&1
+[[ "$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")" == "$before_plan_lessons" ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_links' -BN "$db_name")" == 4 ]]
@@ -468,6 +473,7 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 
 # Independent populated 023 to 024 upgrade.
 mv "$link_migration" "$scratch/031.php"
+mv "$plan_rows_migration" "$scratch/032.php"
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
@@ -559,6 +565,7 @@ echo 'OK: migrations 029–030 preserve populated finance and calendar history a
 sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
     VALUES (1,'Legacy 030','Preserve description','',JSON_ARRAY(),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
 mv "$scratch/031.php" "$link_migration"
+mv "$scratch/032.php" "$plan_rows_migration"
 migrate
 [[ "$(sql "SELECT COUNT(*) FROM homework_assignments WHERE title='Legacy 030' AND description='Preserve description' AND material_url IS NULL" -BN "$db_name")" == 1 ]]
 echo 'OK: migration 031 preserves existing homework with a NULL material URL.' >> "$raw"

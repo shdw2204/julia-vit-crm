@@ -8,9 +8,10 @@ $filters = array_filter(['status'=>$status, 'group'=>$groupId, 'student'=>$stude
 $url = static fn ($date, string $view): string => site_url($path) . '?' . http_build_query([
     'week'=>$date->format('Y-m-d'), 'view'=>$view,
 ] + $filters);
+$months = [1=>'Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 $period = match ($mode) {
     'day' => $from->format('d.m.Y'),
-    'month' => $month->format('m.Y'),
+    'month' => $months[(int) $month->format('n')] . ' ' . $month->format('Y'),
     default => $from->format('d.m') . ' – ' . $to->modify('-1 day')->format('d.m.Y'),
 };
 $previous = match ($mode) {
@@ -56,23 +57,23 @@ $dayNames = [1=>'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 $create = static fn ($start, $end): string => site_url($path . '/create') . '?' . http_build_query([
     'starts_at'=>$start, 'ends_at'=>$end,
 ]);
-$event = static function (array $item, bool $canDrag, int $lanes = 1) use ($path, $settings): void {
+$event = static function (array $item, bool $timed, int $lanes = 1, bool $monthDrag = false) use ($path, $settings): void {
     ['entry'=>$entry, 'start'=>$start, 'end'=>$end, 'top'=>$top, 'bottom'=>$bottom] = $item;
     $kind = $entry['type'] === 'lesson' ? ($entry['group_id'] ? 'group' : 'individual') : 'block';
-    $editable = $canDrag && $entry['type'] === 'lesson' && $entry['series_id'] === null
+    $editable = ($timed || $monthDrag) && $entry['type'] === 'lesson' && $entry['series_id'] === null
         && $entry['status'] === 'scheduled';
     $label = $start->format($settings['time_format']) . '–' . $end->format($settings['time_format']);
     ?>
     <a data-drawer-link class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
         href="<?= site_url($path . '/' . (int) $entry['id']) ?>"
-        <?php if ($canDrag): ?>
+        <?php if ($timed): ?>
         style="--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
         <?php endif; ?>
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
         <strong><?= esc($entry['title']) ?></strong>
         <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
-        <?php if ($editable): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
+        <?php if ($editable && $timed): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
         <?php if ($entry['status'] !== 'scheduled'): ?><small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small><?php endif; ?>
     </a>
     <?php
@@ -124,14 +125,40 @@ $event = static function (array $item, bool $canDrag, int $lanes = 1) use ($path
     <?php if ($mode === 'week'): ?>
         <div class="view-options schedule-quick" hidden><button type="button" aria-pressed="true" data-mode="week">Сетка</button><button type="button" aria-pressed="false" data-mode="agenda">Список на неделю</button></div>
     <?php endif; ?>
-    <?php if ($mode === 'month' || $mode === 'agenda'): ?>
-        <div class="schedule-list schedule-<?= $mode ?>">
+    <?php if ($mode === 'month'): ?>
+        <div class="month-viewport" tabindex="0" aria-label="Расписание на месяц">
+            <div class="month-grid schedule-month">
+                <div class="month-heading"><?php foreach ($dayNames as $label): ?><span><?= esc($label) ?></span><?php endforeach; ?></div>
+                <div class="month-dates" style="--weeks:<?= intdiv(count($days), 7) ?>">
+                <?php foreach ($days as $data): ?>
+                    <?php
+                    $day = $data['date'];
+                    $date = $day->format('Y-m-d');
+                    $classes = ($day->format('m') !== $month->format('m') ? 'month-other ' : '')
+                        . ($date === $now->format('Y-m-d') ? 'schedule-today' : '');
+                    ?>
+                    <section class="<?= $classes ?>" data-month-date="<?= $date ?>" aria-label="<?= $day->format('d.m.Y') ?>">
+                        <h3>
+                            <a href="<?= esc($url($day,'day'),'attr') ?>"><?= $day->format('j') ?></a>
+                            <a data-drawer-link class="month-create" href="<?= esc($create($date . 'T09:00', $date . 'T09:30'),'attr') ?>"
+                               aria-label="Добавить занятие <?= $day->format('d.m.Y') ?>">+</a>
+                        </h3>
+                        <div class="month-events"><?php foreach ([...$data['allDay'], ...$data['timed']] as $item) { $event($item, false, 1, true); } ?></div>
+                        <a data-drawer-link class="month-empty" tabindex="-1" aria-hidden="true"
+                           href="<?= esc($create($date . 'T09:00', $date . 'T09:30'),'attr') ?>"></a>
+                    </section>
+                <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    <?php elseif ($mode === 'agenda'): ?>
+        <div class="schedule-list schedule-agenda">
             <?php foreach ($days as $data): ?>
                 <?php $day = $data['date']; ?>
                 <section class="<?= $day->format('Y-m-d') === $now->format('Y-m-d') ? 'schedule-today' : '' ?>">
                     <h3><a href="<?= esc($url($day,'day'),'attr') ?>"><?= $dayNames[(int) $day->format('N')] ?> <?= $day->format('d.m') ?></a></h3>
                     <?php foreach ([...$data['allDay'], ...$data['timed']] as $item) { $event($item, false); } ?>
-                    <?php if ($mode === 'agenda' && !$data['allDay'] && !$data['timed']): ?><p class="muted">Свободно</p><?php endif; ?>
+                    <?php if (!$data['allDay'] && !$data['timed']): ?><p class="muted">Свободно</p><?php endif; ?>
                 </section>
             <?php endforeach; ?>
         </div>

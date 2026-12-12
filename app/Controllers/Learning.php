@@ -8,6 +8,7 @@ use App\Libraries\Calendar\Schedule;
 use App\Libraries\ListPage;
 use App\Libraries\Learning\LearningAssignments;
 use App\Libraries\Learning\LearningPrograms;
+use App\Libraries\Learning\LearningPlanLessons;
 use App\Libraries\Learning\LearningResources;
 use App\Libraries\Learning\LearningStore;
 use App\Libraries\UserTimeZone;
@@ -202,7 +203,37 @@ final class Learning extends BaseController
         if (! in_array($id, array_map('intval', array_column($otherPlans, 'id')), true)) {
             array_unshift($otherPlans, $plan);
         }
-        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans'));
+        $lessonRows = (new LearningPlanLessons($store))->rows($plan, $teacher);
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows'));
+    }
+
+    public function lessonForm(int $id, ?int $entryId = null): string
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $plans = new LearningAssignments($store);
+        $plan = $plans->find($teacher, true, $id);
+        if ($plan['archived_at'] !== null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $lessons = new LearningPlanLessons($store);
+        $existing = array_column($lessons->rows($plan, true), null, 'id');
+        $row = $entryId === null ? null : ($existing[$entryId] ?? throw PageNotFoundException::forPageNotFound());
+        $available = $row === null ? $lessons->available($plan) : [];
+        $topics = array_filter(array_merge([], ...array_values($plans->tree((int) $plan['version_id']))),
+            static fn (array $node): bool => $node['effective'] && (int) $node['depth'] > 1);
+        $zone = UserTimeZone::forUser($store->db, $teacher);
+        return view('learning/lesson_form', compact('plan', 'row', 'available', 'topics', 'zone'));
+    }
+
+    public function saveLessons(int $id, string $action)
+    {
+        $teacher = $this->identity('teacher');
+        $path = "teacher/learning/plan/$id";
+        return $this->run($path, function () use ($teacher, $id, $action, $path): string {
+            (new LearningPlanLessons(new LearningStore(db_connect())))->change($teacher, $id, $action, $this->request->getPost());
+            return $path;
+        });
     }
 
     public function topic(string $role, int $id, string $key): string

@@ -105,6 +105,55 @@ function enhanceWorkspace() {
         status.addEventListener('change', updateTopics);
         sort.addEventListener('change', updateTopics);
     }
+    const sheet = workspace.querySelector('[data-lesson-sheet]');
+    if (sheet && !sheet.dataset.enhanced) {
+        sheet.dataset.enhanced = 'true';
+        const search = sheet.querySelector('[data-lesson-search]');
+        const status = sheet.querySelector('[data-lesson-filter]');
+        const sort = sheet.querySelector('[data-lesson-sort]');
+        const selectAll = sheet.querySelector('[data-lesson-select-all]');
+        const edit = sheet.querySelector('[data-edit-selected]');
+        const empty = sheet.querySelector('[data-lesson-empty]');
+        const rows = [...sheet.querySelectorAll('[data-lesson-row]')];
+        const checkbox = row => row.querySelector('input[type="checkbox"]');
+        const selected = () => rows.filter(row => checkbox(row)?.checked);
+        function updateSelection() {
+            if (!selectAll) return;
+            const visible = rows.filter(row => !row.hidden);
+            const checked = visible.filter(row => checkbox(row).checked).length;
+            selectAll.checked = checked > 0 && checked === visible.length;
+            selectAll.indeterminate = checked > 0 && !selectAll.checked;
+            selectAll.disabled = visible.length === 0;
+            edit.disabled = selected().length !== 1;
+        }
+        function updateRows() {
+            const query = search.value.toLocaleLowerCase('ru').trim();
+            const ordered = [...rows].sort((a, b) => {
+                const position = Number(a.dataset.position) - Number(b.dataset.position);
+                return sort.value === 'date' ? a.dataset.date.localeCompare(b.dataset.date) || position : position;
+            });
+            for (const row of ordered) {
+                row.hidden = !row.textContent.toLocaleLowerCase('ru').includes(query)
+                    || (status.value !== '' && row.dataset.status !== status.value);
+                if (row.hidden && checkbox(row)) checkbox(row).checked = false;
+                empty.before(row);
+            }
+            empty.hidden = rows.some(row => !row.hidden);
+            updateSelection();
+        }
+        search.addEventListener('input', updateRows);
+        status.addEventListener('change', updateRows);
+        sort.addEventListener('change', updateRows);
+        selectAll?.addEventListener('change', () => {
+            for (const row of rows.filter(row => !row.hidden)) checkbox(row).checked = selectAll.checked;
+        });
+        sheet.addEventListener('change', updateSelection);
+        if (edit) {
+            edit.hidden = false;
+            edit.disabled = true;
+            edit.addEventListener('click', () => selected()[0]?.querySelector('[data-row-edit]').click());
+        }
+    }
     workspace.querySelector('[data-plan-switch]')?.addEventListener('change', event => location.assign(event.target.value));
     const options = workspace.querySelector('.view-options');
     if (options) {
@@ -131,16 +180,19 @@ workspace.addEventListener('dragstart', event => {
     event.dataTransfer.setData('text/plain', link.textContent.trim());
 });
 workspace.addEventListener('dragover', event => {
-    if (!scheduledDrag || !event.target.closest('[data-calendar-start]')) return;
+    if (!scheduledDrag || !event.target.closest('[data-calendar-start], [data-month-date]')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
 });
 workspace.addEventListener('drop', event => {
-    const slot = event.target.closest('[data-calendar-start]');
+    const slot = event.target.closest('[data-calendar-start], [data-month-date]');
     if (!scheduledDrag || !slot) return;
     event.preventDefault();
     const url = new URL(scheduledDrag.href);
-    const start = resizeEvent ? scheduledDrag.dataset.eventStart : slot.dataset.calendarStart;
+    const proposedStart = slot.dataset.calendarStart
+        || slot.dataset.monthDate + scheduledDrag.dataset.eventStart.slice(10);
+    if (resizeEvent && !slot.dataset.calendarStart) return;
+    const start = resizeEvent ? scheduledDrag.dataset.eventStart : proposedStart;
     const end = resizeEvent ? slot.dataset.calendarStart
         : new Date(Date.parse(start + ':00Z') + Number(scheduledDrag.dataset.eventMinutes) * 60_000).toISOString().slice(0, 16);
     if (end <= start) return;

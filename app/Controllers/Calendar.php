@@ -49,7 +49,7 @@ class Calendar extends BaseController
             }
         }
         $mode = $this->request->getGet('view');
-        $mode = in_array($mode, ['day', 'month', 'agenda'], true) ? $mode : 'week';
+        $mode = in_array($mode, ['day', 'week', 'month', 'agenda'], true) ? $mode : (is_string($requested) ? 'week' : 'month');
         $month = $selected->modify('first day of this month');
         [$from, $to] = match ($mode) {
             'day' => [$selected, $selected->modify('+1 day')],
