@@ -103,6 +103,8 @@ def verify_drawers(page, context):
     panel.get_by_role('button', name='Найти ученика').click()
     panel.locator('select[name=student_id] option', has_text='DrawerFixture Ученик').wait_for(state='attached')
     assert panel.locator('[name=exam_year]').input_value() == '2031' and page.url == preparations
+    page.locator('dialog.workspace-editor[open]:not([aria-busy])').wait_for()
+    panel.locator('[data-drawer-picker] input[name=q]').focus()
     page.keyboard.press('Escape')
     panel.get_by_role('button', name='Закрыть без сохранения', exact=True).click()
 

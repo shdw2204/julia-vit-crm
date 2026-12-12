@@ -143,7 +143,7 @@
         });
         beforeReplace();
         workspace.replaceChildren(...result.main.childNodes);
-        for (const selector of ['.profile-link', '.bell']) {
+        for (const selector of ['.profile-link', '.bell', '.brand', '.sidebar-footer']) {
             const current = document.querySelector(selector);
             const next = result.page.querySelector(selector);
             if (current && next) current.replaceWith(next);
@@ -526,6 +526,11 @@
             event.preventDefault();
             requestClose();
         });
+        dialog.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.isComposing || confirmation.open) return;
+            event.preventDefault();
+            requestClose();
+        }, true);
         dialog.addEventListener('click', event => {
             if (event.target !== dialog) return;
             const rect = dialog.getBoundingClientRect();
