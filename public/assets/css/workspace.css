@@ -942,3 +942,17 @@ a.reference-plan-select,.reference-plan-select > summary {
     .reference-shell .lesson-sheet-tools .sheet-search { margin-inline-start:0; }
 }
 html[data-theme=dark] .reference-shell .sidebar .nav-link[aria-current] { color:var(--text); }
+.reference-shell .schedule-grid:not(.agenda-mode) { overflow:visible; }
+.reference-shell .schedule-scale span { padding-inline:0; white-space:nowrap; }
+.reference-shell .schedule-head section { padding-block:10px 11px; }
+.reference-shell .lesson-sheet-scroll tbody :is(td,th) { padding-block:4px; }
+.reference-shell .lesson-sheet-scroll thead th { white-space:nowrap; }
+.reference-shell .lesson-sheet-scroll td:nth-child(4),
+.reference-shell .lesson-sheet-scroll .sheet-filters label { white-space:nowrap; }
+.reference-shell .sheet-col-number { width:73px; }
+.reference-shell .lesson-sheet-scroll .sheet-topic { display:block; }
+.sheet-comment:not([open]) > form,.sheet-comment-mobile { display:none; }
+@media(max-width:680px) {
+    .sheet-comment { display:none; }
+    .sheet-comment-mobile { display:inline; }
+}

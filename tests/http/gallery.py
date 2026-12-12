@@ -478,7 +478,7 @@ with sync_playwright() as pw:
             sheet.locator('.sheet-comment summary', has_text='Комментарий изменён в ячейке').wait_for()
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
 
-            page.goto(root + 'teacher/calendar?week=2026-12-09')
+            page.goto(root + 'teacher/calendar?week=2030-01-09')
             filter_target = page.locator('[name=target]')
             sample = filter_target.locator('optgroup[label="Ученики"] option').first.get_attribute('value')
             with page.expect_navigation():
@@ -498,9 +498,9 @@ with sync_playwright() as pw:
 
             measurements = {}
             references = [
-                ('calendar', 'teacher/calendar?week=2026-12-09', 1920, 917, {
+                ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
-                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2026-12-07T08:00"]',
+                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2030-01-07T08:00"]',
                     'lesson':'.schedule-event[aria-label="Контрольный слот 0"]'
                 }),
                 ('plan', teacher_plan, 1919, 917, {
@@ -512,6 +512,7 @@ with sync_playwright() as pw:
             for name, route, width, height, selectors in references:
                 page.set_viewport_size(dict(width=width, height=height))
                 page.goto(root + route)
+                page.reload()
                 page.locator(selectors['toolbar']).wait_for()
                 page.evaluate('document.fonts.ready')
                 page.mouse.move(0,0)
@@ -520,6 +521,43 @@ with sync_playwright() as pw:
                 measurements[name]['viewport'] = [width,height]
                 page.screenshot(path=out / f'reference-{name}.png', animations='disabled')
             (out / 'reference-geometry.json').write_text(json.dumps(measurements, indent=2))
+
+            page.goto(root + teacher_plan)
+            page.get_by_role('link', name='Сгенерировать', exact=True).click()
+            generator = page.locator('dialog.workspace-editor[open]')
+            generator.locator('[name=from]').fill('2031-02-03')
+            generator.locator('[name=through]').fill('2031-02-03')
+            generator.get_by_text('Дополнительные занятия', exact=True).click()
+            generator.locator('[name=add_to_calendar]').check()
+            generator.get_by_role('button', name='Предварительный просмотр', exact=True).click()
+            preview = page.locator('dialog.workspace-editor[open]').filter(has_text='Проверить изменения учебного плана')
+            preview.get_by_text('Новое занятие в календаре', exact=False).wait_for()
+            ticket = preview.locator('[name=preview_ticket]').get_attribute('value')
+            calendar_path = 'teacher/calendar?week=2031-02-03&view=week'
+            assert 'Audit linked topic' not in request(teacher, calendar_path)[0]
+            page.screenshot(path=out / 'reference-plan-preview.png', animations='disabled')
+            preview.get_by_role('button', name='Подтвердить', exact=True).click()
+            page.locator('[data-lesson-row] .sheet-topic', has_text='Audit linked topic · 30 мин').wait_for()
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            plan_html = request(teacher, teacher_plan)[0]
+            post(teacher, teacher_plan+'/generate/apply', plan_html, {'preview_ticket':ticket})
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+
+            form_url = teacher_plan + '/generate'
+            edit_form = request(teacher, form_url)[0]
+            key = re.search(r'name="topics\[([a-f0-9]{32})\]\[minimum\]"', edit_form)[1]
+            recalc_body, _ = post(teacher, form_url+'/preview', edit_form, {
+                'mode':'recalculate','from':'2031-02-03','through':'2031-02-03','reserve':'10','split':'1',
+                f'topics[{key}][minimum]':'45',f'topics[{key}][desired]':'45',
+            }, status=200)
+            assert 'Audit linked topic · 45 мин' in ' '.join(recalc_body.split())
+            new_ticket = re.search(r'name="preview_ticket" value="([^"]+)"', recalc_body)[1]
+            post(teacher, form_url+'/apply', recalc_body, {'preview_ticket':new_ticket})
+            assert '45 мин' in request(teacher, teacher_plan)[0]
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            request(learner, form_url, 302)
+            print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
+
 
 
         if role == 'student':

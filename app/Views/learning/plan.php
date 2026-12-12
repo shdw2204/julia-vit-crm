@@ -58,10 +58,14 @@ $collect();
                     <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
                 <?php endforeach; ?>
                 <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+                <?php if ($plan['archived_at'] === null): ?>
+                    <a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a>
+                    <a data-drawer-link href="<?= site_url($path . '/generate') ?>?mode=recalculate">Пересчитать занятия</a>
+                <?php endif; ?>
             </div>
         </details>
         <?php if ($plan['archived_at'] === null): ?>
-            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить программу</a>
+            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url($path . '/generate') ?>">Сгенерировать</a>
         <?php endif; ?>
     </div>
     <div class="reference-plan-overview" aria-label="Сводка плана">
@@ -209,7 +213,7 @@ $collect();
         <ul><?php foreach ($events as $event): ?>
             <?php $after = json_decode($event['after_state'],true);
             $actions = ['assigned'=>'Назначена программа','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
-                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана'];
+                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
             ?>
             <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
                 <?php if (! empty($after['title'])): ?> · <?= esc($after['title']) ?><?php endif; ?>

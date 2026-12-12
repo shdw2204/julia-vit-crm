@@ -257,12 +257,16 @@ sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_a
     WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
 sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_at,ends_at,status)
     SELECT p.created_by,'lesson',CONCAT('Контрольный слот ',d.day_offset),p.id,
-        '2026-12-09 13:00:00'+INTERVAL d.day_offset DAY,
-        '2026-12-09 14:30:00'+INTERVAL d.day_offset DAY,'scheduled'
+        '2030-01-09 13:00:00'+INTERVAL d.day_offset DAY,
+        '2030-01-09 14:30:00'+INTERVAL d.day_offset DAY,'scheduled'
     FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
     JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
     CROSS JOIN (SELECT 0 AS day_offset UNION ALL SELECT 5 UNION ALL SELECT 7 UNION ALL SELECT 12) d
     WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,active,timezone)
+    VALUES (1,1,'09:00','19:00',1,'Europe/Moscow'),(1,2,'09:00','19:00',1,'Europe/Moscow'),
+        (1,3,'11:00','19:00',1,'Europe/Moscow'),(1,4,'09:00','19:00',1,'Europe/Moscow'),
+        (1,5,'09:00','19:00',1,'Europe/Moscow');" "$db_name" >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1
@@ -274,8 +278,10 @@ http_group=0
 # Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
 plan_rows_migration=app/Database/Migrations/2026-01-01-000032_CreateLearningPlanLessons.php
+generation_migration=app/Database/Migrations/2026-01-01-000033_AddLearningPlanGeneration.php
 link_migration=app/Database/Migrations/2026-01-01-000031_AddHomeworkMaterialUrl.php
 mv "$link_migration" "$scratch/031.php"
+mv "$generation_migration" "$scratch/033.php"
 mv "$plan_rows_migration" "$scratch/032.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
@@ -382,6 +388,7 @@ snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,
 before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
 mv "$scratch/032.php" "$plan_rows_migration"
+mv "$scratch/033.php" "$generation_migration"
 mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
@@ -490,6 +497,7 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 
 # Independent populated 023 to 024 upgrade.
 mv "$link_migration" "$scratch/031.php"
+mv "$generation_migration" "$scratch/033.php"
 mv "$plan_rows_migration" "$scratch/032.php"
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
@@ -583,6 +591,7 @@ sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions
     VALUES (1,'Legacy 030','Preserve description','',JSON_ARRAY(),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
 mv "$scratch/031.php" "$link_migration"
 mv "$scratch/032.php" "$plan_rows_migration"
+mv "$scratch/033.php" "$generation_migration"
 migrate
 [[ "$(sql "SELECT COUNT(*) FROM homework_assignments WHERE title='Legacy 030' AND description='Preserve description' AND material_url IS NULL" -BN "$db_name")" == 1 ]]
 echo 'OK: migration 031 preserves existing homework with a NULL material URL.' >> "$raw"

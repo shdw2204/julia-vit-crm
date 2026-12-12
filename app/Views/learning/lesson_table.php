@@ -42,6 +42,7 @@ $removeForm = 'plan-lesson-remove';
                 $start = Schedule::fromUtc($entry['starts_at'], $zone);
                 $end = Schedule::fromUtc($entry['ends_at'], $zone);
                 $topic = $topics[$entry['node_key'] ?? ''] ?? null;
+                $allocated = json_decode($entry['topic_minutes'] ?? 'null',true) ?? [];
                 ?>
                 <tr data-lesson-row data-position="<?= (int) $entry['position'] ?>" data-date="<?= esc($entry['starts_at'],'attr') ?>" data-status="<?= esc($entry['status'],'attr') ?>">
                     <th scope="row">
@@ -53,7 +54,13 @@ $removeForm = 'plan-lesson-remove';
                     <td><?= $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое' ?></td>
                     <td><?= esc(($topic['section_title'] ?? '') ?: '—') ?></td>
                     <td>
-                        <?php if ($topic !== null): ?><a data-drawer-link href="<?= site_url($path . '/topic/' . $topic['node_key']) ?>"><?= esc($topic['title']) ?></a>
+                        <?php if ($allocated !== []): ?>
+                            <?php foreach ($allocated as $part): ?>
+                                <?php if ($partTopic = $topics[$part['node']] ?? null): ?>
+                                    <a class="sheet-topic" data-drawer-link href="<?= site_url($path . '/topic/' . $partTopic['node_key']) ?>"><?= esc($partTopic['title']) ?> · <?= (int) $part['minutes'] ?> мин</a>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php elseif ($topic !== null): ?><a data-drawer-link href="<?= site_url($path . '/topic/' . $topic['node_key']) ?>"><?= esc($topic['title']) ?></a>
                         <?php else: ?><?= esc($entry['title'] ?? '—') ?><?php endif; ?>
                         <?php if ($editable): ?><small><a data-row-edit data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>">Изменить строку</a></small><?php endif; ?>
                     </td>
@@ -72,6 +79,7 @@ $removeForm = 'plan-lesson-remove';
                                     <p role="alert" hidden></p>
                                 </form>
                             </details>
+                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><?= esc($entry['teacher_comment'] ?: '—') ?></a>
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td>

@@ -10,6 +10,7 @@ use App\Libraries\Learning\LearningAssignments;
 use App\Libraries\Learning\LearningPrograms;
 use App\Libraries\Learning\LearningPlanLessons;
 use App\Libraries\Learning\LearningResources;
+use App\Libraries\Learning\PlanGeneration;
 use App\Libraries\Learning\LearningStore;
 use App\Libraries\UserTimeZone;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -207,6 +208,59 @@ final class Learning extends BaseController
         $lessonRows = $lessons->rows($plan, $teacher);
         $referenceShell = $teacher;
         return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows','referenceShell'));
+    }
+
+    public function generationForm(int $id): string
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $plan = (new LearningAssignments($store))->find($teacher,true,$id);
+        if ($plan['archived_at'] !== null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $zone = UserTimeZone::forUser($store->db,$teacher);
+        $topics = (new PlanGeneration($store,$zone))->topics($plan);
+        $today = new DateTimeImmutable('today',$zone);
+
+        return view('learning/generate',compact('plan','zone','topics','today') + ['proposal'=>null]);
+    }
+
+    public function generationPreview(int $id)
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $plan = (new LearningAssignments($store))->find($teacher,true,$id);
+        $zone = UserTimeZone::forUser($store->db,$teacher);
+        $input = $this->request->getPost();
+        try {
+            $proposal = (new PlanGeneration($store,$zone))->preview($plan,$input);
+        } catch (DomainException $error) {
+            return redirect()->to(site_url("teacher/learning/plan/$id/generate"),303)->withInput()->with('error',$error->getMessage());
+        }
+        $ticket = bin2hex(random_bytes(24));
+        session()->set('plan_generation_preview', ['ticket'=>$ticket, 'until'=>time() + 900,
+            'teacher'=>$teacher,'plan'=>$id,'input'=>$input,'proposal'=>$proposal]);
+
+        return view('learning/generate',compact('plan','zone','proposal','ticket'));
+    }
+
+    public function generate(int $id)
+    {
+        $teacher = $this->identity('teacher');
+        $path = "teacher/learning/plan/$id";
+        return $this->run($path, function () use ($id,$teacher,$path): string {
+            $preview = session('plan_generation_preview');
+            $ticket = $this->request->getPost('preview_ticket');
+            if (! is_string($ticket) || ! is_array($preview) || $preview['plan'] !== $id || $preview['teacher'] !== $teacher
+                || $preview['until'] < time() || ! hash_equals($preview['ticket'],$ticket)) {
+                throw new DomainException('Откройте предварительный просмотр ещё раз.');
+            }
+            $store = new LearningStore(db_connect());
+            $zone = UserTimeZone::forUser($store->db,$teacher);
+            (new PlanGeneration($store,$zone))->apply($teacher,$id,$preview['input'],$preview['proposal']);
+            session()->remove('plan_generation_preview');
+            return $path;
+        });
     }
 
     public function lessonForm(int $id, ?int $entryId = null): string

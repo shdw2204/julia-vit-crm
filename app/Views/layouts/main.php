@@ -31,7 +31,8 @@ $href = static fn ($key) => site_url(match ($key) {
 });
 $referenceShell = $teacher && ($referenceShell ?? false);
 $allLinks = $workspace + $study + $manage;
-$referenceLinks = array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip(['home','calendar','students','groups','learning','finance','feedback']));
+$referenceOrder = ['home','calendar','students','groups','learning','finance','feedback'];
+$referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip($referenceOrder)));
 ?>
 <head>
     <meta charset="utf-8">

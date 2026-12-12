@@ -42,11 +42,18 @@ final class LearningPlanLessons
 
     public function rows(array $plan, bool $teacher): array
     {
-        $fields = 'r.position,r.node_key' . ($teacher ? ',r.teacher_comment' : '');
+        $fields = 'r.position,r.node_key,r.generated,r.topic_minutes' . ($teacher ? ',r.teacher_comment' : '');
         return $this->calendar($plan, $teacher)->select($fields)
             ->join('learning_plan_lessons r', 'r.entry_id=e.id')
             ->where('r.assignment_id', (int) $plan['id'])->orderBy('r.position')->orderBy('e.id')
             ->get()->getResultArray();
+    }
+
+    public function futureSlots(array $plan, string $from, string $through): array
+    {
+        return $this->calendar($plan, true)->where('e.status', 'scheduled')
+            ->where('e.starts_at >=', $from)->where('e.ends_at <=', $through)
+            ->orderBy('e.starts_at')->orderBy('e.id')->get(self::LIMIT)->getResultArray();
     }
 
     public function available(array $plan): array
@@ -73,6 +80,7 @@ final class LearningPlanLessons
                 $stored['assignment_id'] = (int) $stored['assignment_id'];
                 $stored['entry_id'] = (int) $stored['entry_id'];
                 $stored['position'] = (int) $stored['position'];
+                $stored['generated'] = (int) $stored['generated'];
             }
             unset($stored);
             $before = array_column($rows, null, 'entry_id');
@@ -113,6 +121,13 @@ final class LearningPlanLessons
                 $position = $editing ? LearningStore::number($input['position'] ?? null, 1, count($before)) : count($before) + 1;
                 $row = ['assignment_id'=>$id, 'entry_id'=>$entryId, 'position'=>$position, 'node_key'=>$node ?: null,
                     'teacher_comment'=>LearningStore::text($input['teacher_comment'] ?? null, 500)];
+                if ($editing) {
+                    $sameTopic = ($before[$entryId]['node_key'] ?? '') === $node;
+                    $row['topic_minutes'] = $sameTopic ? $before[$entryId]['topic_minutes'] : null;
+                    $row['generated'] = ($input['keep_automatic'] ?? '') === '1' && $row['topic_minutes'] !== null ? 1 : 0;
+                } else {
+                    $row += ['generated'=>0, 'topic_minutes'=>null];
+                }
                 unset($after[$entryId]);
                 $after = array_slice($after, 0, $position - 1, true) + [$entryId=>$row] + array_slice($after, $position - 1, null, true);
             }
@@ -135,7 +150,7 @@ final class LearningPlanLessons
                     $this->store->insert('learning_plan_lessons', $row);
                 } elseif ($before[$entryId] !== $row) {
                     $this->store->update('learning_plan_lessons', ['assignment_id'=>$id, 'entry_id'=>$entryId],
-                        array_intersect_key($row, array_flip(['position', 'node_key', 'teacher_comment'])));
+                        array_intersect_key($row, array_flip(['position', 'node_key', 'teacher_comment', 'generated', 'topic_minutes'])));
                 }
             }
             $this->store->update('learning_assignments', ['id'=>$id], ['revision'=>(int) $plan['revision'] + 1]);
