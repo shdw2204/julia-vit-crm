@@ -45,6 +45,7 @@ $href = static fn ($key) => site_url(match ($key) {
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
     <?= $this->renderSection('styles') ?>
     <link rel="stylesheet" id="workspace-style" href="<?= base_url('assets/css/workspace.css') ?>">
+    <script src="<?= base_url('assets/js/workspace-theme.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
 </head>
@@ -81,6 +82,7 @@ $href = static fn ($key) => site_url(match ($key) {
             <h1><?= esc($pageTitle ?? $branding['crm_name']) ?></h1>
             <button type="button" class="search-open" aria-label="Поиск по разделам"><?= $icon('search') ?><span>Поиск по разделам</span><kbd>Ctrl K</kbd></button>
             <a class="icon-btn bell" href="<?= site_url('notifications') ?>" aria-label="Уведомления, непрочитанных <?= $unread ?>"><?= $icon('notifications') ?><?php if ($unread): ?><b><?= $unread ?></b><?php endif; ?></a>
+            <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Тёмная тема" aria-pressed="false" hidden>◐</button>
             <a class="profile-link" href="<?= site_url('settings/profile') ?>" aria-label="Профиль">
                 <?php if (! empty($personal['avatar'])): ?><img class="avatar" src="<?= site_url('settings/avatar') ?>" alt="">
                 <?php else: ?><span class="avatar"><?= esc(mb_strtoupper(mb_substr($name,0,1))) ?></span><?php endif; ?>

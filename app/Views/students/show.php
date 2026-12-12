@@ -2,6 +2,13 @@
 <?= $this->section('content') ?>
 <?php if(!empty($success)): ?><div class="notice success"><?= esc($success) ?></div><?php endif; ?>
 <?php if(!empty($error)): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
+
+<div class="reference-directory">
+    <aside class="card reference-directory-nav">
+        <?= view('layouts/context_directory', ['items'=>$directory,'current'=>(int) $student['id'],
+            'label'=>'Ученики','path'=>'teacher/students']) ?>
+    </aside>
+    <div class="reference-directory-content">
 <div class="page-head panel identity"><div>
 <span class="avatar monogram" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,1))) ?></span><a class="small-link" href="<?= site_url('teacher/students') ?>">← Все ученики</a><h2><?= esc($student['full_name']) ?></h2><p class="muted">Карточка ученика #<?= (int)$student['id'] ?></p></div><div class="head-actions"><?php if($student['status']==='active'): ?><a data-drawer-link class="button secondary" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>">Редактировать</a>
 <details class="action-menu"><summary>Действия с карточкой</summary><div class="action-menu-items"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>
@@ -59,4 +66,6 @@
 <?= view('layouts/list_page', ['pager'=>$historyPage, 'path'=>'teacher/students/'.(int)$student['id'],
     'pageKey'=>'history','filters'=>['notes'=>$notePage->number, 'preparations'=>$prepPage->number]]) ?>
 </details></div>
+</div>
+</div>
 <?= $this->endSection() ?>

@@ -31,6 +31,7 @@ $collect();
         <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
         <?php if ($teacher): ?>
             <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+            <?php if ($plan['archived_at'] === null): ?><a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a><?php endif; ?>
         <?php endif; ?>
     </nav>
     <div class="page-head">
@@ -94,7 +95,7 @@ $collect();
             <?php foreach ($rows as $node): ?>
                 <?php $status = $node['status'] ?? 'pending'; ?>
                 <tr data-topic-row data-topic-name="<?= esc($node['title'],'attr') ?>" data-topic-status="<?= esc($status,'attr') ?>" data-topic-due="<?= esc($node['due_date'] ?? '','attr') ?>">
-                    <th scope="row"><a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a>
+                    <th scope="row"><a data-drawer-link href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a>
                         <?php if ($node['priority'] === 'high'): ?><small>Высокий приоритет</small><?php endif; ?>
                     </th>
                     <td><?= esc($node['section_title'] ?: '—') ?></td>

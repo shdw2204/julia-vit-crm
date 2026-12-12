@@ -74,6 +74,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('learning', 'Learning::library');
     $routes->post('learning/create', 'Learning::create');
     $routes->get('learning/program/(:num)', 'Learning::program/$1');
+    $routes->get('learning/program/(:num)/assign', 'Learning::assignmentForm/$1');
     $routes->post('learning/program/(:num)/(metadata|draft|publish|archive|copy|node|assign)', 'Learning::changeProgram/$1/$2');
     $routes->get('learning/program/(:num)/file/(:num)', 'Learning::previewFile/$1/$2');
     $routes->get('learning/plans', 'Learning::plans/teacher');

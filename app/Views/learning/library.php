@@ -15,6 +15,9 @@
             <h3><a href="<?= site_url('teacher/learning/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
             <p><?= esc($row['subject'] . ' · ' . $row['direction']) ?> · версия <?= (int) $row['number'] ?>
                 · <?= $row['archived_at'] !== null ? 'Архив' : ($row['published_at'] === null ? 'Черновик' : 'Опубликована') ?></p>
+            <?php if ($row['archived_at'] === null && $row['published_at'] !== null): ?>
+                <a data-drawer-link class="small-link" href="<?= site_url('teacher/learning/program/' . (int) $row['id'] . '/assign') ?>">Назначить план</a>
+            <?php endif; ?>
         </article>
     <?php endforeach; ?>
     </div>

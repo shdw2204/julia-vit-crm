@@ -122,9 +122,14 @@ class Students extends BaseController
             ->where('h.student_id', $id)->orderBy('h.created_at', 'DESC')->orderBy('h.id', 'DESC')
             ->get($historyPage->limit(), $historyPage->offset())->getResultArray();
 
+        $directory = $db->table('students')->select('id, full_name AS name, status')
+            ->where('created_by', (int) session('user_id'))->where('status','active')->where('id !=',$id)
+            ->orderBy('full_name')->orderBy('id')->get(18)->getResultArray();
+        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status']]);
+
         return view('students/show', [
             'pageTitle' => $student['full_name'],
-            'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
+            'directory' => $directory, 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
             'notePage' => $notePage, 'prepPage' => $prepPage,
             'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
             'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],

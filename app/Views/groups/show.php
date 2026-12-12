@@ -9,6 +9,13 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
 ?>
 <?= $this->include('groups/messages') ?>
 <a class="small-link" href="<?= site_url('teacher/groups') ?>">← Все группы</a>
+
+<div class="reference-directory">
+    <aside class="card reference-directory-nav">
+        <?= view('layouts/context_directory', ['items'=>$directory,'current'=>(int) $group['id'],
+            'label'=>'Группы','path'=>'teacher/groups']) ?>
+    </aside>
+    <div class="reference-directory-content">
 <section class="panel identity">
     <div class="page-head">
         <div>
@@ -85,5 +92,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         <a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
     <?php endif; ?>
 </details>
+</div>
+</div>
 </div>
 <?= $this->endSection() ?>

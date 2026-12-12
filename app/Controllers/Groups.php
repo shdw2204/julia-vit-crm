@@ -88,7 +88,10 @@ final class Groups extends BaseController
         $targetPage = new ListPage($this->request->getGet('dest'), 20);
         $destinations = $targetPage->take($targets->orderBy('g.name')->orderBy('g.id')
             ->get($targetPage->limit(), $targetPage->offset())->getResultArray());
-        return view('groups/show', compact('group','members','pager','pick','q','candidates','destinations','targetPage')
+        $directory = $this->groups()->where('g.id !=',$id)->whereIn('g.status',['forming','active'])
+            ->orderBy('g.name')->orderBy('g.id')->get(18)->getResultArray();
+        array_unshift($directory, $group);
+        return view('groups/show', compact('group','members','pager','pick','q','candidates','destinations','targetPage','directory')
             + ['states'=>self::STATES, 'pageTitle'=>'Группы']);
     }
 

@@ -31,7 +31,8 @@ routes = [
         'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'finance/tariffs', 'finance/corrections', 'homework', 'homework/create',
         'progress', 'progress/create', 'feedback', 'feedback/create', 'analytics', 'accounts'
-    )] + [group, group+'/edit']),
+    )] + [group, group+'/edit', plan.replace('student/', 'teacher/', 1),
+           'teacher/calendar?view=day', 'teacher/calendar?view=month']),
     ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework', work]),
     ('student', student, shared + ['student/'+part for part in (
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
@@ -166,7 +167,10 @@ def verify_drawers(page, context):
     panel.wait_for(state='hidden')
     page.goto(root + 'teacher/calendar?week=2030-01-09&view=day')
     assert page.locator('.schedule-day').count() == 1
-    page.get_by_role('link', name='Месяц', exact=True).click()
+    with page.expect_navigation() as month_response:
+        page.get_by_role('link', name='Месяц', exact=True).click()
+    assert month_response.value.ok and 'view=month' in page.url
+    page.locator('.schedule-month section').first.wait_for()
     assert page.locator('.schedule-month section').count() >= 28
 
 
@@ -271,13 +275,20 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('#finder', state='hidden')
                     page.wait_for_selector('.search-open:focus')
+                if path in ('teacher/calendar', plan) and width == 1280:
+                    theme = page.get_by_role('button', name='Тёмная тема')
+                    theme.click()
+                    assert page.locator('html[data-theme=dark]').count() == 1
+                    capture('dark')
+                    theme.click()
+                    assert page.locator('html[data-theme=dark]').count() == 0
                 if path.endswith('/calendar'):
                     page.locator('[data-mode=agenda]').click()
                     assert page.locator('.calendar-week.agenda-mode').count()
                     capture('agenda')
                     page.locator('[data-mode=week]').click()
                 editor = page.locator('dialog.workspace-editor[open]')
-                trigger = page.locator('[data-drawer-link]:visible, button.drawer-trigger:visible').first
+                trigger = page.locator('button.drawer-trigger:visible').first if path == 'teacher/learning' else page.locator('[data-drawer-link]:visible, button.drawer-trigger:visible').first
                 if editor.count() or trigger.count():
                     opened_here = not editor.count()
                     if opened_here:
@@ -330,6 +341,11 @@ with sync_playwright() as pw:
                 page.locator('[data-plan-search]').fill('')
                 assert table.locator('[data-topic-row]:visible').count() > 0
                 page.locator('[data-plan-sort]').select_option('name')
+                table.get_by_role('link').first.click()
+                page.locator('dialog.workspace-editor[open] [data-drawer-preview]').wait_for()
+                assert page.url == root + plan
+                page.keyboard.press('Escape')
+                page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
             if role == 'learner' and path == work:
                 link = page.get_by_role('link', name=re.compile('Открыть материал'))
                 assert link.get_attribute('href') == material
@@ -343,7 +359,7 @@ with sync_playwright() as pw:
                 tab.close()
                 print('OK: published homework material opened in a separate isolated Chromium tab')
             index.append(f'<h2>{role} · {escape(path or "Обзор")}</h2>')
-            for label in ('page','navigation','agenda','drawer','validation','confirmation'):
+            for label in ('page','navigation','agenda','drawer','validation','confirmation','dark'):
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
@@ -408,6 +424,9 @@ picks = [
     ('teacher', 'teacher/groups?q=NoSuchGroup', 'page', 390, 'Пустой результат поиска'),
     ('teacher', 'teacher/preparations', 'drawer', 390, 'Подготовка с поиском ученика'),
     ('teacher', 'teacher/calendar', 'page', 1920, 'Календарь на широком экране'),
+    ('teacher', 'teacher/calendar?view=day', 'page', 390, 'Дневное расписание на телефоне'),
+    ('teacher', 'teacher/calendar?view=month', 'page', 1280, 'Календарь на месяц'),
+    ('teacher', 'teacher/calendar', 'dark', 1280, 'Календарь в тёмной теме'),
     ('teacher', 'teacher/calendar', 'agenda', 768, 'Календарь в режиме списка'),
     ('teacher', 'teacher/calendar', 'drawer', 390, 'Создание занятия'),
     ('teacher', 'teacher/homework', 'drawer', 1280, 'Новое домашнее задание поверх списка'),
@@ -421,6 +440,8 @@ picks = [
     ('student', 'student/calendar', 'page', 390, 'Календарь ученика на телефоне'),
     ('student', 'student/finance/checkout', 'page', 390, 'Предложения и тестовая оплата'),
     ('student', 'notifications/settings', 'drawer', 390, 'Уведомления ученика'),
+    ('teacher', plan.replace('student/', 'teacher/', 1), 'page', 1280, 'Таблица учебного плана преподавателя'),
+    ('learner', plan, 'dark', 1280, 'Учебный план в тёмной теме'),
     ('learner', plan, 'page', 768, 'Учебный план ученика'),
     ('learner', work, 'page', 390, 'Проверенная работа и ссылка на материал'),
 ]

@@ -77,6 +77,20 @@ final class Learning extends BaseController
         return view('learning/program',compact('program','version','published','choices','targets','nodes','files','history','zone'));
     }
 
+    public function assignmentForm(int $id): string
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $programs = new LearningPrograms($store);
+        $program = $programs->program($teacher, $id);
+        $published = $programs->version($id, true);
+        if ($program['archived_at'] !== null || $published === null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $targets = (new LearningAssignments($store))->roster($teacher, $published);
+        return view('learning/assignment', compact('id', 'published', 'targets'));
+    }
+
     public function changeProgram(int $id, string $action)
     {
         $teacher = $this->identity('teacher');

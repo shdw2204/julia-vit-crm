@@ -12,7 +12,7 @@ require __DIR__ . '/form_helpers.php';
 <p class="muted">Часовой пояс дат финансового учёта <?= esc($financeZone->getName()) ?></p>
 
 <?php if ($tab === 'overview'): ?>
-    <div class="finance-grid">
+    <dl class="plan-summary" aria-label="Финансовая сводка">
         <?php foreach ([
             'Получено средств' => Money::label($totals['received']),
             'Заработано за занятия' => Money::label($totals['earned']),
@@ -21,9 +21,9 @@ require __DIR__ . '/form_helpers.php';
             'Стоимость оставшихся занятий' => Money::label($totals['remaining_cents']),
             'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
         ] as $label => $value): ?>
-            <article class="panel finance-tile"><span><?= esc($label) ?></span><strong><?= esc((string) $value) ?></strong></article>
+            <div><dt><?= esc($label) ?></dt><dd><?= esc((string) $value) ?></dd></div>
         <?php endforeach; ?>
-    </div>
+    </dl>
     <?php if (min($totals['received'],$totals['earned']) >= 0 && max($totals['received'],$totals['earned']) > 0): ?>
         <section class="panel cash-chart">
             <h2>Поступления и проведённые занятия</h2>
@@ -34,8 +34,8 @@ require __DIR__ . '/form_helpers.php';
             <?php endforeach; ?>
         </section>
     <?php endif; ?>
-    <section class="panel finance-panel">
-        <h2>Проверка целостности</h2>
+    <details class="panel finance-panel details-panel">
+        <summary>Проверка целостности</summary>
         <?php if ($check === null): ?>
             <p>Результаты сверки пока отсутствуют.</p>
         <?php else: ?>
@@ -47,7 +47,7 @@ require __DIR__ . '/form_helpers.php';
                 <pre><?= esc(json_encode($check['issues'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) ?></pre>
             <?php endif; ?>
         <?php endif; ?>
-    </section>
+    </details>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
         <p class="muted">Здесь регистрируют поступления вручную. Тестовые оплаты Robokassa подтверждает платёжная система.</p>
