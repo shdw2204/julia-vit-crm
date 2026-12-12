@@ -8,6 +8,7 @@ use App\Libraries\Calendar\Schedule;
 $url = $task === null ? 'teacher/homework/create' : 'teacher/homework/' . (int) $task['id'] . '/edit';
 $preparations = (array) old('preparations', json_decode($task['preparation_ids'] ?? '[]', true), false);
 $groups = (array) old('groups', json_decode($task['group_ids'] ?? '[]', true), false);
+$materialUrl = old('material_url', $task['material_url'] ?? '', false);
 $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->format('Y-m-d\TH:i') : '';
 ?>
 <section class="panel homework-screen">
@@ -20,6 +21,10 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
         <p><label>Название <input name="title" maxlength="180" required value="<?= esc((string) old('title', $task['title'] ?? '', false), 'attr') ?>"></label></p>
         <p><label>Описание <textarea name="description" rows="3" maxlength="4000" required><?= esc((string) old('description', $task['description'] ?? '', false)) ?></textarea></label></p>
         <p><label>Подробные инструкции <textarea name="instructions" rows="6" maxlength="12000"><?= esc((string) old('instructions', $task['instructions'] ?? '', false)) ?></textarea></label></p>
+        <p><label>Ссылка на материал
+            <input type="url" name="material_url" maxlength="4096" placeholder="https://…"
+                value="<?= esc(is_string($materialUrl) ? $materialUrl : '', 'attr') ?>">
+        </label></p>
         <p><label>Срок выполнения (<?= esc($zone->getName()) ?>)
             <input name="due" type="datetime-local" value="<?= esc((string) old('due', $due, false), 'attr') ?>" required>
         </label></p>

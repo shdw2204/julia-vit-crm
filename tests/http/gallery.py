@@ -18,6 +18,8 @@ learner = anonymous()
 post(learner, 'auth/login', request(learner, 'auth/login')[0],
      dict(email='new-invite@example.test', password='synthetic-invitation-2027'))
 plan = re.search(r'student/learning/plan/\d+', request(learner, 'student/learning')[0])[0]
+work = re.search(r'student/homework/\d+', request(learner, 'student/homework?history=1')[0])[0]
+material = 'https://materials.example.test/lesson?unit=3&part=2'
 group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
 shared = ['', 'settings/profile', 'settings/audit', 'settings/storage', 'notifications', 'notifications/settings']
 routes = [
@@ -28,7 +30,7 @@ routes = [
         'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'homework', 'homework/create', 'progress', 'feedback', 'analytics', 'accounts'
     )] + [group, group+'/edit']),
-    ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework']),
+    ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework', work]),
     ('student', student, shared + ['student/'+part for part in (
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
     )]),
@@ -68,6 +70,8 @@ with sync_playwright() as pw:
         if client:
             jar = next(h.cookiejar for h in client.handlers if isinstance(h, HTTPCookieProcessor))
             context.add_cookies([dict(name=c.name, value=c.value, url=root) for c in jar])
+        if role == 'learner':
+            context.route(material, lambda route: route.fulfill(content_type='text/html', body='<title>Lesson fixture</title>'))
         page = context.new_page()
         page.set_default_timeout(5000)
         page.on('pageerror', lambda error: issues.append((role, path, type(error).__name__)))
@@ -125,6 +129,18 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('button.primary:focus')
                 page.evaluate('scrollTo(0,0)')
+            if role == 'learner' and path == work:
+                link = page.get_by_role('link', name=re.compile('Открыть материал'))
+                assert link.get_attribute('href') == material
+                with context.expect_page() as opened:
+                    link.click()
+                tab = opened.value
+                tab.wait_for_load_state()
+                assert tab.url == material and tab.title() == 'Lesson fixture'
+                assert tab.evaluate('window.opener === null') and tab.evaluate('document.referrer') == ''
+                assert page.url == root + work
+                tab.close()
+                print('OK: published homework material opened in a separate isolated Chromium tab')
             index.append(f'<h2>{role} · {escape(path or "Обзор")}</h2>')
             for label in ('page','navigation','agenda','drawer'):
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]

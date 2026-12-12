@@ -396,7 +396,16 @@ def reviewed():
 before_reviews = reviewed()
 due = (datetime.now(ZoneInfo('Europe/Moscow')) + timedelta(days=2)).strftime('%Y-%m-%dT%H:%M')
 form, _ = request(teacher,'teacher/homework/create')
+_, headers = post(teacher, 'teacher/homework/create', form, {
+    'title': 'No material', 'description': 'Optional link omitted', 'due': due,
+    'preparations[]': preparation.rsplit('/',1)[1], 'action': 'save'})
+plain = headers['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/homework/[0-9]+', plain)
+assert 'Открыть материал' not in request(teacher, plain)[0]
+assert 'No material' not in request(visitor, 'student/homework')[0]
+form, _ = request(teacher,'teacher/homework/create')
 _, headers = post(teacher,'teacher/homework/create',form,{'title':'Synthetic plan homework','description':'Review this topic',
+    'material_url':'https://materials.example.test/lesson?unit=3&part=2',
     'due':due,'preparations[]':preparation.rsplit('/',1)[1], 'action':'publish'})
 task = headers['Location'].removeprefix(root)
 assert re.fullmatch(r'teacher/homework/[0-9]+',task), task
@@ -407,7 +416,7 @@ homework_ref = re.search(r'value="(homework:[0-9]+)"[^>]*>[^<]*Synthetic plan ho
 post(teacher,tp+'/link',page,{'resource':homework_ref,'assignment_revision':field(page,'assignment_revision')})
 work = 'student/homework/' + work_id
 assert work in request(visitor,learner_plan+'/topic/'+topic)[0]
-request(other,work,404)
+assert 'materials.example.test' not in request(other,work,404)[0]
 page, _ = request(visitor,work)
 post(visitor,work+'/submit',page,{'version':field(page,'version'),'answer':'Synthetic audit response'})
 review = task + '/work/' + work_id

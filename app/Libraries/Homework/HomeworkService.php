@@ -107,6 +107,22 @@ final class HomeworkService
         return $text;
     }
 
+    private function materialUrl(mixed $value): ?string
+    {
+        $url = $this->text($value, 4096);
+        if ($url === '') {
+            return null;
+        }
+        $parts = parse_url($url);
+        if (! filter_var($url, FILTER_VALIDATE_URL) || empty($parts['host'])
+            || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            || isset($parts['user']) || str_contains($url, '\\')
+            || preg_match('/[\x00-\x20\x7f<>"{}]|%(?![0-9a-f]{2})/i', $url)) {
+            throw new DomainException('Укажите корректную ссылку на материал с http:// или https://.');
+        }
+        return $url;
+    }
+
     private function ids(mixed $values): array
     {
         if (! is_array($values) || count($values) > 100) {
@@ -237,10 +253,11 @@ SQL, [$teacher, $teacher])->getResultArray();
         }
         $title = $this->text($input['title'] ?? null, 180, true);
         $description = $this->text($input['description'] ?? null, 4000, true);
+        $materialUrl = $this->materialUrl($input['material_url'] ?? null);
         $instructions = $this->text($input['instructions'] ?? null, 12000);
         $due = Schedule::utc(Schedule::localDateTime($this->text($input['due'] ?? null, 16, true), UserTimeZone::forUser($this->db, $teacher)));
         $files = $this->files->stage($uploads);
-        return $this->transaction(function () use ($teacher, $id, $input, $title, $description, $instructions, $due, $files, $publish): int {
+        return $this->transaction(function () use ($teacher, $id, $input, $title, $description, $instructions, $materialUrl, $due, $files, $publish): int {
             $task = $id === null ? null : $this->teacherTask($teacher, $id, true);
             $draft = $task === null || $task['status'] === 'draft';
             if ($task !== null) {
@@ -253,6 +270,12 @@ SQL, [$teacher, $teacher])->getResultArray();
                 throw new DomainException('Срок публикации или новый срок должен быть в будущем.');
             }
             $data = ['title' => $title, 'description' => $description, 'instructions' => $instructions, 'due_at' => $due, 'updated_at' => $this->now()];
+            $details = ['version' => $task === null ? 1 : (int) $task['version'] + 1, 'due_at' => $due];
+            // Older clients omit the field. Only a submitted empty value clears an existing link.
+            if (array_key_exists('material_url', $input) && ($task['material_url'] ?? null) !== $materialUrl) {
+                $data['material_url'] = $materialUrl;
+                $details['material_url'] = ['before' => $task['material_url'] ?? null, 'after' => $materialUrl];
+            }
             if ($draft) {
                 $preparations = $this->ids($input['preparations'] ?? []);
                 $groups = $this->ids($input['groups'] ?? []);
@@ -274,9 +297,7 @@ SQL, [$teacher, $teacher])->getResultArray();
                 $this->update('homework_assignments', $id, $data + ['version' => (int) $task['version'] + 1]);
             }
             $this->attach($id, null, $files, $teacher);
-            $this->record($id, $teacher, $publish ? 'published' : ($task === null ? 'created' : 'edited'), details: [
-                'version' => $task === null ? 1 : (int) $task['version'] + 1, 'due_at' => $due,
-            ]);
+            $this->record($id, $teacher, $publish ? 'published' : ($task === null ? 'created' : 'edited'), details: $details);
             if ($publish) {
                 foreach ($recipients as $student => $sources) {
                     $work = ['assignment_id' => $id, 'student_id' => $student, 'sources' => json_encode($sources, JSON_THROW_ON_ERROR)];
@@ -325,7 +346,8 @@ SQL, [$teacher, $teacher])->getResultArray();
     public function studentWork(int $user, int $recipient): array
     {
         return $this->db->query(<<<'SQL'
-SELECT r.*, a.teacher_id,a.lesson_id,a.title,a.description,a.instructions,a.due_at,a.status AS task_status
+SELECT r.*, a.teacher_id,a.lesson_id,a.title,a.description,a.instructions,a.due_at,a.status AS task_status,
+       CASE WHEN a.status='published' THEN a.material_url END AS material_url
 FROM homework_recipients r JOIN homework_assignments a ON a.id=r.assignment_id
 JOIN students s ON s.id=r.student_id
 WHERE r.id=? AND s.user_id=? AND a.status<>'draft'

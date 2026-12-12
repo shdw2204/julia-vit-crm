@@ -256,6 +256,8 @@ http_group=0
 
 # Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
+link_migration=app/Database/Migrations/2026-01-01-000031_AddHomeworkMaterialUrl.php
+mv "$link_migration" "$scratch/031.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
 progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
@@ -290,6 +292,7 @@ migrate
 [[ "$(sql "SELECT CONCAT(grade,':',feedback,':',answer) FROM homework_attempts WHERE id=1 AND grade_scale IS NULL AND grade_max IS NULL" -BN "$db_name")" == "$grade_before" ]]
 echo 'OK: migration 021 preserves reviewed homework from schema 020 without inventing a scale.' >> "$raw"
 # This historical smoke sequence uses current application code for intermediate schemas.
+mv "$scratch/031.php" "$link_migration"
 mv "$scratch/024.php" "$ownership_migration"
 migrate
 
@@ -464,6 +467,7 @@ echo 'OK: cold restore of the synthetic current schema and private uploads, appl
 echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/audit/run.sh separately with trusted synthetic release archives.' >> "$raw"
 
 # Independent populated 023 to 024 upgrade.
+mv "$link_migration" "$scratch/031.php"
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
@@ -552,6 +556,12 @@ migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$audit_before" ]]
 [[ "$(sql "SELECT object_id FROM notification_inbox WHERE user_id=2 AND event_key=SHA2('finance:1',256)" -BN "$db_name")" == 1 ]]
 echo 'OK: migrations 029–030 preserve populated finance and calendar history and link a historical finance notice.' >> "$raw"
+sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+    VALUES (1,'Legacy 030','Preserve description','',JSON_ARRAY(),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+mv "$scratch/031.php" "$link_migration"
+migrate
+[[ "$(sql "SELECT COUNT(*) FROM homework_assignments WHERE title='Legacy 030' AND description='Preserve description' AND material_url IS NULL" -BN "$db_name")" == 1 ]]
+echo 'OK: migration 031 preserves existing homework with a NULL material URL.' >> "$raw"
 app tests/database/system_module_smoke.php "$db_name"
 
 # Exercise the new queue worker against the actual isolated MySQL CI service and a generated OpenPGP recipient.

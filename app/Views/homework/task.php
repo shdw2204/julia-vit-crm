@@ -53,6 +53,13 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <ul><?php foreach ($history as $event): ?>
         <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>
             · <?= esc($events[$event['action']] ?? $event['action']) ?>
+            <?php $change = json_decode($event['details'], true)['material_url'] ?? null; ?>
+            <?php if ($change !== null): ?>
+                <details><summary>Ссылка на материал</summary>
+                    <p>Было · <?= esc($change['before'] ?? 'Без ссылки') ?></p>
+                    <p>Стало · <?= esc($change['after'] ?? 'Без ссылки') ?></p>
+                </details>
+            <?php endif; ?>
             <?php if ($event['recipient_id'] !== null): ?>· работа №<?= (int) $event['recipient_id'] ?><?php endif; ?>
         </li>
     <?php endforeach; ?></ul>
