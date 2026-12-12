@@ -189,6 +189,9 @@ for trial in {1..30}; do
 done
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/finance.py >> "$raw" 2>&1
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger WHERE kind='receipt_correction'" -BN "$db_name")" == 1 ]]
+[[ "$(sql "SELECT COUNT(*) FROM finance_payments WHERE reference IS NULL AND confirmed_at IS NOT NULL
+    AND ((student_id=12 AND amount_cents=65001) OR (student_id=10 AND amount_cents=2507))" -BN "$db_name")" == 2 ]]
+[[ "$(sql "SELECT COUNT(*) FROM finance_payments" -BN "$db_name")" == 2 ]]
 kill "$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''

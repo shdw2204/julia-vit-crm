@@ -54,16 +54,15 @@ require __DIR__ . '/form_helpers.php';
             <summary>Зарегистрировать поступление Robokassa</summary>
             <?php $openForm('draft', $tab); ?>
             <div class="form-grid">
-                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
-                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
-                <label>Номер платежа Robokassa <input name="reference" maxlength="120"></label>
-                <label>Ученик
-                    <select name="student_id"><option value="">Не указан</option>
+                <label class="span-2">Ученик
+                    <select name="student_id" required><option value="">Выберите ученика</option>
                         <?php foreach ($students as $student): ?>
                             <option value="<?= (int) $student['id'] ?>"><?= esc($student['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
+                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
             </div>
             <button type="submit" class="button primary">Создать черновик</button></form>
         </details>

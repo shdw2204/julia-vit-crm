@@ -85,6 +85,15 @@ class Finance extends BaseController
             $back = 'overview';
         }
         try {
+            if ($action === 'draft') {
+                if (trim($input['student_id'] ?? '') === '') {
+                    throw new DomainException('Выберите ученика для регистрации платежа.');
+                }
+                if (trim($input['reference'] ?? '') !== '') {
+                    throw new DomainException('Для ручного платежа номер Robokassa не принимается. Обновите форму.');
+                }
+                unset($input['reference']);
+            }
             $result = (new FinanceService(FinanceStore::connect()))->execute($action, $input, (int) session('user_id'), $key);
             $destination = match ($action) {
                 'draft' => 'payment/' . $result,
