@@ -501,3 +501,11 @@ section[id],h2[id] { scroll-margin-block: 14px; }
         scrollbar-width: thin;
     }
 }
+.drawer-heading h2:focus { outline: none; }
+.workspace .settings-summary {
+    margin-block: 16px;
+    padding: 14px;
+    border-radius: var(--control);
+    background-color: var(--subtle);
+}
+.notification-channel-summary { margin-block: 12px; }

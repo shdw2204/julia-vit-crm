@@ -37,11 +37,11 @@ $revisionFields = static function () use ($version): void { ?>
             <button type="submit" class="button primary">Опубликовать версию <?= (int) $version['number'] ?></button>
         </form>
     <?php elseif ($program['archived_at'] === null): ?>
-        <form method="post" action="<?= site_url("$path/draft") ?>">
+        <form data-drawer-form="Черновик следующей версии" method="post" action="<?= site_url("$path/draft") ?>">
             <?= csrf_field() ?><?php $revisionFields(); ?><button type="submit" class="button primary">Черновик следующей версии</button>
         </form>
     <?php endif; ?>
-    <form method="post" action="<?= site_url("$path/copy") ?>">
+    <form data-drawer-form="Создать копию программы" method="post" action="<?= site_url("$path/copy") ?>">
         <?= csrf_field() ?><input name="request_key" type="hidden" value="<?= bin2hex(random_bytes(16)) ?>">
         <button type="submit" class="button secondary">Создать копию</button>
     </form>

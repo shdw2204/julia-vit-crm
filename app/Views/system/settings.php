@@ -37,6 +37,13 @@
         <p>Robokassa принимает тестовые заказы только в изолированной тестовой схеме с соответствующим именем в конфигурации.</p>
         <p>Секреты подписи <?= env('payments.robokassaPassword1') && env('payments.robokassaPassword2') ? 'заданы' : 'требуют настройки в окружении' ?>.</p>
     <?php endif; ?>
+    <?php if ($section === 'profile'): ?>
+        <dl class="details-grid settings-summary">
+            <?php foreach (['profile_name', 'display_name', 'contact_details', 'personal_timezone', 'date_format', 'time_format'] as $field): ?>
+                <div><dt><?= esc($labels[$field]) ?></dt><dd><?= esc($values[$field] === '' ? 'Не указано' : (string) $values[$field]) ?></dd></div>
+            <?php endforeach; ?>
+        </dl>
+    <?php endif; ?>
     <form data-drawer-form="Редактировать настройки" method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="version" value="<?= esc((string) $version,'attr') ?>">
         <div class="form-grid">
