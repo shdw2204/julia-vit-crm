@@ -114,7 +114,7 @@ def verify_drawers(page, context):
         picker = panel.locator(f'select[name={key}]')
         picker.select_option(picker.locator('option[value="1"]').get_attribute('value'))
     panel.get_by_role('button', name='Создать группу', exact=True).click()
-    page.get_by_role('link', name='DrawerFixture Группа', exact=True).wait_for()
+    page.get_by_role('heading', name='DrawerFixture Группа', exact=True).wait_for()
     assert page.url == groups and page.locator('input[name=q]').input_value() == 'DrawerFixture'
 
     payments = root + 'teacher/finance/payments'
@@ -145,6 +145,7 @@ def verify_drawers(page, context):
     panel.locator('input[name=ends_at]').fill('2030-01-09T03:30')
     panel.get_by_role('button', name='Сохранить', exact=True).click()
     confirm = page.locator('dialog.workspace-editor[open]').filter(has_text='Подтверждение события')
+    assert page.url == calendar
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
     page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
     assert page.url == calendar
