@@ -21,7 +21,8 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <a href="<?= $current('teacher/analytics/progress') ?>">Успеваемость</a>
         <a href="<?= $current($exportPath) ?>">Скачать CSV</a>
     </nav>
-    <details open class="filter-drawer"><summary>Фильтры</summary>
+    <p class="report-period">Период <?= esc($params['from']) ?> — <?= esc($params['through']) ?> · <?= esc($scope->zone->getName()) ?></p>
+    <details class="filter-drawer"><summary>Изменить фильтры</summary>
     <form method="get" action="<?= site_url($path) ?>" class="progress-filters">
         <label>Период <select name="period">
             <?php foreach (['today'=>'Сегодня','week'=>'Неделя','month'=>'Месяц','quarter'=>'Квартал','year'=>'Год','custom'=>'Произвольный период'] as $key=>$label): ?>
@@ -41,10 +42,12 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <button type="submit" class="button primary">Применить</button>
     </form>
     </details>
-    <p class="muted">CSV включает сводки по всей выборке. Подробные списки ограничены 50 записями для оценок и оплат и 100 строками для остальных таблиц.</p>
-    <p>Период <?= esc($params['from']) ?> — <?= esc($params['through']) ?> · <?= esc($scope->zone->getName()) ?></p>
-    <p class="muted">Предыдущий период <?= esc($scope->previous->format('Y-m-d')) ?> — <?= esc($scope->start->modify('-1 day')->format('Y-m-d')) ?>.
-        Сроки и остатки помечены как текущие показатели, где сравнение неприменимо.</p>
+    <details class="details-panel report-method">
+        <summary>Как рассчитан отчёт</summary>
+        <p class="muted">CSV включает сводки по всей выборке. Подробные списки ограничены 50 записями для оценок и оплат и 100 строками для остальных таблиц.</p>
+        <p class="muted">Предыдущий период <?= esc($scope->previous->format('Y-m-d')) ?> — <?= esc($scope->start->modify('-1 day')->format('Y-m-d')) ?>.
+            Сроки и остатки помечены как текущие показатели, где сравнение неприменимо.</p>
+    </details>
     <nav class="analytics-links" aria-label="Подробные отчёты">
         <?php foreach (['student'=>'Ученику','preparation'=>'Подготовке','group'=>'Группе'] as $key=>$label): ?>
             <?php if ($scope->filters[$key]): ?>

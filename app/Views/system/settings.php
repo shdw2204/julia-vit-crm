@@ -1,16 +1,17 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
-<div class="panel" style="overflow-wrap:anywhere">
-    <nav class="settings-nav" aria-label="Подразделы настроек">
+<div class="settings-layout">
+    <nav class="settings-nav panel" aria-label="Подразделы настроек">
     <?php foreach ($sections as $key=>$name): ?>
         <a <?= $key === $section ? 'aria-current="page"' : '' ?> class="button secondary"  href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
     <?php endforeach; ?>
     <a class="button secondary" href="<?= site_url('notifications/settings') ?>">Уведомления</a>
     <a class="button secondary" href="<?= site_url('profile/timezone') ?>">Часовые пояса</a>
     </nav>
+    <section class="panel settings-content">
     <h2><?= esc($sections[$section]) ?></h2>
     <?php foreach (['success','error'] as $kind): ?>
-        <?php if ($message = session()->getFlashdata($kind)): ?><p role="status"><?= esc($message) ?></p><?php endif; ?>
+        <?php if ($message = session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"><?= esc($message) ?></p><?php endif; ?>
     <?php endforeach; ?>
     <?php if ($fields !== []): ?>
     <?php
@@ -104,5 +105,6 @@
             <?php endif; ?></details>
         <?php endforeach; ?>
     <?php endif; ?>
+    </section>
 </div>
 <?= $this->endSection() ?>

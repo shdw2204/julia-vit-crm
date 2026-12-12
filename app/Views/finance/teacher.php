@@ -127,12 +127,23 @@ require __DIR__ . '/form_helpers.php';
         <?php $termsFields(true); $reasonField(); ?>
         <button type="submit" class="button primary">Сохранить версию тарифа</button></form>
     </section>
-    <?php foreach ($tariffs as $tariff): ?>
-        <p>№<?= (int) $tariff['id'] ?> · <?= esc($tariff['name'] . ' · ' . Money::label($tariff['price_cents'])) ?>
-            · <?= (int) $tariff['lesson_count'] ?> зан. · <?= (int) $tariff['validity_days'] ?> дн.
-            · <?= $tariff['superseded'] ? 'Историческая версия' : 'Действует' ?>
-        </p>
-    <?php endforeach; ?>
+    <div class="table-card finance-table">
+        <table aria-label="Версии тарифов">
+            <thead><tr><th>Тариф</th><th>Стоимость</th><th>Занятия</th><th>Срок</th><th>Статус</th></tr></thead>
+            <tbody>
+            <?php foreach ($tariffs as $tariff): ?>
+                <tr>
+                    <td><strong><?= esc($tariff['name']) ?></strong><br><small>№<?= (int) $tariff['id'] ?></small></td>
+                    <td><?= esc(Money::label($tariff['price_cents'])) ?></td>
+                    <td><?= (int) $tariff['lesson_count'] ?></td>
+                    <td><?= (int) $tariff['validity_days'] ?> дн.</td>
+                    <td><span class="status-pill"><?= $tariff['superseded'] ? 'Историческая версия' : 'Действует' ?></span></td>
+                </tr>
+            <?php endforeach; ?>
+            <?php if ($tariffs === []): ?><tr><td colspan="5">Тарифов пока нет.</td></tr><?php endif; ?>
+            </tbody>
+        </table>
+    </div>
 
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/finance/tariffs']) ?>
 
