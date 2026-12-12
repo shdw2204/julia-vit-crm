@@ -450,3 +450,21 @@ section[id],h2[id] { scroll-margin-block: 14px; }
 .workspace .drawer-content [data-editor] > h2:first-child { display: none; }
 .workspace .drawer-content [data-drawer-page] :is(.homework-screen,.progress-screen) > h2:first-of-type { display: none; }
 .workspace .drawer-content .panel > form { margin-top: 0; }
+.workspace .checkout-offer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.drawer-content fieldset {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--control);
+    background: var(--surface);
+}
+.drawer-content legend { padding-inline: 5px; font-size: 15px; font-weight: 650; }
+.workspace .drawer-content [aria-invalid=true] {
+    border-color: #b24753;
+    outline-color: #b24753;
+}

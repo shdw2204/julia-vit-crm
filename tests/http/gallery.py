@@ -21,14 +21,16 @@ plan = re.search(r'student/learning/plan/\d+', request(learner, 'student/learnin
 work = re.search(r'student/homework/\d+', request(learner, 'student/homework?history=1')[0])[0]
 material = 'https://materials.example.test/lesson?unit=3&part=2'
 group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
-shared = ['', 'settings/profile', 'settings/audit', 'settings/storage', 'notifications', 'notifications/settings']
+shared = ['', 'settings/profile', 'settings/account', 'profile/timezone', 'settings/audit', 'settings/storage', 'notifications', 'notifications/settings']
 routes = [
     ('auth', None, ['auth/login', 'auth/register', 'auth/forgot-password', 'missing-page']),
     ('teacher', teacher, shared + ['teacher/'+part for part in (
-        'calendar', 'calendar/create', 'calendar/settings', 'students', 'students/10', 'students/create',
+        'calendar', 'calendar/create', 'calendar/create?type=block', 'calendar/settings',
+        'students', 'students/10', 'students/10/edit', 'students/create',
         'preparations', 'preparations/create', 'preparations/11', 'groups', 'groups/create', 'groups?q=NoSuchGroup',
         'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
-        'homework', 'homework/create', 'progress', 'feedback', 'analytics', 'accounts'
+        'finance/tariffs', 'finance/corrections', 'homework', 'homework/create',
+        'progress', 'progress/create', 'feedback', 'feedback/create', 'analytics', 'accounts'
     )] + [group, group+'/edit']),
     ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework', work]),
     ('student', student, shared + ['student/'+part for part in (
@@ -149,6 +151,7 @@ with sync_playwright() as pw:
                     assert not required.evaluate('(field) => field.checkValidity()')
                     editor.locator('button[name=action][value=save]').click()
                     assert required.evaluate('(field) => document.activeElement === field')
+                    assert editor.locator('.drawer-validation').is_visible()
                     capture('validation')
                     title.fill('')
                 page.evaluate('scrollTo(0,0)')
@@ -160,7 +163,7 @@ with sync_playwright() as pw:
                 editor.locator('input[name=material_url]').fill('ftp://materials.example.test/lesson')
                 with page.expect_navigation():
                     editor.locator('button[name=action][value=save]').click()
-                editor.locator('[role=alert]').wait_for()
+                editor.locator('[role=alert]:visible').wait_for()
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
             if role == 'learner' and path == work:
@@ -180,6 +183,23 @@ with sync_playwright() as pw:
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
+        if role == 'teacher':
+            page.goto(root+'teacher/students/10')
+            note = page.get_by_role('button', name='Добавить заметку', exact=True)
+            note.click()
+            editor = page.locator('dialog.workspace-editor[open]')
+            title = editor.locator('input[name=title]')
+            title.fill('Проверка отмены заметки')
+            page.keyboard.press('Escape')
+            editor.get_by_role('button', name='Закрыть без сохранения', exact=True).click()
+            note.focus()
+            note.press('Enter')
+            assert title.input_value() == ''
+            title.fill('Синтетическая заметка из Drawer')
+            editor.locator('textarea[name=content]').fill('Проверка записи через обычную форму')
+            with page.expect_navigation():
+                editor.locator('.drawer-footer button.primary').click()
+            assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
         if role == 'student':
             page.goto(root+'settings/profile')
             image = page.locator('.brand-mark').screenshot(type='png')

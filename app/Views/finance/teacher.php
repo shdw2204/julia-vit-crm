@@ -50,6 +50,7 @@ require __DIR__ . '/form_helpers.php';
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
+        <p class="muted">Здесь регистрируют поступления вручную. Тестовые оплаты Robokassa подтверждает платёжная система.</p>
         <details class="panel finance-panel" open>
             <summary>Зарегистрировать поступление</summary>
             <?php $openForm('draft', $tab); ?>

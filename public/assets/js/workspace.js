@@ -126,7 +126,12 @@ function createDrawer(content, title, trigger, back) {
 
     const body = document.createElement('div');
     body.className = 'drawer-content';
-    body.append(content);
+    const validation = document.createElement('p');
+    validation.className = 'notice error drawer-validation';
+    validation.setAttribute('role', 'alert');
+    validation.textContent = 'Проверьте выделенные поля.';
+    validation.hidden = true;
+    body.append(validation, content);
     const footer = document.createElement('footer');
     footer.className = 'drawer-footer';
     const cancel = document.createElement('button');
@@ -194,8 +199,7 @@ function createDrawer(content, title, trigger, back) {
     keep.addEventListener('click', () => confirmation.close());
     discard.addEventListener('click', () => {
         confirmation.close();
-        // Reset all editable controls, including dynamically added rows.
-        // Reload dedicated editor routes through their explicit back URL.
+        // Dedicated routes discard edits by navigating back to the section.
         if (!back && dirty()) restore();
         leave();
     });
@@ -205,6 +209,8 @@ function createDrawer(content, title, trigger, back) {
     // Inline editors only have fixed controls. Editors with dynamic rows use their own route.
     let controls = [];
     function open() {
+        validation.hidden = true;
+        for (const field of body.querySelectorAll('[aria-invalid=true]')) field.removeAttribute('aria-invalid');
         initial = forms.map(formValues);
         controls = forms.flatMap(form => [...form.elements].filter(control =>
             control.matches('input:not([type=hidden]), textarea, select')));
@@ -226,6 +232,14 @@ function createDrawer(content, title, trigger, back) {
             else control.value = value;
         }
     }
+    body.addEventListener('invalid', event => {
+        event.target.setAttribute('aria-invalid', 'true');
+        validation.hidden = false;
+    }, true);
+    body.addEventListener('input', event => {
+        if (event.target.validity?.valid) event.target.removeAttribute('aria-invalid');
+        validation.hidden = !body.querySelector('[aria-invalid=true]');
+    });
     for (const form of forms) {
         form.addEventListener('submit', event => {
             if (event.defaultPrevented) return;
