@@ -26,6 +26,7 @@ $removeForm = 'plan-lesson-remove';
             <?php endforeach; ?>
         </select></label>
         <label>Сортировка <select data-lesson-sort><option value="position">По плану</option><option value="date">По дате</option></select></label></div>
+        <?php if ($teacher): ?><a class="button secondary sheet-export" href="<?= site_url($path . '/export') ?>" download>↓ Экспорт</a><?php endif; ?>
     </div>
     <div class="plan-table-scroll lesson-sheet-scroll" tabindex="0" aria-label="Прокрутка таблицы занятий">
         <table aria-label="Занятия учебного плана">
@@ -49,7 +50,7 @@ $removeForm = 'plan-lesson-remove';
                         <?php if ($editable): ?><input form="<?= $removeForm ?>" type="checkbox" name="lessons[]" value="<?= (int) $entry['id'] ?>" aria-label="Выбрать занятие <?= (int) $entry['position'] ?>"><?php endif; ?>
                         <?= (int) $entry['position'] ?>
                     </th>
-                    <td><?= esc($start->format('d.m.Y')) ?></td>
+                    <td><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия"><?= esc($start->format('d.m.Y')) ?></a></td>
                     <td><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>"><?= esc($start->format('H:i') . '–' . $end->format('H:i')) ?></a></td>
                     <td><?= $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое' ?></td>
                     <td><?= esc(($topic['section_title'] ?? '') ?: '—') ?></td>

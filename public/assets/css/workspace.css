@@ -956,3 +956,5 @@ html[data-theme=dark] .reference-shell .sidebar .nav-link[aria-current] { color:
     .sheet-comment { display:none; }
     .sheet-comment-mobile { display:inline; }
 }
+.reference-shell .lesson-sheet-tools .sheet-search { order:1; }
+.reference-shell .lesson-sheet-tools .sheet-export { order:2; }

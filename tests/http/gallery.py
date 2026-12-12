@@ -555,6 +555,11 @@ with sync_playwright() as pw:
             post(teacher, form_url+'/apply', recalc_body, {'preview_ticket':new_ticket})
             assert '45 мин' in request(teacher, teacher_plan)[0]
             assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            export, headers = request(teacher, teacher_plan + '/export')
+            assert headers['Content-Type'].startswith('text/csv')
+            assert 'Дата;Время;Тип;Раздел;Тема;Комментарий;Статус' in export
+            assert 'Audit linked topic' in export
+            request(learner, teacher_plan + '/export', 302)
             request(learner, form_url, 302)
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
 

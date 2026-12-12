@@ -35,7 +35,7 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
                 </select>
             </label>
             <?php if ($row !== null && $row['topic_minutes'] !== null): ?>
-                <label><input type="checkbox" name="keep_automatic" value="1" <?= $row['generated'] ? 'checked' : '' ?>> Разрешить пересчёт этой строки</label>
+                <label><input type="checkbox" name="keep_automatic" value="1" <?= $row['automatically_planned'] ? 'checked' : '' ?>> Разрешить пересчёт этой строки</label>
             <?php endif; ?>
             <label>Внутренний комментарий<textarea name="teacher_comment" maxlength="500" rows="3"><?= esc($row['teacher_comment'] ?? '') ?></textarea></label>
             <p class="muted">Дата, время и статус берутся из календаря. Изменения в этой форме относятся только к учебному плану.</p>

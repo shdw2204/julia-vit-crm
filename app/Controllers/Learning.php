@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Libraries\Analytics\Presentation;
+use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\ListPage;
 use App\Libraries\Learning\LearningAssignments;
@@ -208,6 +210,33 @@ final class Learning extends BaseController
         $lessonRows = $lessons->rows($plan, $teacher);
         $referenceShell = $teacher;
         return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows','referenceShell'));
+    }
+
+    public function exportPlan(int $id)
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $assignments = new LearningAssignments($store);
+        $plan = $assignments->find($teacher,true,$id);
+        $zone = UserTimeZone::forUser($store->db,$teacher);
+        $topics = (new PlanGeneration($store,$zone))->topics($plan);
+        $sections = array_column($assignments->tree((int) $plan['version_id'])[''] ?? [],'title','node_key');
+        $rows = [['№ занятия','Дата','Время','Тип','Раздел','Тема','Комментарий','Статус']];
+        foreach ((new LearningPlanLessons($store))->rows($plan,true) as $entry) {
+            $start = Schedule::fromUtc($entry['starts_at'],$zone);
+            $end = Schedule::fromUtc($entry['ends_at'],$zone);
+            $node = $topics[$entry['node_key'] ?? ''] ?? null;
+            $allocation = json_decode($entry['topic_minutes'] ?? 'null',true) ?? [];
+            $titles = array_map(static fn ($part) => $topics[$part['node']]['title'] ?? '',$allocation);
+            $rows[] = [$entry['position'],$start->format('d.m.Y'),$start->format('H:i') . '–' . $end->format('H:i'),
+                $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое',$sections[$node['section'] ?? ''] ?? '',
+                $allocation === [] ? ($node['title'] ?? $entry['title']) : implode(' / ',array_filter($titles)),
+                $entry['teacher_comment'],CalendarService::STATUSES[$entry['status']]];
+        }
+        return $this->response->setContentType('text/csv','UTF-8')
+            ->setHeader('Content-Disposition',"attachment; filename=learning-plan-$id.csv")
+            ->setHeader('X-Content-Type-Options','nosniff')->setHeader('Cache-Control','private, no-store')
+            ->setBody(Presentation::writeCsv($rows));
     }
 
     public function generationForm(int $id): string

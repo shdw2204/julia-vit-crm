@@ -77,7 +77,7 @@ final class PlanGeneration
             $allocation = json_decode($row['topic_minutes'] ?? 'null', true);
             $keys = $allocation === null ? [$row['node_key']] : array_column($allocation,'node');
             $protected = array_intersect(['done','in_progress'], array_map(static fn ($key) => $topics[$key]['status'] ?? null, $keys));
-            if ($recalculate && $row['generated'] && $protected === [] && $entry !== null
+            if ($recalculate && $row['automatically_planned'] && $protected === [] && $entry !== null
                 && $entry['status'] === 'scheduled' && $entry['starts_at'] >= $start && $entry['ends_at'] <= $end) {
                 $replaceable[$id] = $row;
                 continue;
@@ -289,7 +289,7 @@ final class PlanGeneration
                     $title = mb_substr($proposal['names'][$node],0,150);
                     $id = $calendar->create($entry['input'] + ['title'=>$title],$teacher);
                 }
-                $row = ['node_key'=>$node, 'topic_minutes'=>json_encode($entry['parts'],JSON_THROW_ON_ERROR),'generated'=>1];
+                $row = ['node_key'=>$node, 'topic_minutes'=>json_encode($entry['parts'],JSON_THROW_ON_ERROR),'automatically_planned'=>1];
                 $where = ['assignment_id'=>$assignment,'entry_id'=>$id];
                 if (isset($existing[$id])) {
                     $this->store->update('learning_plan_lessons',$where,$row);
