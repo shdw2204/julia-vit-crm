@@ -20,6 +20,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
         <a href="<?= $url($base, ['status'=>'processed']) ?>">Обработанные</a>
     </nav>
     <?php if ($error !== null): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+    <details open class="filter-drawer"><summary>Фильтры</summary>
     <form method="get" class="progress-filters" action="<?= site_url($base) ?>">
         <?php if ($teacher): ?>
             <label>Ученик <select name="student"><option value="">Все</option>
@@ -57,6 +58,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
         <label>Поиск <input type="search" name="search" maxlength="100" value="<?= esc($filters['search'],'attr') ?>"></label>
         <button type="submit" class="button secondary">Применить</button>
     </form>
+    </details>
     <p class="muted">Часовой пояс: <?= esc($zone->getName()) ?></p>
 </section>
 <?php if ($lessons !== []): ?>
@@ -78,7 +80,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
     <h2>История обсуждений</h2>
     <?php if ($rows === []): ?><p>По выбранным условиям обсуждений нет.</p><?php endif; ?>
     <?php foreach (array_slice($rows,0,40) as $row): ?>
-        <article class="card">
+        <article class="card thread-row">
             <h3><a href="<?= $url("$base/" . (int) $row['id']) ?>"><?= esc(FeedbackRead::CATEGORIES[$row['category']]) ?>
                 <?= $row['lesson_title'] === null ? '' : ' · ' . esc($row['lesson_title']) ?></a></h3>
             <p><?= esc($row['subject']) ?><?= $teacher ? ' · ' . esc($row['full_name']) : '' ?>

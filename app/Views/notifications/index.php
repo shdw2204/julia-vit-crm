@@ -41,7 +41,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
             'cancelled' => 'отменено', 'failed' => 'ошибка', 'uncertain' => 'результат неизвестен'];
         $date = (new DateTimeImmutable($row['created_at'], new DateTimeZone('UTC')))->setTimezone($zone);
         ?>
-        <article class="card">
+        <article class="card notification-row<?= $row['read_at'] === null ? ' unread' : '' ?>">
             <h3><?= esc($row['title']) ?></h3>
             <p><?= esc(NotificationStore::CATEGORIES[$row['category']]) ?> ·
                 <time datetime="<?= esc($date->format(DATE_ATOM), 'attr') ?>"><?= esc($date->format($displayFormat['date_format'].' '.$displayFormat['time_format'])) ?></time>

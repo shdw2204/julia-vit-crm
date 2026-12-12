@@ -18,6 +18,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
         <?php if ($student !== null): ?><a href="<?= site_url('teacher/progress') ?>">Общий журнал</a><?php endif; ?></p>
     <?php endif; ?>
     <?php if ($error !== null): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+    <details open class="filter-drawer"><summary>Фильтры</summary>
     <form class="progress-filters" method="get" action="<?= site_url($base) ?>">
         <?php if ($teacher && $student === null): ?>
             <label>Ученик <select name="student"><option value="">Все</option>
@@ -49,6 +50,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
         </select></label>
         <button type="submit" class="button secondary">Применить</button>
     </form>
+    </details>
     <p class="muted">Часовой пояс: <?= esc($zone->getName()) ?></p>
 </section>
 <section class="panel progress-screen">

@@ -154,18 +154,49 @@ class Preparations extends BaseController
         return redirect()->to(site_url('teacher/preparations/'.$prepId))->with('success','Общая группа создана. Теперь добавьте в неё учеников с такой же подготовкой.');
     }
 
+    public function enroll(int $groupId)
+    {
+        return $this->groupChange($groupId, fn () => $this->addMemberLocked(null, $groupId));
+    }
+
+    public function changeMember(int $groupId, int $memberId, string $action)
+    {
+        return $this->groupChange($groupId, fn () => $action === 'move'
+            ? $this->moveMemberLocked(null, $memberId, $groupId)
+            : $this->endMembershipLocked(null, $memberId, $groupId));
+    }
+
+    private function groupChange(int $groupId, callable $change)
+    {
+        try {
+            return FinanceStore::connect()->transaction($change);
+        } catch (PageNotFoundException $error) {
+            throw $error;
+        } catch (\Throwable) {
+            return redirect()->to(site_url('teacher/groups/' . $groupId))
+                ->with('error', 'Состав группы не изменён. Повторите попытку.');
+        }
+    }
+
     public function addMember(int $contextPrepId,int $groupId)
     {
         return FinanceStore::connect()->transaction(fn () => $this->addMemberLocked($contextPrepId, $groupId));
     }
 
-    private function addMemberLocked(int $contextPrepId, int $groupId)
+    private function addMemberLocked(?int $contextPrepId, int $groupId)
     {
         $db=db_connect();
-        $context=$this->owned($contextPrepId);
+
         $group=$this->group($groupId);
-        $studentPrepId=(int)$this->request->getPost('preparation_id');
+        $studentPrepId=(int) filter_var($this->request->getPost('preparation_id'), FILTER_VALIDATE_INT);
         $studentPrep=$this->owned($studentPrepId);
+        $context = $contextPrepId === null ? $studentPrep : $this->owned($contextPrepId);
+        $back = $contextPrepId === null ? 'teacher/groups/'.$groupId : 'teacher/preparations/'.$contextPrepId;
+        $card = $db->query('SELECT status FROM students WHERE id=? AND created_by=? FOR UPDATE',
+            [$studentPrep['student_id'], $this->teacher()])->getRowArray();
+        if (($card['status'] ?? '') !== 'active') {
+            return redirect()->to(site_url($back))->with('error','Карточка ученика неактивна.');
+        }
 
         if($context['format']!=='group'||$context['status']!=='active'||!$group||$studentPrep['format']!=='group'||$studentPrep['status']!=='active'
             ||(int)$context['subject_id']!==(int)$group['subject_id']
@@ -174,18 +205,18 @@ class Preparations extends BaseController
             ||(int)$studentPrep['subject_id']!==(int)$group['subject_id']
             ||(int)$studentPrep['direction_id']!==(int)$group['direction_id']
             ||(int)$studentPrep['exam_year']!==(int)$group['exam_year'])
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Подготовка ученика не соответствует предмету, направлению и году этой группы.');
+            return redirect()->to(site_url($back))->with('error','Подготовка ученика не соответствует предмету, направлению и году этой группы.');
 
         $already=$db->table('group_memberships')->where('preparation_id',$studentPrepId)->where('status','active')->countAllResults();
-        if($already) return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Ученик уже состоит в группе этой подготовки.');
+        if($already) return redirect()->to(site_url($back))->with('error','Ученик уже состоит в группе этой подготовки.');
         if($group['max_members']!==null && $db->table('group_memberships')->where('group_id',$groupId)->where('status','active')->countAllResults()>=(int)$group['max_members'])
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','В группе достигнут лимит участников.');
+            return redirect()->to(site_url($back))->with('error','В группе достигнут лимит участников.');
 
         $db->table('group_memberships')->insert(['group_id'=>$groupId,'preparation_id'=>$studentPrepId,
             'student_id'=>$studentPrep['student_id'],'status'=>'active','joined_at'=>$this->membershipTimestamp(),
             'created_by'=>(int)session('user_id')]);
         $this->recordEvent('groups','member_added',$groupId);
-        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик добавлен в общую группу.');
+        return redirect()->to(site_url($back))->with('success','Ученик добавлен в общую группу.');
     }
 
     public function moveMember(int $contextPrepId,int $membershipId)
@@ -193,17 +224,22 @@ class Preparations extends BaseController
         return FinanceStore::connect()->transaction(fn () => $this->moveMemberLocked($contextPrepId, $membershipId));
     }
 
-    private function moveMemberLocked(int $contextPrepId, int $membershipId)
+    private function moveMemberLocked(?int $contextPrepId, int $membershipId, ?int $source = null)
     {
         $db=db_connect();
-        $context=$this->owned($contextPrepId);
+
         $member=$db->table('group_memberships gm')->select('gm.*,g.subject_id,g.direction_id,g.exam_year')
             ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
             ->where(['gm.id'=>$membershipId,'gm.status'=>'active'])
             ->where(Ownership::preparation('owned', $this->teacher()), null, false)
             ->where(Ownership::group('g', $this->teacher()), null, false)->get()->getRowArray()
             ?? throw PageNotFoundException::forPageNotFound();
-        $targetId=(int)$this->request->getPost('target_group_id');
+        if ($source !== null && (int) $member['group_id'] !== $source) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $back = $source === null ? 'teacher/preparations/'.$contextPrepId : 'teacher/groups/'.$source;
+        $context = $this->owned($contextPrepId ?? (int) $member['preparation_id']);
+        $targetId=(int) filter_var($this->request->getPost('target_group_id'), FILTER_VALIDATE_INT);
         $target=$this->group($targetId);
         if(!$context||$context['format']!=='group'||$context['status']!=='active'||!$member||!$target
             ||(int)$member['subject_id']!==(int)$context['subject_id']
@@ -213,20 +249,20 @@ class Preparations extends BaseController
             ||(int)$target['direction_id']!==(int)$member['direction_id']
             ||(int)$target['exam_year']!==(int)$member['exam_year']
             ||(int)$member['group_id']===$targetId)
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Перевод возможен только между группами одной подготовки.');
+            return redirect()->to(site_url($back))->with('error','Перевод возможен только между группами одной подготовки.');
         if($target['max_members']!==null && $db->table('group_memberships')->where('group_id',$targetId)->where('status','active')->countAllResults()>=(int)$target['max_members'])
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','В целевой группе нет свободных мест.');
+            return redirect()->to(site_url($back))->with('error','В целевой группе нет свободных мест.');
 
         $movedAt = $this->membershipTimestamp();
         $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$movedAt]);
         if ($db->affectedRows() !== 1) {
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Участие уже изменилось.');
+            return redirect()->to(site_url($back))->with('error','Участие уже изменилось.');
         }
         $db->table('group_memberships')->insert(['group_id'=>$targetId,'preparation_id'=>$member['preparation_id'],
             'student_id'=>$member['student_id'],'status'=>'active','joined_at'=>$movedAt,
             'created_by'=>(int)session('user_id')]);
         $this->recordEvent('groups','member_moved',$targetId);
-        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
+        return redirect()->to(site_url($back))->with('success','Ученик переведён. История сохранена, баланс не менялся.');
     }
 
     public function endMembership(int $contextPrepId,int $membershipId)
@@ -234,22 +270,27 @@ class Preparations extends BaseController
         return FinanceStore::connect()->transaction(fn () => $this->endMembershipLocked($contextPrepId, $membershipId));
     }
 
-    private function endMembershipLocked(int $contextPrepId, int $membershipId)
+    private function endMembershipLocked(?int $contextPrepId, int $membershipId, ?int $source = null)
     {
         $db=db_connect();
-        $context=$this->owned($contextPrepId);
-        $member=$db->table('group_memberships gm')->select('gm.id,g.subject_id,g.direction_id,g.exam_year')
+
+        $member=$db->table('group_memberships gm')->select('gm.id,gm.group_id,gm.preparation_id,g.subject_id,g.direction_id,g.exam_year')
             ->join('student_groups g','g.id=gm.group_id')->join('preparations owned','owned.id=gm.preparation_id')
             ->where(['gm.id'=>$membershipId,'gm.status'=>'active'])
             ->where(Ownership::preparation('owned', $this->teacher()), null, false)
             ->where(Ownership::group('g', $this->teacher()), null, false)->get()->getRowArray()
             ?? throw PageNotFoundException::forPageNotFound();
-        if($context['format']!=='group'||$context['status']!=='active'||(int)$context['subject_id']!==(int)$member['subject_id']
+        if ($source !== null && (int) $member['group_id'] !== $source) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $back = $source === null ? 'teacher/preparations/'.$contextPrepId : 'teacher/groups/'.$source;
+        $context = $this->owned($contextPrepId ?? (int) $member['preparation_id']);
+        if($context['format']!=='group'||($source === null && $context['status']!=='active')||(int)$context['subject_id']!==(int)$member['subject_id']
             ||(int)$context['direction_id']!==(int)$member['direction_id']||(int)$context['exam_year']!==(int)$member['exam_year'])
-            return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
+            return redirect()->to(site_url($back))->with('error','Не удалось подтвердить принадлежность участника к этому потоку.');
         $db->table('group_memberships')->where(['id'=>$membershipId,'status'=>'active'])->update(['status'=>'ended','left_at'=>$this->membershipTimestamp()]);
         $this->recordEvent('groups','membership_ended',$membershipId);
-        return redirect()->to(site_url('teacher/preparations/'.$contextPrepId))->with('success','Участие завершено, история сохранена.');
+        return redirect()->to(site_url($back))->with('success','Участие завершено, история сохранена.');
     }
 
     private function recordEvent(string $category, string $action, int $object, ?array $before = null, ?array $after = null): void

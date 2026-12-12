@@ -17,7 +17,7 @@
     <?php endforeach; ?>
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/learning']) ?>
 </section>
-<section class="panel progress-screen">
+<section class="panel progress-screen" data-editor="Создать программу">
     <h2>Создать программу</h2>
     <form method="post" class="progress-form" action="<?= site_url('teacher/learning/create') ?>">
         <?= csrf_field() ?><input name="request_key" type="hidden" value="<?= bin2hex(random_bytes(16)) ?>">

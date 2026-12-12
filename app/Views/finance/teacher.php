@@ -24,6 +24,16 @@ require __DIR__ . '/form_helpers.php';
             <article class="panel finance-tile"><span><?= esc($label) ?></span><strong><?= esc((string) $value) ?></strong></article>
         <?php endforeach; ?>
     </div>
+    <?php if (min($totals['received'],$totals['earned']) >= 0 && max($totals['received'],$totals['earned']) > 0): ?>
+        <section class="panel cash-chart">
+            <h2>Поступления и проведённые занятия</h2>
+            <?php foreach (['received'=>'Получено','earned'=>'Заработано'] as $key=>$label): ?>
+                <label><?= $label ?> · <?= esc(Money::label($totals[$key])) ?>
+                    <progress value="<?= (int) $totals[$key] ?>" max="<?= (int) max($totals['received'],$totals['earned']) ?>"></progress>
+                </label>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
     <section class="panel finance-panel">
         <h2>Проверка целостности</h2>
         <?php if ($check === null): ?>
@@ -40,7 +50,7 @@ require __DIR__ . '/form_helpers.php';
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
-        <details class="panel finance-panel" open>
+        <details class="panel finance-panel" open data-editor="Зарегистрировать поступление Robokassa">
             <summary>Зарегистрировать поступление Robokassa</summary>
             <?php $openForm('draft', $tab); ?>
             <div class="form-grid">

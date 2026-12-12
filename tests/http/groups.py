@@ -1,0 +1,124 @@
+"""Exercise group lifecycle through real HTTP sessions on the final CI schema."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+import re
+import subprocess
+import sys
+from urllib.parse import quote, urlsplit
+
+from homework import login, post, request, root
+
+
+database, *mysql = sys.argv[1:]
+assert re.fullmatch(r'crm_ci_[a-f0-9]{10}_final', database)
+assert urlsplit(root).hostname == '127.0.0.1'
+
+
+def sql(statement):
+    return subprocess.run(
+        [*mysql, '--batch', '--raw', '--skip-column-names', '--database=' + database],
+        input=statement, text=True, capture_output=True, check=True, timeout=15,
+    ).stdout.strip()
+
+
+assert sql('SELECT DATABASE();') == database
+teacher = login('teacher@example.test', True)
+foreign = login('foreign-teacher@example.test', True)
+
+other = login('teacher@example.test', True)
+student = login('student@example.test')
+base = 'teacher/groups'
+create = base + '/create'
+request(student, base, 302)
+request(teacher, create, 403, {'name': 'csrf'})
+sql("""
+INSERT INTO students (id,full_name,created_by) VALUES
+ (2001,'Вера Летняя',1),(2002,'Илья Снежный',1),(2003,'Чужая карточка',4);
+INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by) VALUES
+ (2001,2001,1,1,2027,'group',1),(2002,2002,1,1,2027,'group',1),(2003,2003,1,1,2027,'group',4);
+""")
+ledger = "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger"
+before = sql(ledger)
+
+
+def submit(path, name, limit, state='active', repeat=False):
+    data = dict(name=name, subject_id=1, direction_id=1, exam_year=2027, status=state,
+                color='#7456bb', max_members=limit)
+    form = request(teacher, path)[0]
+    data['form_id'] = re.search(r'name="form_id" value="([^"]+)"', form)[1]
+    result = post(teacher, path, form, data)[1]['Location']
+    if repeat:
+        post(teacher, path, request(teacher, base)[0], data)
+    return result.removeprefix(root)
+
+
+for limit in ('0', '1.5', '65536'):
+    assert submit(create, 'Invalid', limit) == create
+assert sql("SELECT COUNT(*) FROM student_groups WHERE name='Invalid'") == '0'
+a = submit(create, 'Поток Альфа', 1, repeat=True)
+b = submit(create, 'Поток Бета', 8)
+aid, bid = (int(path.split('/')[-1]) for path in (a, b))
+assert sql("SELECT COUNT(*) FROM student_groups WHERE name='Поток Альфа'") == '1'
+assert 'Участников пока нет' in request(teacher, a)[0]
+assert 'Поток Бета' not in request(teacher, base+'?q='+quote('Альфа'))[0]
+assert 'Группы не найдены' in request(teacher, base+'?page=1000000')[0]
+assert 'Поток Альфа' not in request(foreign, base)[0]
+request(foreign, a, 404)
+request(foreign, a+'/edit', 404)
+post(foreign, a+'/members', request(foreign, base)[0], {'preparation_id': 2003}, status=404)
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': 2003}, status=404)
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': 13})
+members = f"SELECT id FROM group_memberships WHERE group_id={aid} AND status='active'"
+assert not sql(members)
+gate = Barrier(2)
+
+
+def race(client, prep):
+    form = request(client, a)[0]
+    gate.wait(timeout=10)
+    post(client, a+'/members', form, {'preparation_id': prep})
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    list(pool.map(race, (teacher, other), (2001, 2002)))
+member = int(sql(members))
+winner = int(sql(f"SELECT preparation_id FROM group_memberships WHERE id={member}"))
+assert winner in (2001, 2002)
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': winner})
+assert sql(members) == str(member)
+assert submit(a+'/edit', 'Закрыто', 1, 'archived') == a+'/edit'
+assert sql(f'SELECT status FROM student_groups WHERE id={aid}') == 'active'
+move = f'{a}/members/{member}/move'
+post(teacher, f'{b}/members/{member}/end', request(teacher, b)[0], status=404)
+sql("CREATE TRIGGER reject_move BEFORE INSERT ON group_memberships FOR EACH ROW SIGNAL SQLSTATE '45000'")
+try:
+    post(teacher, move, request(teacher, a)[0], {'target_group_id': bid})
+    assert sql(members) == str(member)
+    assert 'Состав группы не изменён' in request(teacher, a)[0]
+finally:
+    sql("DROP TRIGGER reject_move")
+post(teacher, move, request(teacher, a)[0], {'target_group_id': bid})
+assert not sql(members)
+new = int(sql(f"SELECT id FROM group_memberships WHERE group_id={bid} AND preparation_id={winner}"))
+assert sql(f"SELECT a.left_at=b.joined_at FROM group_memberships a JOIN group_memberships b ON b.id={new} WHERE a.id={member}") == '1'
+end = f'{b}/members/{new}/end'
+post(teacher, end, request(teacher, b)[0])
+post(teacher, end, request(teacher, b)[0], status=404)
+assert sql(f"SELECT COUNT(*) FROM group_memberships WHERE preparation_id={winner} AND status='ended'") == '2'
+assert submit(a+'/edit', 'Поток Альфа', 5, 'paused') == a
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': winner}, status=404)
+assert sql(f"SELECT COUNT(*) FROM system_events WHERE category='groups' AND action='group_updated' AND object_id={aid}") == '1'
+assert sql(ledger) == before
+sql(f"INSERT INTO group_memberships(group_id,preparation_id,student_id,created_by) VALUES ({aid},2003,2003,4)")
+request(teacher, a, 404)
+request(foreign, a, 404)
+assert 'Поток Альфа' not in request(teacher, base)[0]
+post(teacher, b+'/members', request(teacher, b)[0], {'preparation_id': 4003-winner})
+assert 'по настоящее время' in request(teacher, b)[0]
+sql("""INSERT INTO calendar_entries (teacher_id,type,title,group_id,starts_at,ends_at,status)
+SELECT 1,'lesson',label,25,t,t+INTERVAL 60 MINUTE,'scheduled' FROM (
+SELECT 'Квадратные уравнения' label, UTC_DATE()+INTERVAL 12 HOUR t UNION ALL
+SELECT 'Разбор заданий', UTC_DATE()+INTERVAL 15 HOUR UNION ALL
+SELECT 'Пробный экзамен', UTC_DATE()+INTERVAL 2 DAY+INTERVAL 10 HOUR
+) sample""")
+print('OK: group owner, mixed membership, access, CSRF, capacity race, replay, rollback, move, end, status, audit, ledger')

@@ -7,8 +7,9 @@ $studentCalendar = $studentCalendar ?? false;
 $calendarPath = $studentCalendar ? 'student/calendar' : 'teacher/calendar';
 $statuses = $statuses ?? CalendarService::STATUSES;
 $types = ['lesson' => 'Занятие'] + CalendarService::BLOCKS;
+$groupId = $groupId ?? null;
 $weekUrl = static fn ($date) => site_url($calendarPath) . '?' . http_build_query([
-    'week' => $date->format('Y-m-d'), 'status' => $status,
+    'week' => $date->format('Y-m-d'), 'status' => $status, 'group'=>$groupId ?: null,
 ]);
 $dayNames = [1 => 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 $items = [];
@@ -45,6 +46,10 @@ foreach ($entries as $entry) {
         <a class="button secondary" href="<?= esc($weekUrl($to), 'attr') ?>" aria-label="Следующая неделя">→</a>
     </div>
     <form class="calendar-actions" method="get" action="<?= site_url($calendarPath) ?>">
+        <?php if ($groupId): ?>
+            <input type="hidden" name="group" value="<?= (int) $groupId ?>">
+            <a href="<?= site_url($calendarPath) ?>">Все группы ×</a>
+        <?php endif; ?>
         <label>Неделя <input type="date" name="week" value="<?= esc($from->format('Y-m-d'), 'attr') ?>"></label>
         <label>Статус
             <select name="status">
@@ -56,6 +61,10 @@ foreach ($entries as $entry) {
         </label>
         <button class="button secondary" type="submit">Показать</button>
     </form>
+</div>
+<div class="view-options" hidden>
+    <button type="button" aria-pressed="true" data-mode="week">Неделя</button>
+    <button type="button" aria-pressed="false" data-mode="agenda">Список</button>
 </div>
 <div class="calendar-week">
     <?php for ($day = $from; $day < $to; $day = $tomorrow): ?>

@@ -14,7 +14,8 @@ $last = $rows === [] ? null : end($rows)['id'];
     <?php if ($teacher): ?>
         <p><a class="button" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
         <?php if ($filterError): ?><p role="alert"><?= esc($filterError) ?></p><?php endif; ?>
-        <form method="get" action="<?= site_url($base) ?>">
+        <details open class="filter-drawer"><summary>Фильтры</summary>
+    <form method="get" action="<?= site_url($base) ?>">
             <label>Ученик <select name="student"><option value="">Все</option>
                 <?php foreach ($options['students'] as $row): ?>
                     <option value="<?= (int) $row['student_id'] ?>" <?= $filters['student'] === (int) $row['student_id'] ? 'selected' : '' ?>><?= esc($row['full_name']) ?></option>
@@ -34,6 +35,7 @@ $last = $rows === [] ? null : end($rows)['id'];
             <label>По <input type="date" name="through" value="<?= esc($filters['through'], 'attr') ?>"></label>
             <button type="submit" class="button">Применить</button>
         </form>
+    </details>
     <?php else: ?>
         <nav aria-label="Список заданий">
             <a href="<?= site_url($base) ?>" <?= $filters['history'] === 0 ? 'aria-current="page"' : '' ?>>Активные</a>

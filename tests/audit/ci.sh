@@ -241,6 +241,11 @@ app spark crm:finance-check
 echo 'OK: final invitation created exactly one linked account; two signed receipts total 2002 cents in six exact slots.' >> "$raw"
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/student_contacts_history.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/groups.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
+python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
+PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
+    python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1
 kill -- "-$http_pid"
 wait "$http_pid" 2>/dev/null || true
 http_pid=''
