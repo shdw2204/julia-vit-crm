@@ -190,6 +190,7 @@ def verify_drawers(page, context):
     panel.wait_for(state='hidden')
     day.locator('.schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    page.screenshot(path=out / 'month-event-drawer.jpg', quality=82, animations='disabled')
     page.keyboard.press('Escape')
     panel.wait_for(state='hidden')
     event = day.locator('.schedule-event', has_text='Синтетическое занятие Drawer')
@@ -201,9 +202,13 @@ def verify_drawers(page, context):
     panel.locator('[name=starts_at]').wait_for()
     assert panel.locator('[name=starts_at]').input_value() == '2030-01-10T03:00'
     assert panel.locator('[name=ends_at]').input_value() == '2030-01-10T03:30'
-    page.keyboard.press('Escape')
-    panel.wait_for(state='hidden')
     assert event.count() == 1
+    panel.locator('form[action$="/move"] input[name=reason]').fill('Проверка месячного переноса')
+    panel.get_by_role('button', name='Сохранить изменение', exact=True).click()
+    confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
+    page.locator('[data-month-date="2030-01-10"] .schedule-event', has_text='Синтетическое занятие Drawer').wait_for()
+    assert event.count() == 0
+    print('OK: month calendar navigation, dated creation, drawer preview and confirmed calendar move')
     page.get_by_role('link', name='Следующий период').click()
     page.get_by_role('heading', name='Февраль 2030').wait_for()
     page.get_by_role('link', name='Предыдущий период').click()
@@ -441,6 +446,7 @@ with sync_playwright() as pw:
             sheet.locator('[data-lesson-select-all]').check()
             assert sheet.locator('[data-lesson-row] input:checked').count() == 2
             assert sheet.locator('[data-edit-selected]').is_disabled()
+            sheet.locator('[data-lesson-filter]').select_option('scheduled')
             sheet.locator('[data-lesson-row]').first.get_by_role('checkbox').uncheck()
             sheet.locator('[data-edit-selected]').click()
             editor.locator('input[name=position]').fill('1')
@@ -448,7 +454,18 @@ with sync_playwright() as pw:
             editor.get_by_role('button', name='Сохранить', exact=True).click()
             sheet.locator('[data-lesson-row]').first.get_by_text('Пример изменения порядка').wait_for()
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
-            print('OK: spreadsheet search, multiple selection, editing and persisted order in Chromium')
+            assert sheet.locator('[data-lesson-filter]').input_value() == 'scheduled'
+            sheet.locator('[data-lesson-select-all]').check()
+            sheet.get_by_role('button', name='Исключить выбранные занятия', exact=True).click()
+            editor.get_by_role('button', name='Исключить', exact=True).click()
+            sheet.get_by_text('Занятия в план пока не добавлены.').wait_for()
+            for entry in fixture_lessons:
+                sheet.get_by_role('link', name='+ Занятие', exact=True).click()
+                editor.locator('select[name=entry_id]').select_option(entry)
+                editor.get_by_role('button', name='Сохранить', exact=True).click()
+                editor.wait_for(state='hidden')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2 and page.evaluate('window.sheetPageIdentity')
+            print('OK: spreadsheet add, search, multiple selection, bulk exclude, editing and persisted order in Chromium')
 
         if role == 'student':
             page.goto(root+'student/homework')

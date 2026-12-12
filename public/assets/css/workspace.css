@@ -724,7 +724,16 @@ html[data-theme=dark] .sidebar .nav-link[aria-current] { color:var(--forest); }
 .month-events .schedule-event strong { grid-column:2; grid-row:1; font-size:inherit; }
 .month-events .schedule-event small:nth-of-type(2) { grid-column:2; }
 .schedule-filters form label { display:grid; grid-template-columns:max-content minmax(0,1fr); }
-@media (max-width:680px) { .month-grid { min-width:570px; } .month-dates { grid-template-rows:repeat(var(--weeks),minmax(84px,1fr)); } }
+@media (max-width:680px) {
+    .month-grid { min-width:0; }
+    .month-heading span { padding:5px 2px; text-align:center; }
+    .month-dates { grid-template-rows:repeat(var(--weeks),minmax(84px,1fr)); }
+    .month-dates section { padding:3px 2px; }
+    .month-dates h3 { gap:1px; }
+    .month-dates .month-create { min-width:0; padding:2px; }
+    .month-events .schedule-event { padding-inline:2px; }
+    .month-events .schedule-event :is(strong,small) { font-size:10px; white-space:nowrap; }
+}
 
 .lesson-sheet { display:grid; gap:8px; min-width:0; }
 .lesson-sheet-tools { display:flex; flex-wrap:wrap; align-items:end; gap:8px 12px; }

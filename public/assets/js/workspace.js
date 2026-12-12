@@ -153,6 +153,7 @@ function enhanceWorkspace() {
             edit.disabled = true;
             edit.addEventListener('click', () => selected()[0]?.querySelector('[data-row-edit]').click());
         }
+        updateRows();
     }
     workspace.querySelector('[data-plan-switch]')?.addEventListener('change', event => location.assign(event.target.value));
     const options = workspace.querySelector('.view-options');

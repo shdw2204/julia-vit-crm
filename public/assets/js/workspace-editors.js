@@ -103,6 +103,9 @@
         return section.querySelector(':scope > summary')?.textContent.trim() || '';
     }
 
+    const sheetFilters = '[data-lesson-search], [data-lesson-filter], [data-lesson-sort]';
+    const scrollAreas = '.table-card, .settings-nav, .calendar-scroll, .calendar-week, .month-viewport, .plan-table-scroll';
+
     function rememberPage() {
         const forms = [...workspace.querySelectorAll('form[method=get]:not(dialog form)')];
         return {
@@ -115,7 +118,8 @@
                 return state;
             }, new Map()),
             filters: forms.map(form => [...new FormData(form)]),
-            scroll: [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-scroll, .calendar-week')]
+            sheet: [...workspace.querySelectorAll(sheetFilters)].map(field => field.value),
+            scroll: [...workspace.querySelectorAll(scrollAreas)]
                 .map(element => [element.scrollLeft, element.scrollTop]),
         };
     }
@@ -141,6 +145,9 @@
                 else if (own.length && (field.tagName !== 'SELECT' || [...field.options].some(option => option.value === own[0]))) field.value = own[0];
             }
         });
+        [...result.main.querySelectorAll(sheetFilters)].forEach((field, index) => {
+            if (state.sheet[index] !== undefined) field.value = state.sheet[index];
+        });
         beforeReplace();
         workspace.replaceChildren(...result.main.childNodes);
         for (const selector of ['.profile-link', '.bell', '.brand', '.sidebar-footer']) {
@@ -155,7 +162,7 @@
             if (open !== undefined) section.open = open;
         }
         if (state.agenda) workspace.querySelector('[data-mode=agenda]')?.click();
-        [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-scroll, .calendar-week')].forEach((element, index) => {
+        [...workspace.querySelectorAll(scrollAreas)].forEach((element, index) => {
             if (state.scroll[index]) element.scrollTo(...state.scroll[index]);
         });
         const focus = [...workspace.querySelectorAll('.drawer-trigger, [data-drawer-link]')]
