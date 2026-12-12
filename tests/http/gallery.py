@@ -120,15 +120,49 @@ with sync_playwright() as pw:
                     assert page.locator('.calendar-week.agenda-mode').count()
                     capture('agenda')
                     page.locator('[data-mode=week]').click()
-                if path in ('teacher/learning', 'teacher/finance/payments'):
-                    trigger = page.locator('button').filter(has_text=re.compile(r'^\+ (Создать программу|Зарегистрировать поступление)'))
-                    trigger.focus()
-                    trigger.press('Enter')
-                    page.wait_for_selector('dialog.drawer[open] :focus')
+                editor = page.locator('dialog.workspace-editor[open]')
+                trigger = page.locator('button.drawer-trigger:visible').first
+                if editor.count() or trigger.count():
+                    opened_here = not editor.count()
+                    if opened_here:
+                        trigger.focus()
+                        trigger.press('Enter')
+                    editor.wait_for()
+                    assert editor.locator('.drawer-heading h2').inner_text().strip()
+                    footer = editor.locator('.drawer-footer').bounding_box()
+                    assert footer and footer['y'] + footer['height'] <= height + 1
                     capture('drawer')
+                    if opened_here:
+                        page.keyboard.press('Escape')
+                        editor.wait_for(state='hidden')
+                        assert trigger.evaluate('(button) => document.activeElement === button')
+                if path == 'teacher/homework/create':
+                    title = editor.locator('input[name=title]')
+                    title.fill('Проверка редактора')
                     page.keyboard.press('Escape')
-                    page.wait_for_selector('button.primary:focus')
+                    confirmation = editor.locator('.discard-dialog[open]')
+                    confirmation.wait_for()
+                    capture('confirmation')
+                    confirmation.get_by_role('button', name='Продолжить редактирование').click()
+                    assert title.input_value() == 'Проверка редактора'
+                    required = editor.locator('textarea[name=description]')
+                    assert not required.evaluate('(field) => field.checkValidity()')
+                    editor.locator('button[name=action][value=save]').click()
+                    assert required.evaluate('(field) => document.activeElement === field')
+                    capture('validation')
+                    title.fill('')
                 page.evaluate('scrollTo(0,0)')
+            if path == 'teacher/homework/create':
+                editor = page.locator('dialog.workspace-editor[open]')
+                editor.locator('input[name=title]').fill('Проверка серверной валидации')
+                editor.locator('textarea[name=description]').fill('Описание для проверки формы')
+                editor.locator('input[name=due]').fill('2030-01-01T12:00')
+                editor.locator('input[name=material_url]').fill('ftp://materials.example.test/lesson')
+                with page.expect_navigation():
+                    editor.locator('button[name=action][value=save]').click()
+                editor.locator('[role=alert]').wait_for()
+                assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
+                assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
             if role == 'learner' and path == work:
                 link = page.get_by_role('link', name=re.compile('Открыть материал'))
                 assert link.get_attribute('href') == material
@@ -142,17 +176,18 @@ with sync_playwright() as pw:
                 tab.close()
                 print('OK: published homework material opened in a separate isolated Chromium tab')
             index.append(f'<h2>{role} · {escape(path or "Обзор")}</h2>')
-            for label in ('page','navigation','agenda','drawer'):
+            for label in ('page','navigation','agenda','drawer','validation','confirmation'):
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
         if role == 'student':
             page.goto(root+'settings/profile')
             image = page.locator('.brand-mark').screenshot(type='png')
+            page.get_by_role('button', name='Редактировать настройки').click()
             page.locator('input[name=avatar]').set_input_files(
                 dict(name='mark.png', mimeType='image/png', buffer=image))
             with page.expect_navigation():
-                page.locator('form[enctype] button.primary').click()
+                page.locator('.workspace-editor[open] .drawer-footer button.primary').click()
             page.wait_for_selector('.profile-link img')
             assert context.request.get(root+'settings/avatar').body() == image
             audit = 'settings/audit?category=files&source=avatar'

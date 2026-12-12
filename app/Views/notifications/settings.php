@@ -7,7 +7,7 @@
     <?php foreach (['success', 'error'] as $key): ?>
         <?php if ($value = session()->getFlashdata($key)): ?><p role="status"><?= esc($value) ?></p><?php endif; ?>
     <?php endforeach; ?>
-    <form method="post" action="<?= site_url('notifications/settings') ?>">
+    <form data-drawer-form="Настроить уведомления" method="post" action="<?= site_url('notifications/settings') ?>">
         <?= csrf_field() ?>
         <div class="channel-grid">
             <?php foreach (NotificationStore::CATEGORIES as $category => $label): ?>

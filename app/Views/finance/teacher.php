@@ -50,8 +50,8 @@ require __DIR__ . '/form_helpers.php';
     </section>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
-        <details class="panel finance-panel" open data-editor="Зарегистрировать поступление Robokassa">
-            <summary>Зарегистрировать поступление Robokassa</summary>
+        <details class="panel finance-panel" open>
+            <summary>Зарегистрировать поступление</summary>
             <?php $openForm('draft', $tab); ?>
             <div class="form-grid">
                 <label class="span-2">Ученик

@@ -63,7 +63,7 @@ $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->for
             <?php endif; ?>
             <?php if ((int) $message['author_id'] === $user && $message['author_role'] === $role): ?>
                 <details><summary>Исправить своё сообщение</summary>
-                    <form method="post" class="progress-form" action="<?= site_url("$url/message/$mid/edit") ?>">
+                    <form data-drawer-form="Редактировать сообщение" method="post" class="progress-form" action="<?= site_url("$url/message/$mid/edit") ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
                         <input type="hidden" name="version" value="<?= (int) $message['version'] ?>">
@@ -75,7 +75,7 @@ $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->for
         </article>
     <?php endforeach; ?>
     <?php if (count($messages) > 50): ?><p><a href="<?= site_url($url) ?>?after=<?= (int) $messages[49]['id'] ?>">Следующие сообщения</a></p><?php endif; ?>
-    <form method="post" class="progress-form" action="<?= site_url("$url/reply") ?>">
+    <form data-drawer-form="Написать ответ" method="post" class="progress-form" action="<?= site_url("$url/reply") ?>">
         <?= csrf_field() ?><input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
         <label>Ответ <textarea name="body" rows="3" maxlength="4000" required></textarea></label>
         <button class="button primary" type="submit">Ответить</button>

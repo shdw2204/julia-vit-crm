@@ -1,6 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <?php $path = 'teacher/groups' . ($group ? '/' . $group['id'] : ''); ?>
+<div data-drawer-page="<?= esc($group ? 'Редактировать группу' : 'Создать группу', 'attr') ?>" data-back="<?= esc(site_url($path), 'attr') ?>">
 <a class="small-link" href="<?= site_url($path) ?>">← <?= $group ? 'К группе' : 'Все группы' ?></a>
 <form class="student-form editor" method="post" action="<?= site_url($path . ($group ? '/edit' : '/create')) ?>">
     <?= csrf_field() ?>
@@ -34,4 +35,5 @@
     </section>
     <div class="form-actions"><a class="button secondary" href="<?= site_url($path) ?>">Отмена</a><button type="submit" class="button primary"><?= $group ? 'Сохранить' : 'Создать группу' ?></button></div>
 </form>
+</div>
 <?= $this->endSection() ?>

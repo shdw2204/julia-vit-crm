@@ -11,6 +11,7 @@ $groups = (array) old('groups', json_decode($task['group_ids'] ?? '[]', true), f
 $materialUrl = old('material_url', $task['material_url'] ?? '', false);
 $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->format('Y-m-d\TH:i') : '';
 ?>
+<div data-drawer-page="<?= esc($task === null ? 'Новое домашнее задание' : 'Редактировать задание', 'attr') ?>" data-back="<?= esc(site_url($task === null ? 'teacher/homework' : 'teacher/homework/'.(int) $task['id']), 'attr') ?>">
 <section class="panel homework-screen">
     <h2><?= $task === null ? 'Новое домашнее задание' : 'Редактирование задания' ?></h2>
     <p><a href="<?= site_url($task === null ? 'teacher/homework' : 'teacher/homework/' . (int) $task['id']) ?>">Назад</a></p>
@@ -58,4 +59,5 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
         <?php endif; ?>
     </form>
 </section>
+</div>
 <?= $this->endSection() ?>

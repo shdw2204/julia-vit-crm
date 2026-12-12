@@ -14,6 +14,7 @@ $previous = static function (string $key): string {
     return is_string($value) ? $value : '';
 };
 ?>
+<div data-drawer-page="<?= esc($target === null ? 'Новая рекомендация' : 'Отзыв о занятии', 'attr') ?>" data-back="<?= esc(site_url($role.'/feedback'), 'attr') ?>">
 <section class="panel progress-screen">
     <p><a href="<?= site_url($base) ?>">К обратной связи</a></p>
     <h2><?= $target === null ? 'Новая рекомендация' : 'Отзыв о занятии' ?></h2>
@@ -58,4 +59,5 @@ $previous = static function (string $key): string {
         </form>
     <?php endif; ?>
 </section>
+</div>
 <?= $this->endSection() ?>

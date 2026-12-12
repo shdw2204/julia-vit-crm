@@ -36,7 +36,7 @@
         <p>Robokassa принимает тестовые заказы только в изолированной тестовой схеме с соответствующим именем в конфигурации.</p>
         <p>Секреты подписи <?= env('payments.robokassaPassword1') && env('payments.robokassaPassword2') ? 'заданы' : 'требуют настройки в окружении' ?>.</p>
     <?php endif; ?>
-    <form method="post" enctype="multipart/form-data">
+    <form data-drawer-form="Редактировать настройки" method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="version" value="<?= esc((string) $version,'attr') ?>">
         <div class="form-grid">
         <?php foreach ($fields as $field): ?>
@@ -61,12 +61,12 @@
     <?php endif; ?>
     <?php if ($section === 'mail'): ?>
         <?php if (env('system.testMailRecipient','') !== ''): ?>
-        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test">
+        <form data-drawer-form="Тестовое письмо" method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test">
             <label>Разрешённый адрес проверки <input type="email" name="address" required></label><button class="button secondary">Проверить отправку</button>
         </form>
         <?php else: ?><p>Разрешённый адрес проверки задаётся на сервере.</p><?php endif; ?>
     <?php elseif ($section === 'account'): ?>
-        <form method="post"><?= csrf_field() ?>
+        <form data-drawer-form="Сменить пароль" method="post"><?= csrf_field() ?>
             <div class="form-grid">
                 <label>Текущий пароль <input type="password" name="current" autocomplete="current-password" required></label>
                 <label>Новый пароль <input type="password" name="next" autocomplete="new-password" required></label>

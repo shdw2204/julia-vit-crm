@@ -18,7 +18,7 @@ $timezoneField = static function (string $active) use ($zones): void {
 <section class="panel">
     <h2>Личные настройки</h2>
     <p>В этом поясе отображаются расписание и время финансовых операций.</p>
-    <form class="student-form" method="post" action="<?= site_url('profile/timezone') ?>">
+    <form data-drawer-form="Изменить часовой пояс" class="student-form" method="post" action="<?= site_url('profile/timezone') ?>">
         <?= csrf_field() ?>
         <?php $timezoneField($personal); ?>
         <button class="button primary" type="submit">Сохранить личную настройку</button>
@@ -28,7 +28,7 @@ $timezoneField = static function (string $active) use ($zones): void {
     <section class="panel">
         <h2>Общие настройки CRM</h2>
         <p>Зона определяет текущую дату учёта, сроки пакетов и дату ежедневной сверки. Смена зоны применяется к последующим расчётам.</p>
-        <form class="student-form" method="post" action="<?= site_url('teacher/settings/finance-timezone') ?>">
+        <form data-drawer-form="Изменить финансовый часовой пояс" class="student-form" method="post" action="<?= site_url('teacher/settings/finance-timezone') ?>">
             <?= csrf_field() ?>
             <?php $timezoneField($finance); ?>
             <button class="button primary" type="submit">Сохранить настройку CRM</button>

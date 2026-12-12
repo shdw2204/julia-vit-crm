@@ -26,7 +26,7 @@ $revisionFields = static function () use ($version): void { ?>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <?php if ($editable): ?>
         <details><summary>Редактировать программу</summary>
-            <form method="post" class="progress-form" action="<?= site_url("$path/metadata") ?>">
+            <form data-drawer-form="Редактировать программу" method="post" class="progress-form" action="<?= site_url("$path/metadata") ?>">
                 <?= csrf_field() ?><?php $revisionFields(); ?>
                 <?= view('learning/metadata',['data'=>$version,'choices'=>$choices]) ?>
                 <button class="button secondary" type="submit">Сохранить программу</button>
@@ -67,7 +67,7 @@ $revisionFields = static function () use ($version): void { ?>
             <?php endforeach; ?>
             <?php if ($editable): ?>
                 <details><summary>Редактировать элемент</summary>
-                    <form method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
+                    <form data-drawer-form="Редактировать раздел" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
                         <?= csrf_field() ?><?php $revisionFields(); ?>
                         <input type="hidden" name="node_key" value="<?= esc($node['node_key'],'attr') ?>">
                         <?= view('learning/node_fields',['node'=>$node]) ?>
@@ -79,7 +79,7 @@ $revisionFields = static function () use ($version): void { ?>
     <?php endforeach; ?>
     <?php if ($editable): ?>
         <h3>Добавить раздел, тему или подтему</h3>
-        <form method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
+        <form data-drawer-form="Добавить раздел" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
             <?= csrf_field() ?><?php $revisionFields(); ?>
             <label>Место в программе <select name="parent_key">
                 <option value="">Новый раздел</option>
@@ -101,7 +101,7 @@ $revisionFields = static function () use ($version): void { ?>
         <?php if ($students === []): ?><p>Нет подходящих активных подготовок.</p><?php endif; ?>
         <?php foreach (['student'=>'Ученику','preparation'=>'Подготовке','group'=>'Группе'] as $kind=>$label): ?>
             <details><summary><?= esc($label) ?></summary>
-                <form method="post" class="progress-form" action="<?= site_url("$path/assign") ?>">
+                <form data-drawer-form="Назначить план" method="post" class="progress-form" action="<?= site_url("$path/assign") ?>">
                     <?= csrf_field() ?><input type="hidden" name="target_type" value="<?= esc($kind,'attr') ?>">
                     <label>Получатель <select name="<?= esc($kind,'attr') ?>_id" required>
                         <option value="">Выберите</option>

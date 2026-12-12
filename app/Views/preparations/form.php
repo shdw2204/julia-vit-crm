@@ -1,4 +1,5 @@
 <?= $this->extend('layouts/main') ?><?= $this->section('content') ?>
+<div data-drawer-page="<?= esc('Новая подготовка', 'attr') ?>" data-back="<?= esc(site_url('teacher/preparations'), 'attr') ?>">
 <div class="page-head"><div><h2>Новая подготовка</h2><p class="muted">Выберите ученика, предмет, направление, год и формат.</p></div></div>
 <?php if(!empty($errors)): ?><div class="notice error"><?php foreach($errors as $e): ?><div><?= esc($e) ?></div><?php endforeach; ?></div><?php endif; ?>
 <?php if (session('error')): ?><p class="notice error" role="alert"><?= esc(session('error')) ?></p><?php endif; ?>
@@ -16,4 +17,5 @@
 <label>Год экзамена *<input type="number" name="exam_year" min="2000" max="2200" required value="<?= esc(old('exam_year',date('Y')+1)) ?>"></label>
 <label>Формат *<select name="format" required><option value="individual" <?= old('format')==='individual'?'selected':'' ?>>Индивидуальный</option><option value="group" <?= old('format')==='group'?'selected':'' ?>>Групповой</option></select></label>
 <label>Дата начала<input type="date" name="started_at" value="<?= esc(old('started_at')) ?>"></label></div>
-<div class="form-actions"><a class="button secondary" href="<?= site_url('teacher/preparations') ?>">Отмена</a><button class="button primary">Создать подготовку</button></div></form><?= $this->endSection() ?>
+<div class="form-actions"><a class="button secondary" href="<?= site_url('teacher/preparations') ?>">Отмена</a><button class="button primary">Создать подготовку</button></div></form></div>
+<?= $this->endSection() ?>

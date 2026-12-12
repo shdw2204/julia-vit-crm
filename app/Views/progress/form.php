@@ -14,6 +14,7 @@ $field = static function (string $key, string $fallback): string {
     return is_scalar($value) ? (string) $value : '';
 };
 ?>
+<div data-drawer-page="<?= esc($result === null ? 'Новый результат' : 'Редактировать результат', 'attr') ?>" data-back="<?= esc(site_url('teacher/progress'), 'attr') ?>">
 <section class="panel progress-screen">
     <h2><?= $result === null ? 'Новый результат' : 'Редактирование результата' ?></h2>
     <p><a href="<?= site_url($result === null ? 'teacher/progress' : 'teacher/progress/result/' . (int) $result['id']) ?>">Назад</a></p>
@@ -57,4 +58,5 @@ $field = static function (string $key, string $fallback): string {
         <button type="submit" class="button primary">Сохранить</button>
     </form>
 </section>
+</div>
 <?= $this->endSection() ?>

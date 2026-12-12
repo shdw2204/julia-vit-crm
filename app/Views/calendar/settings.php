@@ -18,7 +18,7 @@
         <?php endforeach; ?>
         <?= view('layouts/list_page', ['pager' => $hoursPage, 'path' => 'teacher/calendar/settings',
             'pageKey' => 'hours', 'filters' => ['series' => $seriesPage->number]]) ?>
-        <form class="student-form" method="post" action="<?= site_url('teacher/calendar/hours') ?>">
+        <form data-drawer-form="Добавить рабочие часы" class="student-form" method="post" action="<?= site_url('teacher/calendar/hours') ?>">
             <?= csrf_field() ?>
             <label>День недели
                 <select name="weekday">
@@ -47,7 +47,7 @@
                 <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=series&amp;id=<?= (int) $rule['id'] ?>">История серии</a>
                 <details>
                     <summary>Завершить серию</summary>
-                    <form class="student-form" method="post" action="<?= site_url('teacher/calendar/series/' . (int) $rule['id'] . '/stop') ?>">
+                    <form data-drawer-form="Завершить серию" class="student-form" method="post" action="<?= site_url('teacher/calendar/series/' . (int) $rule['id'] . '/stop') ?>">
                         <?= csrf_field() ?>
                         <p class="muted">Будущие занятия этой серии будут отменены.</p>
                         <label>Причина <input name="reason" maxlength="255" required></label>

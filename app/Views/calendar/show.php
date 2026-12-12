@@ -57,7 +57,7 @@ $type = $entry['type'] === 'lesson'
     <div class="calendar-two">
         <details class="panel calendar-panel">
             <summary><?= $series === null ? 'Изменить событие' : 'Редактировать только это занятие' ?></summary>
-            <form class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
+            <form data-drawer-form="Перенести событие" class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
                 <?= csrf_field() ?>
                 <label>Название <input name="title" maxlength="150" required value="<?= esc(old('title', $entry['title'], false), 'attr') ?>"></label>
                 <?php if ($entry['type'] === 'personal'): ?>
@@ -79,7 +79,7 @@ $type = $entry['type'] === 'lesson'
         </details>
         <details class="panel calendar-panel">
             <summary>Отменить событие</summary>
-            <form class="student-form" method="post" action="<?= site_url($path . '/cancel') ?>">
+            <form data-drawer-form="Отменить событие" class="student-form" method="post" action="<?= site_url($path . '/cancel') ?>">
                 <?= csrf_field() ?>
                 <label>Причина отмены <input name="reason" maxlength="255" required></label>
                 <button class="button secondary" type="submit">Отменить событие</button>
@@ -124,7 +124,7 @@ $type = $entry['type'] === 'lesson'
                     }
                     ?>
                     <?php foreach ($fields as $action => [$field, $label, $options]): ?>
-                        <form class="student-form" method="post" action="<?= site_url($path . '/participants/' . (int) $participant['id'] . '/' . $action) ?>">
+                        <form data-drawer-form="Изменить участие" class="student-form" method="post" action="<?= site_url($path . '/participants/' . (int) $participant['id'] . '/' . $action) ?>">
                             <?= csrf_field() ?>
                             <input type="hidden" name="previous" value="<?= esc($participant[$field], 'attr') ?>">
                             <?php if ($action === 'charge'): ?>

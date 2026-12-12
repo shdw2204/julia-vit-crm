@@ -38,7 +38,7 @@ $status = $node['status'] ?? 'pending';
 <?php if ($teacher): ?>
     <section class="panel progress-screen">
         <h2>Изменить прохождение и сроки</h2>
-        <form method="post" class="progress-form" action="<?= site_url("$path/mark") ?>">
+        <form data-drawer-form="Изменить прогресс" method="post" class="progress-form" action="<?= site_url("$path/mark") ?>">
             <?= csrf_field() ?>
             <input name="revision" type="hidden" value="<?= (int) ($node['revision'] ?? 0) ?>">
             <input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
@@ -64,7 +64,7 @@ $status = $node['status'] ?? 'pending';
         <li><?= esc($link['type']) ?> · <a href="<?= site_url($link['path']) ?>"><?= esc($link['title']) ?></a></li>
     <?php endforeach; ?></ul>
     <?php if ($teacher): ?>
-        <form method="post" class="progress-form" action="<?= site_url("$path/link") ?>">
+        <form data-drawer-form="Добавить связь" method="post" class="progress-form" action="<?= site_url("$path/link") ?>">
             <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
             <label>Учебная запись <select name="resource" required>
                 <option value="">Выберите</option>

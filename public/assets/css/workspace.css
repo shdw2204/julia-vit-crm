@@ -358,3 +358,95 @@ section[id],h2[id] { scroll-margin-block: 14px; }
 .channel-grid label + label { border-top: 1px solid var(--line); }
 .channel-grid input { margin: 0; flex: none; }
 .channel-grid fieldset:focus-within { border-color: var(--accent); }
+
+/* Editors share the layout and controls with the workspace. */
+.drawer.workspace-editor[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(100%, 640px);
+    height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-left: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+}
+.workspace-editor::backdrop { background: rgb(31 24 48 / 45%); }
+.drawer-heading,.drawer-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px clamp(16px, 3vw, 28px);
+    background: var(--surface);
+}
+.drawer-heading { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.drawer-heading h2 { font-size: clamp(18px, 3vw, 23px); }
+.drawer-footer {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--line);
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.drawer-content {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(16px, 3vw, 28px);
+    background: var(--bg);
+    scrollbar-gutter: stable;
+}
+.drawer-content :is(form, fieldset).inline-actions { display: grid; }
+.drawer-content .inline-create { display: grid; }
+.drawer-content .candidate { display: block; }
+.drawer-content :is(.panel,.card) { box-shadow: none; }
+.drawer-content form > :is(label, section, fieldset, .form-grid) { margin-block-end: 14px; }
+.drawer-content [data-drawer-page] > .page-head h2:first-child { display: none; }
+.drawer-content [data-drawer-page] > .page-head { margin: 0 0 14px; }
+.drawer-content .notice { margin-bottom: 14px; }
+.workspace-editor[aria-busy] .drawer-footer { opacity: .7; cursor: progress; }
+.drawer-footer .button { min-height: 44px; white-space: normal; }
+.discard-dialog {
+    max-width: min(420px, calc(100vw - 32px));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    padding: 24px;
+}
+.discard-dialog::backdrop { background: rgb(31 24 48 / 36%); }
+.discard-dialog .form-actions { margin-top: 18px; }
+.details-panel > summary { cursor: pointer; font-size: 16px; font-weight: 650; }
+.details-panel[open] > summary { margin-bottom: 16px; }
+.workspace .action-menu > summary { cursor: pointer; min-height: 42px; }
+.action-menu .action-menu-items { display: grid; gap: 8px; padding-block: 8px; }
+.workspace :is(.drawer-trigger,summary) { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+    .drawer.workspace-editor[open] { border-left: 0; }
+    .drawer-content :is(.details-grid,.form-grid,.calendar-grid) { grid-template-columns: minmax(0,1fr); }
+    .drawer-footer .button { flex: 1 1 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drawer.workspace-editor[open] { animation: none; }
+}
+
+/* Read views keep hierarchy even when the editor moves out of the page. */
+.workspace :is(.progress-screen,.homework-screen,.finance-panel) > :is(h2,h3) {
+    max-width: 62ch;
+}
+.workspace :is(.progress-screen,.homework-screen,.finance-panel) > :is(article,fieldset,details,nav) + :is(article,fieldset,details,nav) {
+    margin-top: 12px;
+}
+.workspace :is(.profile-grid,.group-detail) {
+    align-items: start;
+}
+.workspace .details-panel:not([open]) > summary { margin: 0; }
+.workspace .table-card tbody tr:hover { background-color: var(--subtle); }
+.workspace .table-card :is(td,th) { vertical-align: middle; }
+.workspace .table-card tbody tr:has(td:only-child[colspan]) td {
+    padding-block: 28px;
+    color: var(--muted);
+    text-align: center;
+}
+.workspace .drawer-content [data-editor] > h2:first-child { display: none; }
+.workspace .drawer-content [data-drawer-page] :is(.homework-screen,.progress-screen) > h2:first-of-type { display: none; }
+.workspace .drawer-content .panel > form { margin-top: 0; }

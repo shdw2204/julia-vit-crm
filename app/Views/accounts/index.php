@@ -11,7 +11,7 @@
 <?php foreach ($pending as $item): ?><tr>
 <td><?= esc($item['full_name'] ?? '—') ?></td><td><?= esc($item['email']) ?></td><td><?= $item['email_verified_at'] ? 'Да' : 'Нет' ?></td><td><?= esc($item['created_at']) ?></td><td class="actions">
 <?php if ($item['email_verified_at']): ?><form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/approve') ?>"><?= csrf_field() ?><button class="small-button positive">Одобрить</button></form><?php endif; ?>
-<form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/reject') ?>" onsubmit="return confirm('Отклонить заявку?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина (обязательно)" required maxlength="1000"><button class="small-button danger">Отклонить</button></form>
+<form data-drawer-form="Отклонить заявку" method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/reject') ?>" onsubmit="return confirm('Отклонить заявку?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина (обязательно)" required maxlength="1000"><button class="small-button danger">Отклонить</button></form>
 </td></tr><?php endforeach; ?>
 </tbody></table></div>
 <?= view('layouts/list_page', ['pager' => $pendingPage, 'path' => 'teacher/accounts',
@@ -22,7 +22,7 @@
 <?php foreach ($accounts as $item): ?><tr>
 <td><?= esc($item['full_name'] ?? '—') ?></td><td><?= esc($item['email']) ?></td><td><span class="status-pill status-<?= esc($item['status']) ?>"><?= esc(['active'=>'Активен','blocked'=>'Заблокирован','archived'=>'В архиве','pending'=>'На проверке','rejected'=>'Отклонён'][$item['status']] ?? $item['status']) ?></span></td><td><?= esc($item['last_login_at'] ?? '—') ?></td>
 <td class="actions"><a class="small-link" href="<?= site_url('teacher/accounts/'.$item['id'].'/sessions') ?>">Сеансы</a>
-<?php if ($item['status']==='active'): ?><form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/block') ?>" onsubmit="return confirm('Заблокировать аккаунт?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина блокировки" required maxlength="1000"><button class="small-button danger">Заблокировать</button></form>
+<?php if ($item['status']==='active'): ?><form data-drawer-form="Заблокировать аккаунт" method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/block') ?>" onsubmit="return confirm('Заблокировать аккаунт?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина блокировки" required maxlength="1000"><button class="small-button danger">Заблокировать</button></form>
 <?php elseif ($item['status']==='blocked'): ?><form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/unblock') ?>"><?= csrf_field() ?><button class="small-button positive">Разблокировать</button></form><?php endif; ?>
 </td></tr><?php endforeach; ?>
 </tbody></table></div>

@@ -10,7 +10,7 @@
         <p>Платёж проходит в тестовом режиме. Деньги не списываются.</p>
         <?php if ($options === []): ?><p>На этой странице нет доступных тарифов.</p><?php endif; ?>
         <?php foreach ($options as $option): ?>
-            <form method="post" action="<?= site_url('student/finance/checkout') ?>">
+            <form data-drawer-form="Оформить тестовую оплату" method="post" action="<?= site_url('student/finance/checkout') ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="preparation" value="<?= (int) $option['preparation_id'] ?>">
                 <input type="hidden" name="tariff" value="<?= (int) $option['tariff_id'] ?>">

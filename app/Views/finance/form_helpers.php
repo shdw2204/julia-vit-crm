@@ -1,7 +1,15 @@
 <?php
 $openForm = static function (string $action, string $back, ?int $id = null): void {
+    $labels = [
+        'draft' => 'Зарегистрировать поступление', 'buy' => 'Создать пакет', 'tariff' => 'Сохранить версию тарифа',
+        'confirm' => 'Подтвердить поступление', 'delete_draft' => 'Удалить черновик',
+        'allocate' => 'Распределить оплату', 'correct_receipt' => 'Скорректировать сумму',
+        'reverse_allocation' => 'Отменить распределение', 'thaw' => 'Разморозить пакет',
+        'freeze' => 'Заморозить пакет', 'extend' => 'Продлить пакет', 'void_package' => 'Аннулировать пакет',
+        'refund' => 'Вернуть занятие', 'post_debit' => 'Провести списание',
+    ];
     ?>
-    <form class="student-form finance-inline" method="post" action="<?= site_url('teacher/finance/action/' . $action) ?>">
+    <form data-drawer-form="<?= esc($labels[$action], 'attr') ?>" class="student-form finance-inline" method="post" action="<?= site_url('teacher/finance/action/' . $action) ?>">
         <?= csrf_field() ?>
         <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
         <input type="hidden" name="back" value="<?= esc($back, 'attr') ?>">

@@ -23,13 +23,13 @@
     <?php if (! $registrationEnabled): ?>
         <p>Регистрация отключена в настройках CRM.</p>
     <?php elseif ($student['status'] === 'active' && $student['user_id'] === null): ?>
-        <form method="post" action="<?= $action ?>send">
+        <form data-drawer-form="Пригласить ученика" method="post" action="<?= $action ?>send">
             <?= csrf_field() ?>
             <label>Email ученика<input type="email" name="email" required maxlength="254"></label>
             <button type="submit">Отправить приглашение</button>
         </form>
         <?php if ($invitation !== null && $invitation['status'] !== 'used'): ?>
-            <form method="post" action="<?= $action ?>resend">
+            <form data-drawer-form="Отправить приглашение повторно" method="post" action="<?= $action ?>resend">
                 <?= csrf_field() ?><button type="submit">Отправить повторно</button>
             </form>
         <?php endif; ?>

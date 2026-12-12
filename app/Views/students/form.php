@@ -1,6 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <?php $editing = !empty($student); $action = $editing ? site_url('teacher/students/'.$student['id'].'/edit') : site_url('teacher/students/create'); ?>
+<div data-drawer-page="<?= esc($editing ? 'Редактировать ученика' : 'Новый ученик', 'attr') ?>" data-back="<?= esc(site_url($editing ? 'teacher/students/'.$student['id'] : 'teacher/students'), 'attr') ?>">
 <div class="page-head"><div><h2><?= $editing?'Редактирование ученика':'Новый ученик' ?></h2><p class="muted">Персональные данные хранятся в карточке ученика, а не в профиле аккаунта.</p></div></div>
 <?php if ($error = session()->getFlashdata('error')): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
 <?php if (!empty($errors)): ?><div class="notice error"><?php foreach($errors as $error): ?><div><?= esc($error) ?></div><?php endforeach; ?></div><?php endif; ?>
@@ -39,4 +40,5 @@
  list.addEventListener('change',e=>{if(e.target.matches('input[type=checkbox][name$="[is_primary]"]')&&e.target.checked){list.querySelectorAll('input[type=checkbox][name$="[is_primary]"]').forEach(el=>{if(el!==e.target)el.checked=false;});}});
 })();
 </script>
+</div>
 <?= $this->endSection() ?>
