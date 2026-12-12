@@ -958,3 +958,17 @@ html[data-theme=dark] .reference-shell .sidebar .nav-link[aria-current] { color:
 }
 .reference-shell .lesson-sheet-tools .sheet-search { order:1; }
 .reference-shell .lesson-sheet-tools .sheet-export { order:2; }
+html:not([data-theme=dark]) .reference-shell { --bg:#f9f8ff; --subtle:#f6f5fa; }
+.reference-shell .schedule-grid:not(.agenda-mode) { border:none; border-radius:0; }
+.reference-shell .lesson-sheet-scroll thead th:first-child { padding-inline:4px; font-size:11px; }
+.reference-shell .lesson-sheet-tools .sheet-filters label { white-space:nowrap; }
+.reference-shell .lesson-sheet-tools .sheet-filters select { width:auto; }
+.reference-shell .lesson-sheet-scroll .sheet-row-edit {
+    float:inline-end; padding:2px 3px; margin-inline-start:4px; color:var(--muted);
+}
+@media(min-width:1450px) {
+    .reference-schedule-toolbar,.reference-schedule-toolbar .schedule-actions { height:46px; }
+}
+@media(min-width:1450px) {
+    .reference-schedule-toolbar { margin-top:1px; }
+}

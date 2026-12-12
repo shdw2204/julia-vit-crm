@@ -63,7 +63,7 @@ $removeForm = 'plan-lesson-remove';
                             <?php endforeach; ?>
                         <?php elseif ($topic !== null): ?><a data-drawer-link href="<?= site_url($path . '/topic/' . $topic['node_key']) ?>"><?= esc($topic['title']) ?></a>
                         <?php else: ?><?= esc($entry['title'] ?? '—') ?><?php endif; ?>
-                        <?php if ($editable): ?><small><a data-row-edit data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>">Изменить строку</a></small><?php endif; ?>
+
                     </td>
                     <td>
                         <?php if ($editable): ?>
@@ -86,7 +86,11 @@ $removeForm = 'plan-lesson-remove';
                     <td>
                         <?php if ($editable): ?><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть действия занятия"><?php endif; ?>
                         <span class="status-pill status-<?= esc($entry['status'],'attr') ?>"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
-                        <?php if ($editable): ?></a><?php endif; ?>
+                        <?php if ($editable): ?>
+                            </a>
+                            <a class="sheet-row-edit" data-row-edit data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"
+                                aria-label="Изменить строку <?= (int) $entry['position'] ?>" title="Изменить строку">⋮⋮</a>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>
