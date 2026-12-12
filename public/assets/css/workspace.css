@@ -697,3 +697,5 @@ section[id],h2[id] { scroll-margin-block: 14px; }
 }
 [data-theme=dark] .nav-link[aria-current] svg { color:var(--forest); }
 .workspace .schedule-event { align-content:start; }
+.plan-tools label { display:grid; grid-template-columns:max-content minmax(0,1fr); }
+html[data-theme=dark] .sidebar .nav-link[aria-current] { color:var(--forest); }

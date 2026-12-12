@@ -283,6 +283,14 @@ with sync_playwright() as pw:
                         assert page.locator('.schedule-grid').evaluate(
                             "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
                         )
+                    assert page.locator('.sidebar .nav-link[aria-current]').evaluate("""link => {
+                        const lightness = color => color.match(/[0-9]+/g).slice(0, 3).map(Number)
+                            .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+                            .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+                        const css = getComputedStyle(link);
+                        const a = lightness(css.color), b = lightness(css.backgroundColor);
+                        return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5;
+                    }""")
                     capture('dark')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 0
