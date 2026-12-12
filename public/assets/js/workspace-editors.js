@@ -17,10 +17,18 @@
         if (link) {
             const action = document.createElement('a');
             action.href = link;
-            action.textContent = /\/student\/finance\/checkout\/\d+$/.test(new URL(link).pathname)
-                ? 'Продолжить к тестовой оплате' : 'Открыть результат';
+            action.textContent = failure ? 'Открыть форму'
+                : /\/student\/finance\/checkout\/\d+$/.test(new URL(link).pathname)
+                    ? 'Продолжить к тестовой оплате' : 'Открыть результат';
             notice.append(action);
         }
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'icon-btn';
+        dismiss.textContent = '×';
+        dismiss.setAttribute('aria-label', 'Закрыть сообщение');
+        dismiss.addEventListener('click', () => { notice.hidden = true; });
+        notice.append(dismiss);
         notice.hidden = false;
     }
 
@@ -32,7 +40,8 @@
     async function readPage(url, init = {}) {
         const response = await fetch(url, {
             mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-            headers: {'X-Requested-With': 'XMLHttpRequest'}, ...init,
+            headers: {'X-Requested-With': 'XMLHttpRequest'},
+            signal: AbortSignal.timeout(init.method === 'POST' ? 180_000 : 25_000), ...init,
         });
         const html = response.headers.get('content-type')?.includes('text/html');
         const page = html ? new DOMParser().parseFromString(await response.text(), 'text/html') : null;
@@ -74,7 +83,7 @@
     function normalizeForms(root, source) {
         for (const form of root.querySelectorAll('form')) {
             const url = sameOrigin(form.getAttribute('action') || source, source);
-            if (url) form.action = url.href;
+            if (url) form.setAttribute('action', url.href);
         }
         for (const control of root.querySelectorAll('[formaction]')) {
             const url = sameOrigin(control.getAttribute('formaction'), source);
@@ -86,12 +95,25 @@
         return trigger?.dataset.editorKey || trigger?.getAttribute('href');
     }
 
+    function workspaceDetails() {
+        return [...workspace.querySelectorAll('details:not(dialog details)')];
+    }
+
+    function detailKey(section) {
+        return section.querySelector(':scope > summary')?.textContent.trim() || '';
+    }
+
     function rememberPage() {
         const forms = [...workspace.querySelectorAll('form[method=get]:not(dialog form)')];
         return {
             x: scrollX, y: scrollY,
             agenda: workspace.querySelector('.calendar-week')?.classList.contains('agenda-mode'),
-            sections: [...workspace.querySelectorAll('details:not(dialog details)')].map(section => section.open),
+            sections: workspaceDetails().reduce((state, section) => {
+                const key = detailKey(section);
+                if (!state.has(key)) state.set(key, []);
+                state.get(key).push(section.open);
+                return state;
+            }, new Map()),
             filters: forms.map(form => [...new FormData(form)]),
             scroll: [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')]
                 .map(element => [element.scrollLeft, element.scrollTop]),
@@ -119,9 +141,6 @@
                 else if (own.length && (field.tagName !== 'SELECT' || [...field.options].some(option => option.value === own[0]))) field.value = own[0];
             }
         });
-        [...result.main.querySelectorAll('details')].forEach((section, index) => {
-            if (state.sections[index] !== undefined) section.open = state.sections[index];
-        });
         beforeReplace();
         workspace.replaceChildren(...result.main.childNodes);
         for (const selector of ['.profile-link', '.bell']) {
@@ -131,6 +150,10 @@
         }
         workspace.dispatchEvent(new Event('crm:workspace-updated'));
         enhanceEditors();
+        for (const section of workspaceDetails()) {
+            const open = state.sections.get(detailKey(section))?.shift();
+            if (open !== undefined) section.open = open;
+        }
         if (state.agenda) workspace.querySelector('[data-mode=agenda]')?.click();
         [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')].forEach((element, index) => {
             if (state.scroll[index]) element.scrollTo(...state.scroll[index]);
@@ -261,11 +284,12 @@
         const forms = [...body.querySelectorAll('form[method="post" i]')];
         if (forms.length === 1) {
             const [form] = forms;
-            form.id ||= id + '-form';
+            const formId = form.getAttribute('id') || id + '-form';
+            form.setAttribute('id', formId);
             for (const control of form.querySelectorAll('button:not([type]), button[type=submit], input[type=submit]')) {
                 if (control.form !== form) continue;
                 const actions = control.closest('.form-actions');
-                control.setAttribute('form', form.id);
+                control.setAttribute('form', formId);
                 footer.append(control);
                 if (actions && !actions.querySelector('button, input')) actions.remove();
             }
@@ -401,12 +425,14 @@
             form.addEventListener('submit', async event => {
                 if (event.defaultPrevented) return;
                 const submitter = event.submitter;
-                const action = sameOrigin(submitter?.hasAttribute('formaction') ? submitter.formAction : form.action);
-                if (!action || (submitter?.getAttribute('formtarget') || form.target || '_self') !== '_self') return;
+                // Named fields such as action, id and target can shadow properties on a form.
+                const action = sameOrigin(submitter?.getAttribute('formaction') || form.getAttribute('action') || source, source);
+                const target = submitter?.getAttribute('formtarget') || form.getAttribute('target') || '_self';
+                if (!action || target !== '_self') return;
                 event.preventDefault();
                 if (submitting) return;
                 const data = submitter ? new FormData(form, submitter) : new FormData(form);
-                const enctype = submitter?.getAttribute('formenctype') || form.enctype;
+                const enctype = submitter?.getAttribute('formenctype') || form.getAttribute('enctype');
                 error.hidden = true;
                 busy(true);
                 let result;
@@ -479,9 +505,9 @@
             }
         }
         content.addEventListener('submit', event => {
-            if (!event.target.closest('[data-drawer-picker]') || event.target.method !== 'get') return;
+            if (!event.target.closest('[data-drawer-picker]') || event.target.getAttribute('method')?.toLowerCase() !== 'get') return;
             event.preventDefault();
-            const url = new URL(event.target.action || source);
+            const url = new URL(event.target.getAttribute('action') || source, source);
             url.search = new URLSearchParams(new FormData(event.target, event.submitter));
             findStudent(url);
         });
@@ -550,7 +576,7 @@
             const wrapper = form.parentElement;
             const trigger = drawerTrigger(form.dataset.drawerTrigger || title, /^(Добавить|Создать|Зарегистрировать)/.test(title));
             const id = form.elements.namedItem('id')?.value || form.elements.namedItem('preparation_id')?.value || '';
-            trigger.dataset.editorKey = form.action + '|' + id + '|' + trigger.textContent;
+            trigger.dataset.editorKey = (form.getAttribute('action') || location.href) + '|' + id + '|' + trigger.textContent;
             if (wrapper.matches('details') && [...wrapper.children].every(child => child === form || child.matches('summary'))) {
                 wrapper.replaceWith(trigger);
             } else {

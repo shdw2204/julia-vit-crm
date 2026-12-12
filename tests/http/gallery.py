@@ -95,6 +95,37 @@ def verify_drawers(page, context):
     panel.wait_for(state='hidden')
     assert page.url == card and '123456' in page.locator('#workspace').inner_text()
 
+    preparations = root + 'teacher/preparations'
+    page.goto(preparations)
+    page.locator('a[data-drawer-link]').click()
+    panel.locator('[name=exam_year]').fill('2031')
+    panel.locator('[data-drawer-picker] input[name=q]').fill('DrawerFixture')
+    panel.get_by_role('button', name='Найти ученика').click()
+    panel.locator('select[name=student_id] option', has_text='DrawerFixture Ученик').wait_for(state='attached')
+    assert panel.locator('[name=exam_year]').input_value() == '2031' and page.url == preparations
+    page.keyboard.press('Escape')
+    panel.get_by_role('button', name='Закрыть без сохранения', exact=True).click()
+
+    groups = root + 'teacher/groups?q=DrawerFixture'
+    page.goto(groups)
+    page.locator('a[data-drawer-link]').click()
+    panel.locator('[name=name]').fill('DrawerFixture Группа')
+    for key in ('subject_id', 'direction_id'):
+        picker = panel.locator(f'select[name={key}]')
+        picker.select_option(picker.locator('option[value="1"]').get_attribute('value'))
+    panel.get_by_role('button', name='Создать группу', exact=True).click()
+    page.get_by_role('link', name='DrawerFixture Группа', exact=True).wait_for()
+    assert page.url == groups and page.locator('input[name=q]').input_value() == 'DrawerFixture'
+
+    payments = root + 'teacher/finance/payments'
+    page.goto(payments)
+    page.get_by_role('button', name='Зарегистрировать поступление', exact=False).click()
+    panel.locator('select[name=student_id]').select_option('12')
+    panel.locator('input[name=amount]').fill('123.47')
+    panel.get_by_role('button', name='Создать черновик').click()
+    page.get_by_role('cell', name='123,47 ₽', exact=True).first.wait_for()
+    assert page.url == payments and '/teacher/finance/payment/' in page.locator('.workspace-feedback a').get_attribute('href')
+
     page.goto(root + 'teacher/calendar/settings')
     page.get_by_role('button', name='Добавить рабочие часы', exact=True).click()
     panel.locator('[name=weekday]').select_option('3')
@@ -155,8 +186,13 @@ def verify_drawers(page, context):
     assert len(posts) == 1 and task.count() == 1 and page.evaluate('window.drawerPageIdentity')
     assert page.url == list_url and page.locator('select[name=status]').input_value() == 'draft'
     assert not page.locator('details.filter-drawer').evaluate('(details) => details.open')
-    response = context.request.get(task.get_attribute('href'))
-    assert response.ok and 'fixture.txt' in response.text()
+    task.click()
+    task_url = page.url
+    page.get_by_role('link', name='Редактировать', exact=True).click()
+    panel.locator('input[name="preparations[]"][value="11"]').check()
+    panel.locator('button[name=action][value=publish]').click()
+    page.get_by_role('link', name='Анна', exact=True).wait_for()
+    assert page.url == task_url and 'fixture.txt' in page.locator('#workspace').inner_text()
     print('OK: Drawer keeps list URL, filters and calendar mode, recovers CSRF, retains files on errors, blocks duplicate submission', flush=True)
 
 
@@ -301,6 +337,14 @@ with sync_playwright() as pw:
             assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
             verify_drawers(page, context)
         if role == 'student':
+            page.goto(root+'student/homework')
+            page.get_by_role('link', name='Drawer проверка вложения', exact=True).click()
+            work_url = page.url
+            page.get_by_role('button', name='Ответить на задание').click()
+            page.locator('dialog.workspace-editor[open] [name=answer]').fill('Синтетический ответ из Drawer.')
+            page.get_by_role('button', name='Отправить работу').click()
+            page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+            assert page.url == work_url and 'Синтетический ответ из Drawer.' in page.locator('#workspace').inner_text()
             page.goto(root+'settings/profile')
             image = page.locator('.brand-mark').screenshot(type='png')
             page.get_by_role('button', name='Редактировать настройки').click()
