@@ -33,7 +33,7 @@ $format = static function ($value, string $key) use ($zone): string {
         <?php if ($result[$key] !== ''): ?><h3><?= esc($labels[$key]) ?></h3><p class="progress-note"><?= esc($result[$key]) ?></p><?php endif; ?>
     <?php endforeach; ?>
     <?php if ($teacher): ?>
-        <p><a class="button secondary" href="<?= site_url('teacher/progress/result/' . (int) $result['id'] . '/edit') ?>">Редактировать</a></p>
+        <p><a data-drawer-link class="button secondary" href="<?= site_url('teacher/progress/result/' . (int) $result['id'] . '/edit') ?>">Редактировать</a></p>
         <h3>История изменений</h3>
         <?php foreach ($history as $revision): ?>
             <?php

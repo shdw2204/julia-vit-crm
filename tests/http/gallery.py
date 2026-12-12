@@ -63,6 +63,103 @@ def capture(label):
     page.screenshot(path=out / name, quality=76, animations='disabled')
     captures.append(name)
 
+def verify_drawers(page, context):
+    panel = page.locator('dialog.workspace-editor[open]')
+    students_page = root + 'teacher/students?q=DrawerFixture&status=active'
+    page.goto(students_page)
+    page.evaluate('window.drawerPageIdentity = true')
+    page.locator('a[data-drawer-link]').click()
+    panel.wait_for()
+    assert page.url == students_page and page.locator('input[name=q]').input_value() == 'DrawerFixture'
+    panel.locator('[data-add-contact]').click()
+    panel.locator('input[name="contacts[1][full_name]"]').fill('Синтетический представитель')
+    panel.locator('input[name="contacts[1][is_primary]"]').check()
+    panel.locator('input[name=full_name]').fill('X')
+    panel.get_by_role('button', name='Сохранить карточку').click()
+    panel.locator('.drawer-server-error:visible').wait_for()
+    assert panel.locator('input[name="contacts[1][full_name]"]').input_value() == 'Синтетический представитель'
+    assert panel.locator('input[name="contacts[1][is_primary]"]').is_checked()
+    panel.locator('input[name=full_name]').fill('DrawerFixture Ученик')
+    panel.get_by_role('button', name='Сохранить карточку').click()
+    page.locator('.student-name', has_text='DrawerFixture Ученик').wait_for()
+    assert page.evaluate('window.drawerPageIdentity') and page.url == students_page
+    assert page.locator('input[name=q]').input_value() == 'DrawerFixture'
+    assert page.locator('select[name=status]').input_value() == 'active'
+    page.locator('.student-name', has_text='DrawerFixture Ученик').click()
+    card = page.url
+    page.get_by_role('link', name='Редактировать', exact=True).click()
+    panel.locator('input[name="contacts[0][full_name]"]').wait_for()
+    assert panel.locator('input[name="contacts[0][full_name]"]').input_value() == 'Синтетический представитель'
+    panel.locator('input[name=phone]').fill('123456')
+    panel.get_by_role('button', name='Сохранить карточку').click()
+    panel.wait_for(state='hidden')
+    assert page.url == card and '123456' in page.locator('#workspace').inner_text()
+
+    page.goto(root + 'teacher/calendar/settings')
+    page.get_by_role('button', name='Добавить рабочие часы', exact=True).click()
+    panel.locator('[name=weekday]').select_option('3')
+    panel.locator('[name=from]').fill('09:00')
+    panel.locator('[name=to]').fill('11:00')
+    panel.locator('.drawer-footer button[type=submit]').click()
+    panel.wait_for(state='hidden')
+    calendar = root + 'teacher/calendar?week=2030-01-07'
+    page.goto(calendar)
+    page.locator('[data-mode=agenda]').click()
+    page.get_by_role('link', name='+ Занятие', exact=True).click()
+    panel.locator('select[name=target]').wait_for()
+    targets = panel.locator('select[name=target] option[value^="preparation:"]')
+    panel.locator('select[name=target]').select_option(targets.first.get_attribute('value'))
+    panel.locator('input[name=title]').fill('Синтетическое занятие Drawer')
+    panel.locator('input[name=starts_at]').fill('2030-01-09T03:00')
+    panel.locator('input[name=ends_at]').fill('2030-01-09T03:30')
+    panel.get_by_role('button', name='Сохранить', exact=True).click()
+    confirm = page.locator('dialog.workspace-editor[open]').filter(has_text='Подтверждение события')
+    confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
+    page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
+    assert page.url == calendar
+
+    list_url = root + 'teacher/homework?status=draft'
+    page.goto(list_url)
+    page.evaluate('window.drawerPageIdentity = true')
+    page.locator('details.filter-drawer summary').click()
+    page.get_by_role('link', name='Создать задание').click()
+    panel.locator('input[name=title]').fill('Drawer проверка вложения')
+    panel.locator('textarea[name=description]').fill('Синтетическое задание для CI')
+    panel.locator('input[name=due]').fill('2030-01-01T12:00')
+    panel.locator('input[name=material_url]').fill('ftp://materials.example.test/lesson')
+    upload = panel.locator('input[type=file]')
+    upload.set_input_files(dict(name='fixture.txt', mimeType='text/plain', buffer=b'Synthetic lesson material.'))
+    before = page.locator('meta[name=crm-csrf]').get_attribute('content')
+    panel.locator('button[name=action][value=save]').click()
+    error = panel.locator('.drawer-server-error:visible')
+    error.wait_for()
+    assert panel.locator('input[name=title]').input_value() == 'Drawer проверка вложения'
+    assert upload.evaluate('(input) => input.files[0]?.name') == 'fixture.txt'
+    assert page.locator('meta[name=crm-csrf]').get_attribute('content') != before
+    token = panel.locator('input[name=crm_csrf]').input_value()
+    assert token == page.locator('meta[name=crm-csrf]').get_attribute('content')
+    panel.locator('input[name=material_url]').fill('https://materials.example.test/lesson')
+    context.route(root + 'teacher/homework/create',
+                  lambda route: route.abort() if route.request.method == 'POST' else route.fallback(), times=1)
+    panel.locator('button[name=action][value=save]').click()
+    page.get_by_text('Не удалось получить ответ сервера.', exact=False).wait_for()
+    assert upload.evaluate('(input) => input.files[0]?.name') == 'fixture.txt'
+    posts = []
+    def count_post(req):
+        if req.method == 'POST' and req.url == root + 'teacher/homework/create':
+            posts.append(req.url)
+    page.on('request', count_post)
+    panel.locator('button[name=action][value=save]').evaluate('button => { button.form.requestSubmit(button); button.form.requestSubmit(button); }')
+    task = page.get_by_role('link', name='Drawer проверка вложения', exact=True)
+    task.wait_for()
+    assert len(posts) == 1 and task.count() == 1 and page.evaluate('window.drawerPageIdentity')
+    assert page.url == list_url and page.locator('select[name=status]').input_value() == 'draft'
+    assert not page.locator('details.filter-drawer').evaluate('(details) => details.open')
+    response = context.request.get(task.get_attribute('href'))
+    assert response.ok and 'fixture.txt' in response.text()
+    print('OK: Drawer keeps list URL, filters and calendar mode, recovers CSRF, retains files on errors, blocks duplicate submission', flush=True)
+
+
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
@@ -123,13 +220,15 @@ with sync_playwright() as pw:
                     capture('agenda')
                     page.locator('[data-mode=week]').click()
                 editor = page.locator('dialog.workspace-editor[open]')
-                trigger = page.locator('button.drawer-trigger:visible').first
+                trigger = page.locator('[data-drawer-link]:visible, button.drawer-trigger:visible').first
                 if editor.count() or trigger.count():
                     opened_here = not editor.count()
                     if opened_here:
                         trigger.focus()
                         trigger.press('Enter')
                     editor.wait_for()
+                    assert page.url == root + path
+                    assert page.locator('#workspace').count() == 1
                     assert editor.locator('.drawer-heading h2').inner_text().strip()
                     footer = editor.locator('.drawer-footer').bounding_box()
                     assert footer and footer['y'] + footer['height'] <= height + 1
@@ -161,9 +260,8 @@ with sync_playwright() as pw:
                 editor.locator('textarea[name=description]').fill('Описание для проверки формы')
                 editor.locator('input[name=due]').fill('2030-01-01T12:00')
                 editor.locator('input[name=material_url]').fill('ftp://materials.example.test/lesson')
-                with page.expect_navigation():
-                    editor.locator('button[name=action][value=save]').click()
-                editor.locator('[role=alert]:visible').wait_for()
+                editor.locator('button[name=action][value=save]').click()
+                editor.locator('.drawer-server-error:visible').wait_for()
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
             if role == 'learner' and path == work:
@@ -197,18 +295,21 @@ with sync_playwright() as pw:
             assert title.input_value() == ''
             title.fill('Синтетическая заметка из Drawer')
             editor.locator('textarea[name=content]').fill('Проверка записи через обычную форму')
-            with page.expect_navigation():
-                editor.locator('.drawer-footer button.primary').click()
+            editor.locator('.drawer-footer button.primary').click()
+            page.get_by_role('heading', name='Синтетическая заметка из Drawer').wait_for()
+            assert page.url == root + 'teacher/students/10'
             assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
+            verify_drawers(page, context)
         if role == 'student':
             page.goto(root+'settings/profile')
             image = page.locator('.brand-mark').screenshot(type='png')
             page.get_by_role('button', name='Редактировать настройки').click()
             page.locator('input[name=avatar]').set_input_files(
                 dict(name='mark.png', mimeType='image/png', buffer=image))
-            with page.expect_navigation():
-                page.locator('.workspace-editor[open] .drawer-footer button.primary').click()
+            page.evaluate('window.drawerPageIdentity = true')
+            page.locator('.workspace-editor[open] .drawer-footer button.primary').click()
             page.wait_for_selector('.profile-link img')
+            assert page.evaluate('window.drawerPageIdentity') and page.url == root+'settings/profile'
             assert context.request.get(root+'settings/avatar').body() == image
             audit = 'settings/audit?category=files&source=avatar'
             assert 'downloaded' in request(student, audit)[0]
@@ -219,3 +320,52 @@ with sync_playwright() as pw:
 (out / 'index.html').write_text('\n'.join(index))
 assert not issues, issues[:20]
 print(f'OK: {len(captures)} Chromium screenshots, keyboard navigation, dialogs and overflow')
+
+# Curate a small review artifact alongside the complete, indexed gallery.
+picks = [
+    ('teacher', '', 'page', 1920, 'Обзор преподавателя'),
+    ('teacher', '', 'navigation', 360, 'Главное меню на телефоне'),
+    ('teacher', 'teacher/students', 'page', 1280, 'Список учеников'),
+    ('teacher', 'teacher/students', 'drawer', 390, 'Новый ученик поверх списка'),
+    ('teacher', 'teacher/students/10', 'page', 768, 'Карточка, представители и история'),
+    ('teacher', 'teacher/students/10', 'drawer', 1280, 'Правка ученика поверх карточки'),
+    ('teacher', 'teacher/groups', 'drawer', 1280, 'Создание группы'),
+    ('teacher', group, 'page', 1280, 'Карточка и состав группы'),
+    ('teacher', 'teacher/groups?q=NoSuchGroup', 'page', 390, 'Пустой результат поиска'),
+    ('teacher', 'teacher/preparations', 'drawer', 390, 'Подготовка с поиском ученика'),
+    ('teacher', 'teacher/calendar', 'page', 1920, 'Календарь на широком экране'),
+    ('teacher', 'teacher/calendar', 'agenda', 768, 'Календарь в режиме списка'),
+    ('teacher', 'teacher/calendar', 'drawer', 390, 'Создание занятия'),
+    ('teacher', 'teacher/homework', 'drawer', 1280, 'Новое домашнее задание поверх списка'),
+    ('teacher', 'teacher/homework/create', 'validation', 390, 'Ошибка валидации'),
+    ('teacher', 'teacher/homework/create', 'confirmation', 768, 'Подтверждение закрытия без сохранения'),
+    ('teacher', 'teacher/learning', 'drawer', 1280, 'Новая программа'),
+    ('teacher', 'teacher/finance/payments', 'drawer', 390, 'Ручное поступление'),
+    ('teacher', 'teacher/finance/packages', 'drawer', 1280, 'Продажа пакета'),
+    ('teacher', 'teacher/analytics', 'page', 1280, 'Аналитика'),
+    ('teacher', 'settings/profile', 'page', 1280, 'Настройки преподавателя'),
+    ('student', 'student/calendar', 'page', 390, 'Календарь ученика на телефоне'),
+    ('student', 'student/finance/checkout', 'page', 390, 'Предложения и тестовая оплата'),
+    ('student', 'notifications/settings', 'drawer', 390, 'Уведомления ученика'),
+    ('learner', plan, 'page', 768, 'Учебный план ученика'),
+    ('learner', work, 'page', 390, 'Проверенная работа и ссылка на материал'),
+]
+review = out.parent / 'gallery-review'
+review.mkdir(exist_ok=True)
+paths_by_role = {name: paths for name, _, paths in routes}
+review_index = ['<!doctype html><meta charset="utf-8"><title>Julia Vit CRM — UX-приёмка</title>',
+                '<style>body{background:#f9f8ff;color:#27232f;font:16px system-ui;margin:3%}'
+                'main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}'
+                'figure{background:white;border:1px solid #e4e1eb;border-radius:12px;padding:12px;margin:0}'
+                'img{width:100%;height:220px;object-fit:contain}figcaption{padding:10px 0}</style>'
+                '<h1>Julia Vit CRM · UX-приёмка</h1><p>Синтетические данные. Нажмите на снимок для просмотра оригинала.</p><main>']
+for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
+    number = paths_by_role[who].index(route)
+    source = out / f'{who}-{number:02d}-{state}-{pixels}.jpg'
+    assert source.is_file(), source.name
+    name = f'{ordinal:02d}-{source.name}'
+    shutil.copyfile(source, review / name)
+    review_index.append(f'<figure><a href="{name}"><img loading="lazy" src="{name}" alt="{escape(caption)}"></a>'
+                        f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
+(review / 'index.html').write_text('\n'.join(review_index) + '</main>')
+print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)

@@ -3,7 +3,7 @@
 <?= $this->include('groups/messages') ?>
 <div class="page-head">
     <h2>Учебные группы</h2>
-    <a class="button primary" href="<?= site_url('teacher/groups/create') ?>">+ Создать группу</a>
+    <a data-drawer-link class="button primary" href="<?= site_url('teacher/groups/create') ?>">+ Создать группу</a>
 </div>
 <form class="filter-bar" method="get">
     <input type="search" name="q" aria-label="Поиск групп" placeholder="Группа, предмет или направление" value="<?= esc($q, 'attr') ?>">

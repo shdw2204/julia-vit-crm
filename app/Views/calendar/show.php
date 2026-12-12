@@ -39,7 +39,7 @@ $type = $entry['type'] === 'lesson'
     <?php if ($entry['replacement_series_id'] !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $entry['replacement_series_id']) ?>">Открыть новое правило серии</a></p>
     <?php elseif ($open && $series !== null): ?>
-        <p><a href="<?= site_url($path . '/edit-series') ?>">Редактировать несколько занятий серии</a></p>
+        <p><a data-drawer-link href="<?= site_url($path . '/edit-series') ?>">Редактировать несколько занятий серии</a></p>
     <?php endif; ?>
     <?php if ($entry['conflict_note'] !== null): ?>
         <p class="notice error"><?= esc($entry['conflict_note']) ?></p>
@@ -104,7 +104,7 @@ $type = $entry['type'] === 'lesson'
             <article class="calendar-participant">
                 <h3><a href="<?= site_url('teacher/preparations/' . (int) $participant['preparation_id']) ?>"><?= esc($participant['full_name']) ?></a></h3>
                 <?php if ($entry['status'] === 'confirmed'): ?>
-                    <p><a href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
+                    <p><a data-drawer-link href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
                         'lesson' => (int) $entry['id'], 'preparation' => (int) $participant['preparation_id'],
                     ]), 'attr') ?>">Добавить результат занятия</a></p>
                 <?php endif; ?>

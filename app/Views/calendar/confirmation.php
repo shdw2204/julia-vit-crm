@@ -8,7 +8,7 @@ use App\Libraries\Calendar\Schedule;
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
-<div data-drawer-page="Подтверждение события" data-back="<?= esc(site_url('teacher/calendar/' . $back), 'attr') ?>">
+<div data-drawer-page="Подтверждение события" data-drawer-confirmation data-back="<?= esc(site_url('teacher/calendar/' . $back), 'attr') ?>">
 <section class="panel calendar-panel">
     <p role="status"><?= esc($warning->getMessage()) ?></p>
     <?php if (isset($input['title'])): ?>

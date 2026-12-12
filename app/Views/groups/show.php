@@ -17,7 +17,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <p><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int) $group['exam_year'] ?></p>
             <small>Преподаватель · <?= esc($group['teacher']) ?></small>
         </div>
-        <a class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
+        <a data-drawer-link class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
     </div>
     <nav class="tabs" aria-label="Связанные разделы">
         <a href="<?= site_url('teacher/analytics/group/' . $group['id']) ?>">Аналитика</a>
@@ -82,7 +82,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         <?php endforeach; ?>
         <?php if (! $candidates): ?><p>Подходящих подготовок не найдено.</p><?php endif; ?>
         <?= view('layouts/list_page', ['pager'=>$pick,'path'=>$path,'pageKey'=>'pick','filters'=>['q'=>$q]]) ?>
-        <a class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
+        <a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
     <?php endif; ?>
 </details>
 </div>

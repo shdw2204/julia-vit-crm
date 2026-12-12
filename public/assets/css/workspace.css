@@ -509,3 +509,19 @@ section[id],h2[id] { scroll-margin-block: 14px; }
     background-color: var(--subtle);
 }
 .notification-channel-summary { margin-block: 12px; }
+
+.workspace-feedback {
+    position: sticky;
+    top: 8px;
+    z-index: 4;
+    margin: 12px var(--space) 0;
+    padding: 12px 16px;
+}
+.workspace-feedback a { margin-inline-start: 12px; font-weight: 650; text-decoration: underline; }
+.drawer-loading { color: var(--muted); font-size: 13px; margin-inline: 8px; }
+.drawer-progress { flex: 1 1 100%; color: var(--muted); font-weight: 600; }
+.drawer-content .drawer-server-error:focus { outline: none; }
+.drawer-content [data-drawer-picker] { padding-block: 0 12px; }
+.drawer-content [data-drawer-picker] .list-page { margin-block: 10px; }
+.drawer-content .contact-editor { padding: 14px; }
+.drawer-content [data-drawer-page] .homework-form > fieldset + fieldset { margin-block-start: 16px; }

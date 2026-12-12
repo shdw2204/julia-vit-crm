@@ -40,7 +40,7 @@ final class PaymentCheckout extends BaseController
                 throw new DomainException('Выберите подготовку и тариф.');
             }
             $id = (new Robokassa(FinanceStore::connect()))->create($user, $prep, $tariff, $key);
-            return redirect()->to(site_url(self::PATH . '/' . $id), 303);
+            return redirect()->to(site_url(self::PATH . '/' . $id), 303)->with('success', 'Тестовый заказ создан.');
         } catch (DomainException $error) {
             return redirect()->to(site_url(self::PATH), 303)->with('error', $error->getMessage());
         }

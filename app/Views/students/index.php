@@ -2,7 +2,7 @@
 <?= $this->section('content') ?>
 <?php if (!empty($success)): ?><div class="notice success"><?= esc($success) ?></div><?php endif; ?>
 <?php if (!empty($error)): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
-<div class="page-head"><div><h2>Карточки учеников</h2><p class="muted">Ученик может существовать в CRM без аккаунта.</p></div><a class="button primary" href="<?= site_url('teacher/students/create') ?>">+ Добавить ученика</a></div>
+<div class="page-head"><div><h2>Карточки учеников</h2><p class="muted">Ученик может существовать в CRM без аккаунта.</p></div><a data-drawer-link class="button primary" href="<?= site_url('teacher/students/create') ?>">+ Добавить ученика</a></div>
 <form class="filter-bar" method="get" action="<?= site_url('teacher/students') ?>">
 <input aria-label="Поиск учеников" type="search" name="q" value="<?= esc($query) ?>" placeholder="Поиск по ФИО, телефону или email">
 <select aria-label="Статус ученика" name="status"><option value="active" <?= $status==='active'?'selected':'' ?>>Активные</option><option value="archived" <?= $status==='archived'?'selected':'' ?>>Архивные</option><option value="all" <?= $status==='all'?'selected':'' ?>>Все</option></select>

@@ -34,14 +34,21 @@ $href = static fn ($key) => site_url(match ($key) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
+    <meta name="crm-csrf" data-field="<?= esc(csrf_token(), 'attr') ?>" content="<?= esc(csrf_hash(), 'attr') ?>">
+    <?php foreach (['error', 'success'] as $kind): ?>
+        <?php if (is_string($flash = session()->getFlashdata($kind)) && $flash !== ''): ?>
+            <meta name="crm-<?= $kind ?>" content="<?= esc($flash, 'attr') ?>">
+        <?php endif; ?>
+    <?php endforeach; ?>
     <title><?= esc($pageTitle ?? $branding['crm_name']) ?></title>
     <?php if ($branding['icon'] !== ''): ?><link rel="icon" href="<?= site_url('branding/icon') ?>"><?php endif; ?>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
     <?= $this->renderSection('styles') ?>
-    <link rel="stylesheet" href="<?= base_url('assets/css/workspace.css') ?>">
+    <link rel="stylesheet" id="workspace-style" href="<?= base_url('assets/css/workspace.css') ?>">
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
+    <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
 </head>
-<body data-section="<?= esc($current,'attr') ?>">
+<body data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
 <a class="skip" href="#workspace">К содержанию</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">

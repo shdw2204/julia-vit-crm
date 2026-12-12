@@ -15,7 +15,7 @@ $actions = $teacher
     <div><p class="eyebrow"><?= $teacher ? 'Обзор' : 'Мой кабинет' ?></p>
         <h2>Сегодня, <?= $today->format('j') ?> <?= $month[(int) $today->format('n')] ?></h2>
     </div>
-    <a class="button primary" href="<?= site_url($teacher ? 'teacher/calendar/create' : 'student/calendar') ?>"><?= $teacher ? '+ Новое занятие' : 'Мой календарь' ?></a>
+    <a <?= $teacher ? 'data-drawer-link' : '' ?> class="button primary" href="<?= site_url($teacher ? 'teacher/calendar/create' : 'student/calendar') ?>"><?= $teacher ? '+ Новое занятие' : 'Мой календарь' ?></a>
 </div>
 <div class="overview-grid">
     <section class="panel agenda">

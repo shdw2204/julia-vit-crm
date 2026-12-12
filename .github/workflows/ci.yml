@@ -79,3 +79,11 @@ jobs:
           path: ${{ runner.temp }}/crm-ci-report/gallery
           if-no-files-found: warn
           retention-days: 30
+      - name: Publish compact UX review
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: julia-vit-ux-review
+          path: ${{ runner.temp }}/crm-ci-report/gallery-review
+          if-no-files-found: warn
+          retention-days: 30

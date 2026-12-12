@@ -13,7 +13,7 @@ use App\Libraries\Calendar\Schedule;
         <?= $latest['stopped_at'] !== null ? ' · Завершена' : '' ?>
     </p>
     <?php if ($latest['stopped_at'] === null): ?>
-        <a class="button secondary" href="<?= site_url('teacher/calendar/series/' . (int) $latest['id'] . '/edit') ?>">Редактировать все незавершённые</a>
+        <a data-drawer-link class="button secondary" href="<?= site_url('teacher/calendar/series/' . (int) $latest['id'] . '/edit') ?>">Редактировать все незавершённые</a>
     <?php endif; ?>
 </div>
 <section class="panel calendar-panel">
