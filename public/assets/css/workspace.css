@@ -941,3 +941,4 @@ a.reference-plan-select,.reference-plan-select > summary {
     .reference-plan-assign { justify-self:start; }
     .reference-shell .lesson-sheet-tools .sheet-search { margin-inline-start:0; }
 }
+html[data-theme=dark] .reference-shell .sidebar .nav-link[aria-current] { color:var(--text); }

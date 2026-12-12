@@ -457,7 +457,7 @@ with sync_playwright() as pw:
             editor.locator('input[name=position]').fill('1')
             editor.locator('textarea[name=teacher_comment]').fill('Пример изменения порядка')
             editor.get_by_role('button', name='Сохранить', exact=True).click()
-            sheet.locator('[data-lesson-row]').first.get_by_text('Пример изменения порядка').wait_for()
+            sheet.locator('[data-lesson-row]').first.locator('.sheet-comment summary', has_text='Пример изменения порядка').wait_for()
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
             assert sheet.locator('[data-lesson-filter]').input_value() == 'scheduled'
             sheet.locator('[data-lesson-select-all]').check()
@@ -500,8 +500,8 @@ with sync_playwright() as pw:
             references = [
                 ('calendar', 'teacher/calendar?week=2026-12-09', 1920, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
-                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'.schedule-slot',
-                    'lesson':'.schedule-event'
+                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2026-12-07T08:00"]',
+                    'lesson':'.schedule-event[aria-label="Контрольный слот 0"]'
                 }),
                 ('plan', teacher_plan, 1919, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'selectors':'.reference-plan-selectors',
