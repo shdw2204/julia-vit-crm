@@ -279,6 +279,10 @@ with sync_playwright() as pw:
                     theme = page.get_by_role('button', name='Тёмная тема')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
+                    if path == 'teacher/calendar':
+                        assert page.locator('.schedule-grid').evaluate(
+                            "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
+                        )
                     capture('dark')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 0
