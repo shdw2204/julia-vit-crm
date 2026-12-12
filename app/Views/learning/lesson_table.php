@@ -27,13 +27,11 @@ $removeForm = 'plan-lesson-remove';
         </select></label>
         <label>Сортировка <select data-lesson-sort><option value="position">По плану</option><option value="date">По дате</option></select></label>
     </div>
-    <?php if ($editable && $lessonRows !== []): ?>
-        <label class="sheet-select-all"><input type="checkbox" data-lesson-select-all> Выбрать видимые строки</label>
-    <?php endif; ?>
     <div class="plan-table-scroll lesson-sheet-scroll" tabindex="0" aria-label="Прокрутка таблицы занятий">
         <table aria-label="Занятия учебного плана">
             <thead><tr>
-                <?php foreach (['№ занятия','Дата','Время','Тип','Раздел','Тема','Комментарий','Статус'] as $label): ?>
+                <th scope="col"><?php if ($editable && $lessonRows !== []): ?><input type="checkbox" data-lesson-select-all aria-label="Выбрать видимые строки"><?php endif; ?>№ занятия</th>
+                <?php foreach (['Дата','Время','Тип','Раздел','Тема','Комментарий','Статус'] as $label): ?>
                     <th scope="col"><?= esc($label) ?></th>
                 <?php endforeach; ?>
             </tr></thead>

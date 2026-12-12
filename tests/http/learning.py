@@ -235,7 +235,7 @@ assert send(teacher, add_path, add_page, {
     'teacher_comment':'Internal fixture row',
 }) == plan
 sheet = request(teacher, plan)[0]
-headers = re.findall(r'<th scope="col">([^<]+)</th>', sheet.split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0])
+headers = re.findall(r'<th scope="col">(?:<input[^>]*>)?([^<]+)</th>', sheet.split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0])
 assert headers == ['№ занятия', 'Дата', 'Время', 'Тип', 'Раздел', 'Тема', 'Комментарий', 'Статус']
 assert 'Internal fixture row' in sheet and 'Добавлено занятие' in sheet
 student_sheet = request(student, student_plan)[0].split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0]

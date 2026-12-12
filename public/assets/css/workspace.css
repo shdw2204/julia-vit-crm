@@ -611,15 +611,20 @@ section[id],h2[id] { scroll-margin-block: 14px; }
     border:1px solid var(--line); border-radius:12px; background:var(--surface);
     padding:clamp(12px,1.5vw,20px);
 }
-.plan-context .page-head { margin:12px 0; }
+.plan-context { padding:10px 12px; }
+.plan-context-header { display:flex; flex-wrap:wrap; align-items:start; gap:8px 14px; justify-content:space-between; }
+.plan-context .page-head { margin:0; }
 .plan-context .page-head h2 { font-size:clamp(18px,2vw,24px); }
 .plan-context .page-head > label { max-width:min(100%,320px); }
 .plan-context > details { margin:8px 0; }
 .plan-summary {
     display:flex; flex-wrap:wrap; gap:0; border:1px solid var(--line); border-radius:8px;
-    background:var(--subtle); margin-block:12px;
+    background:var(--subtle); margin-block:8px;
 }
-.plan-summary > div { flex:1 1 124px; padding:8px 12px; }
+.plan-summary > div { flex:1 1 220px; padding:6px 10px; }
+.plan-summary dt:not(:first-child) { display:inline; margin-inline-end:4px; }
+.plan-summary dt:not(:first-child) + dd { display:inline; }
+.plan-zone { font-size:11px; }
 .plan-summary dt { font-size:12px; color:var(--muted); }
 .plan-summary dd { font-weight:650; }
 .plan-summary progress { height:5px; width:100%; display:block; margin-top:5px; accent-color:var(--accent); }
@@ -744,4 +749,5 @@ html[data-theme=dark] .sidebar .nav-link[aria-current] { color:var(--forest); }
 .lesson-sheet-scroll :is(th,td):last-child { border-inline-end:0; }
 .lesson-sheet-scroll tbody th { white-space:nowrap; }
 .lesson-sheet-scroll tr:has(input:checked) { background:var(--accent-soft); }
-.sheet-select-all { display:flex; align-items:center; gap:6px; font-size:12px; }
+.lesson-sheet-scroll :is(thead,tbody) th:first-child input { margin-inline-end:5px; }
+.lesson-sheet-scroll td:nth-child(2),.lesson-sheet-scroll td:nth-child(3) { white-space:nowrap; }

@@ -27,59 +27,67 @@ $collect = static function (string $parent = '', string $section = '') use (&$co
 $collect();
 ?>
 <section class="plan-context">
-    <nav class="tabs" aria-label="Учебные планы">
-        <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
-        <?php if ($teacher): ?>
-            <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
-            <?php if ($plan['archived_at'] === null): ?><a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a><?php endif; ?>
-        <?php endif; ?>
-    </nav>
-    <div class="page-head">
-        <div><h2><?= esc($plan['title']) ?></h2>
-            <p class="muted"><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>Версия <?= (int) $plan['number'] ?>
-                <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
+    <div class="plan-context-header">
+        <div class="page-head">
+            <div><h2><?= esc($plan['title']) ?></h2>
+                <p class="muted"><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>Версия <?= (int) $plan['number'] ?>
+                    <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
+            </div>
+            <?php if (count($otherPlans) > 1): ?>
+                <label>Учебный план <select data-plan-switch>
+                    <?php foreach ($otherPlans as $choice): ?><option value="<?= esc(site_url("$role/learning/plan/" . (int) $choice['id']), 'attr') ?>"
+                        <?= (int) $choice['id'] === (int) $plan['id'] ? 'selected' : '' ?>><?= esc($choice['title']) ?></option><?php endforeach; ?>
+                </select></label>
+            <?php endif; ?>
         </div>
-        <?php if (count($otherPlans) > 1): ?>
-            <label>Учебный план <select data-plan-switch>
-                <?php foreach ($otherPlans as $choice): ?><option value="<?= esc(site_url("$role/learning/plan/" . (int) $choice['id']), 'attr') ?>"
-                    <?= (int) $choice['id'] === (int) $plan['id'] ? 'selected' : '' ?>><?= esc($choice['title']) ?></option><?php endforeach; ?>
-            </select></label>
-        <?php endif; ?>
+        <nav class="tabs" aria-label="Учебные планы">
+            <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
+            <?php if ($teacher): ?>
+                <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+                <?php if ($plan['archived_at'] === null): ?><a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a><?php endif; ?>
+            <?php endif; ?>
+        </nav>
     </div>
-    <?php if ($plan['description'] !== ''): ?><details><summary>Описание плана</summary><p><?= esc($plan['description']) ?></p></details><?php endif; ?>
     <dl class="plan-summary" aria-label="Сводка плана">
-        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd></div>
+        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd>
+            <dt>Занятий в таблице</dt><dd><?= count($lessonRows) ?></dd></div>
         <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
             <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
-        <div><dt>В процессе</dt><dd><?= (int) $stats['in_progress'] ?></dd></div>
-        <div><dt>Просрочено</dt><dd><?= (int) $stats['overdue'] ?></dd></div>
-        <div><dt>Пропущено</dt><dd><?= (int) $stats['skipped'] ?></dd></div>
+        <div><dt>Остальные темы</dt>
+            <dd>В процессе <?= (int) $stats['in_progress'] ?> · Просрочено <?= (int) $stats['overdue'] ?> · Пропущено <?= (int) $stats['skipped'] ?></dd></div>
     </dl>
-    <p class="muted"><?= esc($zone->getName()) ?><?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?></p>
+    <p class="plan-zone muted"><?= esc($zone->getName()) ?><?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?></p>
     <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
-    <?php if ($teacher): ?>
-        <details><summary>Изменить даты программы</summary>
-            <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
-                <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
-                <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
-                <label>Целевая дата <input name="target_date" type="date" value="<?= esc($plan['target_date'] ?? '','attr') ?>"></label>
-                <button class="button secondary" type="submit">Сохранить сроки</button>
-            </form>
-        </details>
-        <?php if ($next !== null && $plan['archived_at'] === null && (int) $next['number'] > (int) $plan['number']): ?>
-            <details><summary>Обновить назначенный план до версии <?= (int) $next['number'] ?></summary>
-                <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
-                <form data-drawer-form="Обновить версию плана" method="post" action="<?= site_url("$path/upgrade") ?>">
-                    <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
-                    <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
-                    <button class="button primary" type="submit">Подтвердить обновление</button>
-                </form>
-            </details>
-        <?php endif; ?>
-    <?php endif; ?>
 </section>
 <?= view('learning/lesson_table', compact('teacher','role','plan','path','lessonRows','rows','zone')) ?>
+<?php if ($plan['description'] !== '' || $teacher): ?>
+    <details class="plan-topics">
+        <summary>Параметры учебного плана</summary>
+        <?php if ($plan['description'] !== ''): ?><p><?= esc($plan['description']) ?></p><?php endif; ?>
+        <?php if ($teacher): ?>
+            <details><summary>Изменить даты программы</summary>
+                <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
+                    <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
+                    <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
+                    <label>Целевая дата <input name="target_date" type="date" value="<?= esc($plan['target_date'] ?? '','attr') ?>"></label>
+                    <button class="button secondary" type="submit">Сохранить сроки</button>
+                </form>
+            </details>
+            <?php if ($next !== null && $plan['archived_at'] === null && (int) $next['number'] > (int) $plan['number']): ?>
+                <details><summary>Обновить назначенный план до версии <?= (int) $next['number'] ?></summary>
+                    <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
+                    <form data-drawer-form="Обновить версию плана" method="post" action="<?= site_url("$path/upgrade") ?>">
+                        <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
+                        <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
+                        <button class="button primary" type="submit">Подтвердить обновление</button>
+                    </form>
+                </details>
+            <?php endif; ?>
+        <?php endif; ?>
+    </details>
+<?php endif; ?>
+
 <details class="plan-topics" data-plan-topics><summary>Темы программы и прохождение</summary>
     <div class="plan-tools">
         <h2>Прохождение</h2>
