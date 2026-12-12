@@ -94,6 +94,33 @@ assert sql(members) == str(member)
 assert submit(a+'/edit', 'Закрыто', 1, 'archived') == a+'/edit'
 assert sql(f'SELECT status FROM student_groups WHERE id={aid}') == 'active'
 move = f'{a}/members/{member}/move'
+free = 4003 - winner
+finance_sql = "CHECKSUM TABLE finance_ledger, finance_slots, finance_packages, finance_allocations, finance_funding"
+finances = sql(finance_sql)
+assert len(finances.splitlines()) == 5 and 'NULL' not in finances
+
+
+def roster_history():
+    return sql(f"""SELECT * FROM group_memberships WHERE group_id IN ({aid},{bid}) ORDER BY id;
+                   SELECT * FROM system_events WHERE category='groups' ORDER BY id;""")
+
+
+# Both HTTP entry points must reject an otherwise valid target with free seats.
+for state in ('paused', 'completed', 'archived'):
+    assert submit(b+'/edit', 'Поток Бета', 8, state) == b
+    assert sql(f'SELECT status FROM student_groups WHERE id={bid}') == state
+    snapshot = roster_history()
+    for path, data in (
+        (b+'/members', {'preparation_id': free}),
+        (f'teacher/preparations/{free}/groups/{bid}/members', {'preparation_id': free}),
+        (move, {'target_group_id': bid}),
+        (f'teacher/preparations/{winner}/members/{member}/move', {'target_group_id': bid}),
+    ):
+        post(teacher, path, request(teacher, base)[0], data, status=404)
+        assert roster_history() == snapshot, (state, path)
+        assert sql(finance_sql) == finances, (state, path)
+
+assert submit(b+'/edit', 'Поток Бета', 8, 'active') == b
 post(teacher, f'{b}/members/{member}/end', request(teacher, b)[0], status=404)
 sql(f"UPDATE students SET status='archived' WHERE id={winner}")
 post(teacher, move, request(teacher, a)[0], {'target_group_id': bid})
@@ -114,6 +141,22 @@ end = f'{b}/members/{new}/end'
 post(teacher, end, request(teacher, b)[0])
 post(teacher, end, request(teacher, b)[0], status=404)
 assert sql(f"SELECT COUNT(*) FROM group_memberships WHERE preparation_id={winner} AND status='ended'") == '2'
+# The existing race and transfer cover active. Exercise both writes into forming too.
+assert submit(b+'/edit', 'Поток Бета', 8, 'forming') == b
+post(teacher, b+'/members', request(teacher, b)[0], {'preparation_id': free})
+post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': winner})
+source_id = int(sql(members))
+post(teacher, f'{a}/members/{source_id}/move', request(teacher, a)[0], {'target_group_id': bid})
+assert not sql(members)
+joined = sql(f"SELECT id,preparation_id FROM group_memberships WHERE group_id={bid} AND status='active' ORDER BY preparation_id")
+rows = [line.split() for line in joined.splitlines()]
+assert [int(prep) for _, prep in rows] == [2001, 2002]
+assert sql(f"SELECT status FROM group_memberships WHERE id={source_id}") == 'ended'
+assert sql(finance_sql) == finances
+for joined_id, _ in rows:
+    post(teacher, f'{b}/members/{joined_id}/end', request(teacher, b)[0])
+assert submit(b+'/edit', 'Поток Бета', 8, 'active') == b
+print('OK: 12 closed-target POST refusals, both rosters, history and finances intact, active and forming accepted')
 assert submit(a+'/edit', 'Поток Альфа', 5, 'paused') == a
 post(teacher, a+'/members', request(teacher, a)[0], {'preparation_id': winner}, status=404)
 assert sql(f"SELECT COUNT(*) FROM system_events WHERE category='groups' AND action='group_updated' AND object_id={aid}") == '1'

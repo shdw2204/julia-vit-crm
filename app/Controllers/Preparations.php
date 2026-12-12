@@ -207,7 +207,7 @@ class Preparations extends BaseController
     {
         $db=db_connect();
 
-        $group=$this->group($groupId);
+        $group = $this->lockEnrollmentTarget($groupId);
         $studentPrepId=(int) filter_var($this->request->getPost('preparation_id'), FILTER_VALIDATE_INT);
         $studentPrep=$this->owned($studentPrepId);
         $context = $contextPrepId === null ? $studentPrep : $this->owned($contextPrepId);
@@ -263,7 +263,7 @@ class Preparations extends BaseController
             return redirect()->to(site_url($back))->with('error','Перевод доступен только для активного ученика и групповой подготовки.');
         }
         $targetId=(int) filter_var($this->request->getPost('target_group_id'), FILTER_VALIDATE_INT);
-        $target=$this->group($targetId);
+        $target = $this->lockEnrollmentTarget($targetId);
         if(!$context||$context['format']!=='group'||$context['status']!=='active'||!$member||!$target
             ||(int)$member['subject_id']!==(int)$context['subject_id']
             ||(int)$member['direction_id']!==(int)$context['direction_id']
@@ -340,10 +340,16 @@ class Preparations extends BaseController
         return Ownership::group('g', $this->teacher());
     }
 
-    private function group(int $id): array
+    private function lockEnrollmentTarget(int $id): array
     {
-        return db_connect()->table('student_groups g')->where('g.id',$id)->whereIn('g.status',['forming','active'])
-            ->where($this->groupScope(),null,false)->get()->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
+        // Read the current status and hold the destination row until the membership transaction ends.
+        $scope = $this->groupScope();
+        return db_connect()->query(
+            "SELECT g.* FROM student_groups g
+             WHERE g.id = ? AND g.status IN ('forming', 'active') AND ($scope)
+             FOR UPDATE",
+            [$id]
+        )->getRowArray() ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function activeStudent(int $studentId): bool
