@@ -25,6 +25,7 @@ if ($current === $role) {
 } elseif ($current === 'profile') {
     $current = 'settings';
 }
+$pageTitle ??= ($workspace + $study + $manage)[$current] ?? $branding['crm_name'];
 $href = static fn ($key) => site_url(match ($key) {
     'home'=>'/', 'settings','notifications'=>$key, default=>$role . '/' . $key,
 });

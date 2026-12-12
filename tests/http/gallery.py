@@ -5,6 +5,7 @@ import re
 import shutil
 import sys
 from urllib.request import HTTPCookieProcessor
+from urllib.parse import quote
 from playwright.sync_api import sync_playwright
 from homework import login, request, root
 
@@ -13,13 +14,13 @@ out = Path(sys.argv[1])
 out.mkdir(exist_ok=True)
 teacher = login('teacher@example.test', True)
 student = login('student@example.test')
-group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + '%D0%91%D0%B5%D1%82%D0%B0')[0])[0]
+group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
 shared = ['', 'settings/profile', 'settings/audit', 'settings/storage', 'notifications', 'notifications/settings']
 routes = [
-    ('auth', None, ['auth/login', 'auth/register', 'auth/forgot-password']),
+    ('auth', None, ['auth/login', 'auth/register', 'auth/forgot-password', 'missing-page']),
     ('teacher', teacher, shared + ['teacher/'+part for part in (
         'calendar', 'calendar/create', 'calendar/settings', 'students', 'students/10', 'students/create',
-        'preparations', 'preparations/11', 'groups', 'groups/create', 'groups?q=NoSuchGroup',
+        'preparations', 'preparations/create', 'preparations/11', 'groups', 'groups/create', 'groups?q=NoSuchGroup',
         'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'homework', 'homework/create', 'progress', 'feedback', 'analytics', 'accounts'
     )] + [group, group+'/edit']),
@@ -42,6 +43,14 @@ def capture(label):
     if overflow > 1:
         issues.append((name, overflow, page.evaluate("""[...document.querySelectorAll('body *')]
             .filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,5).map(e=>e.localName+'.'+e.className)""")))
+    if label in ('page','drawer'):
+        clipped = page.evaluate("""[...document.querySelectorAll('input,select,textarea,button')]
+            .filter(e=>e.getBoundingClientRect().width && e.closest('form') &&
+                    (e.getBoundingClientRect().left < -1 || e.getBoundingClientRect().right > innerWidth+1)
+                    && !e.closest('.table-card'))
+            .map(e=>e.localName+'.'+e.name)""")
+        if clipped:
+            issues.append((name, 'fields', clipped[:5]))
     page.screenshot(path=out / name, quality=76, animations='disabled')
     captures.append(name)
 
@@ -60,12 +69,27 @@ with sync_playwright() as pw:
         for number, path in enumerate(paths):
             print('Chromium', role, path or 'dashboard', flush=True)
             response = page.goto(root + path)
-            assert response.status == 200 and page.url == root + path, (role, path, response.status)
+            assert response.status == (404 if path == 'missing-page' else 200) and page.url == root + path, (role, path, response.status)
             if client:
                 assert page.locator('html.enhanced').count()
+            if not path:
+                contrast = page.evaluate("""() => {
+                    function luminance(color) {
+                        const [r,g,b] = color.match(/[0-9]+/g).slice(0,3).map(n=>n/255)
+                            .map(v=>v<=0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+                        return .2126*r+.7152*g+.0722*b;
+                    }
+                    return ['body','.nav-link[aria-current]','.button.primary','.panel'].map(selector=>{
+                        const style=getComputedStyle(document.querySelector(selector));
+                        const a=luminance(style.color), b=luminance(style.backgroundColor);
+                        return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+                    });
+                }""")
+                assert min(contrast) >= 4.5, (role, contrast)
             start = len(captures)
             for width, height in sizes:
                 page.set_viewport_size(dict(width=width, height=height))
+                page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
                 if client and not path:
@@ -89,7 +113,8 @@ with sync_playwright() as pw:
                     page.locator('[data-mode=week]').click()
                 if path in ('teacher/learning', 'teacher/finance/payments'):
                     trigger = page.locator('button').filter(has_text=re.compile(r'^\+ (Создать программу|Зарегистрировать поступление)'))
-                    trigger.click()
+                    trigger.focus()
+                    trigger.press('Enter')
                     page.wait_for_selector('dialog.drawer[open] :focus')
                     capture('drawer')
                     page.keyboard.press('Escape')
@@ -100,6 +125,19 @@ with sync_playwright() as pw:
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
+        if role == 'student':
+            page.goto(root+'settings/profile')
+            image = page.locator('.brand-mark').screenshot(type='png')
+            page.locator('input[name=avatar]').set_input_files(
+                dict(name='mark.png', mimeType='image/png', buffer=image))
+            with page.expect_navigation():
+                page.locator('form[enctype] button.primary').click()
+            page.wait_for_selector('.profile-link img')
+            assert context.request.get(root+'settings/avatar').body() == image
+            audit = 'settings/audit?category=files&source=avatar'
+            assert 'downloaded' in request(student, audit)[0]
+            assert 'downloaded' not in request(teacher, audit)[0]
+            request(teacher, 'settings/avatar', 404)
         context.close()
     browser.close()
 (out / 'index.html').write_text('\n'.join(index))

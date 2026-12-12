@@ -81,7 +81,7 @@ final class Audit
                 $args[] = $value;
             }
         }
-        if (in_array($filters['source'] ?? '', ['homework','learning'],true)) {
+        if (in_array($filters['source'] ?? '', ['homework','learning','avatar'],true)) {
             $where[] = "category='files' AND JSON_UNQUOTE(JSON_EXTRACT(after_state,'$.source'))=?";
             $args[] = $filters['source'];
         }

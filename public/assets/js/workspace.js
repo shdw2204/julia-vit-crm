@@ -63,7 +63,8 @@ document.addEventListener('keydown', event => {
 document.documentElement.classList.add('enhanced');
 
 for (const anchor of document.querySelectorAll('.workspace nav a')) {
-    if (anchor.pathname === location.pathname && !anchor.hasAttribute('rel')) anchor.setAttribute('aria-current', 'page');
+    if (anchor.pathname === location.pathname && !anchor.hash &&
+        anchor.search === location.search && !anchor.hasAttribute('rel')) anchor.setAttribute('aria-current', 'page');
 }
 for (const table of document.querySelectorAll('.table-card table')) {
     const labels = [...table.querySelectorAll('thead th')].map(cell => cell.textContent.trim());
