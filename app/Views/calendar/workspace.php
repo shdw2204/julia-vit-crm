@@ -70,8 +70,8 @@ $event = static function (array $item, bool $canDrag, int $lanes = 1) use ($path
         <?php endif; ?>
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
-        <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
         <strong><?= esc($entry['title']) ?></strong>
+        <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
         <?php if ($editable): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
         <?php if ($entry['status'] !== 'scheduled'): ?><small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small><?php endif; ?>
     </a>

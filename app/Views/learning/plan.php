@@ -100,7 +100,7 @@ $collect();
                     </th>
                     <td><?= esc($node['section_title'] ?: '—') ?></td>
                     <td><?= esc($node['due_date'] ?? '—') ?>
-                        <?php if ($node['due_date'] !== null && $node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?><small>Просрочено</small><?php endif; ?>
+                        <?php if ($node['due_date'] !== null && $node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?><small>· Просрочено</small><?php endif; ?>
                     </td>
                     <td><span class="status-pill plan-<?= esc($status,'attr') ?>"><?= esc(LearningAssignments::STATES[$status]) ?></span></td>
                     <td><?= $node['completed_at'] === null ? '—' : esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?></td>

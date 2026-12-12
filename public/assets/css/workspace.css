@@ -696,3 +696,4 @@ section[id],h2[id] { scroll-margin-block: 14px; }
     .topbar { gap:6px; }
 }
 [data-theme=dark] .nav-link[aria-current] svg { color:var(--forest); }
+.workspace .schedule-event { align-content:start; }

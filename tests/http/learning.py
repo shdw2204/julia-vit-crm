@@ -66,7 +66,9 @@ copied = send(teacher,program+'/copy',page,{'request_key':field(page,'request_ke
 page = request(teacher,copied)[0]
 assert 'копия' in page and 'Концентрация' in page
 send(teacher,copied+'/publish',page,versions(page))
-page = request(teacher,copied)[0]
+page = request(teacher,copied+'/assign')[0]
+assert 'Назначить учебный план' in page and 'name="preparation_id"' in page
+request(foreign, copied+'/assign', 404)
 individual = send(teacher,copied+'/assign',page,{'target_type':'student','student_id':'10'})
 assert re.fullmatch(r'teacher/learning/plan/[0-9]+',individual), individual
 page = request(teacher,copied)[0]
