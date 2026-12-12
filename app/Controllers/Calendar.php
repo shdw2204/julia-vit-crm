@@ -36,7 +36,26 @@ class Calendar extends BaseController
 
     public function index(): string
     {
-        [$from, $to] = Schedule::week($this->request->getGet('week'), $this->now);
+        $requested = $this->request->getGet('week');
+        $selected = $this->now->setTime(0, 0);
+        if (is_string($requested)) {
+            try {
+                $date = Schedule::date($requested, $this->zone);
+                if ((int) $date->format('Y') <= 9998) {
+                    $selected = $date;
+                }
+            } catch (DomainException) {
+                // Invalid date filters use today's calendar.
+            }
+        }
+        $mode = $this->request->getGet('view');
+        $mode = in_array($mode, ['day', 'month', 'agenda'], true) ? $mode : 'week';
+        $month = $selected->modify('first day of this month');
+        [$from, $to] = match ($mode) {
+            'day' => [$selected, $selected->modify('+1 day')],
+            'month' => [$month->modify('monday this week'), $month->modify('last day of this month')->modify('monday this week')->modify('+7 days')],
+            default => Schedule::week($selected->format('Y-m-d'), $this->now),
+        };
         $status = $this->request->getGet('status');
         $status = is_string($status) && isset(CalendarService::STATUSES[$status]) ? $status : '';
 
@@ -51,6 +70,12 @@ class Calendar extends BaseController
         if ($groupId) {
             $query->where('e.group_id', $groupId);
         }
+        $studentId = filter_var($this->request->getGet('student'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if ($studentId) {
+            $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
+                ->where('cp.student_id', $studentId);
+            $query->groupStart()->where('p.student_id', $studentId)->orWhereIn('e.id', $participation)->groupEnd();
+        }
         if ($status !== '') {
             $query->where('e.status', $status);
         } else {
@@ -58,7 +83,16 @@ class Calendar extends BaseController
         }
         $entries = $query->orderBy('e.starts_at')->orderBy('e.id')->get()->getResultArray();
 
-        return $this->render('index', 'Календарь', compact('from', 'to', 'status', 'entries', 'groupId'));
+        $groups = $this->db->table('student_groups g')->select('g.id,g.name')
+            ->where(Ownership::group('g', $this->teacher()), null, false)->orderBy('g.name')->get()->getResultArray();
+        $students = $this->db->table('students')->select('id,full_name')
+            ->where('created_by', $this->teacher())->where('status', 'active')->orderBy('full_name')->get()->getResultArray();
+        $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())
+            ->where('active', 1)->get()->getResultArray();
+
+        return $this->render('workspace', 'Календарь', compact(
+            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours',
+        ));
     }
 
     public function create(): string
@@ -78,7 +112,19 @@ class Calendar extends BaseController
         }
 
         return $this->render('create', $type === 'lesson' ? 'Новое занятие' : 'Новое событие',
-            compact('type', 'individuals', 'groups'));
+            compact('type', 'individuals', 'groups') + ['prefill' => $this->editorTimes()]);
+    }
+
+    private function editorTimes(): array
+    {
+        $times = [];
+        foreach (['starts_at', 'ends_at'] as $field) {
+            $value = $this->request->getGet($field);
+            if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $value)) {
+                $times[$field] = $value;
+            }
+        }
+        return $times;
     }
 
     public function store()
@@ -116,7 +162,7 @@ class Calendar extends BaseController
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
-        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager'));
+        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string

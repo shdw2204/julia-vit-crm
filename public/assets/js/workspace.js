@@ -78,6 +78,34 @@ function enhanceWorkspace() {
             });
         }
     }
+    const calendarScroll = workspace.querySelector('[data-calendar-scroll]');
+    if (calendarScroll && !calendarScroll.querySelector('.agenda-mode')) {
+        const firstSlot = calendarScroll.querySelector('.schedule-slot');
+        if (firstSlot) calendarScroll.scrollTop = firstSlot.getBoundingClientRect().height * 14;
+    }
+    const plan = workspace.querySelector('[data-plan-topics]');
+    if (plan) {
+        const search = plan.querySelector('[data-plan-search]');
+        const status = plan.querySelector('[data-plan-status]');
+        const sort = plan.querySelector('[data-plan-sort]');
+        const rows = [...plan.querySelectorAll('[data-topic-row]')];
+        const empty = plan.querySelector('[data-plan-empty]');
+        function updateTopics() {
+            const filter = search.value.toLocaleLowerCase('ru').trim();
+            const ordered = [...rows];
+            if (sort.value === 'name') ordered.sort((a, b) => a.dataset.topicName.localeCompare(b.dataset.topicName, 'ru'));
+            if (sort.value === 'due') ordered.sort((a, b) => (a.dataset.topicDue || '9999').localeCompare(b.dataset.topicDue || '9999'));
+            ordered.forEach(row => {
+                row.hidden = !row.textContent.toLocaleLowerCase('ru').includes(filter) || (status.value !== '' && row.dataset.topicStatus !== status.value);
+                empty.before(row);
+            });
+            empty.hidden = ordered.some(row => !row.hidden);
+        }
+        search.addEventListener('input', updateTopics);
+        status.addEventListener('change', updateTopics);
+        sort.addEventListener('change', updateTopics);
+    }
+    workspace.querySelector('[data-plan-switch]')?.addEventListener('change', event => location.assign(event.target.value));
     const options = workspace.querySelector('.view-options');
     if (options) {
         const calendar = workspace.querySelector('.calendar-week');
@@ -91,5 +119,59 @@ function enhanceWorkspace() {
         });
     }
 }
+// Dragging prepares an editable proposal. The existing move form performs the mutation.
+let scheduledDrag = null;
+let resizeEvent = false;
+workspace.addEventListener('dragstart', event => {
+    const link = event.target.closest('a[data-event-minutes]');
+    if (!link || !event.dataTransfer) return;
+    scheduledDrag = link;
+    resizeEvent = Boolean(event.target.closest('[data-event-resize]'));
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', link.textContent.trim());
+});
+workspace.addEventListener('dragover', event => {
+    if (!scheduledDrag || !event.target.closest('[data-calendar-start]')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+});
+workspace.addEventListener('drop', event => {
+    const slot = event.target.closest('[data-calendar-start]');
+    if (!scheduledDrag || !slot) return;
+    event.preventDefault();
+    const url = new URL(scheduledDrag.href);
+    const start = resizeEvent ? scheduledDrag.dataset.eventStart : slot.dataset.calendarStart;
+    const end = resizeEvent ? slot.dataset.calendarStart
+        : new Date(Date.parse(start + ':00Z') + Number(scheduledDrag.dataset.eventMinutes) * 60_000).toISOString().slice(0, 16);
+    if (end <= start) return;
+    url.searchParams.set('starts_at', start);
+    url.searchParams.set('ends_at', end);
+    const proposal = document.createElement('a');
+    proposal.dataset.drawerLink = '';
+    proposal.href = url.href;
+    proposal.hidden = true;
+    scheduledDrag.after(proposal);
+    proposal.click();
+    proposal.remove();
+    scheduledDrag = null;
+});
+workspace.addEventListener('dragend', () => { scheduledDrag = null; });
+
+workspace.addEventListener('keydown', event => {
+    const current = event.target.closest('[data-calendar-start]');
+    if (!current || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const column = current.closest('.schedule-day');
+    const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    const targetColumn = horizontal
+        ? (event.key === 'ArrowLeft' ? column.previousElementSibling : column.nextElementSibling) : column;
+    const slots = [...(targetColumn?.querySelectorAll('[data-calendar-start]') || [])];
+    const index = [...column.querySelectorAll('[data-calendar-start]')].indexOf(current);
+    const next = slots[index + (horizontal ? 0 : event.key === 'ArrowUp' ? -1 : 1)];
+    if (!next) return;
+    event.preventDefault();
+    current.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+});
 workspace.addEventListener('crm:workspace-updated', enhanceWorkspace);
 enhanceWorkspace();

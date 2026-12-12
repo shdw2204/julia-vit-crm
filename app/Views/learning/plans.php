@@ -30,20 +30,29 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
                 · просрочено тем <?= (int) $summary['overdue'] ?> · завершено позже срока <?= (int) $summary['late_done'] ?></p>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($rows === []): ?><p>Учебных планов по выбранным условиям пока нет.</p><?php endif; ?>
-    <?php foreach ($rows as $row): ?>
-        <article class="card plan-row">
-            <h3><a href="<?= site_url("$role/learning/plan/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
-            <p><?= $teacher ? esc($row['full_name']) . ' · ' : '' ?>версия <?= (int) $row['number'] ?> · <?= esc($percent($row['stats'])) ?>
-                · просрочено тем <?= (int) $row['stats']['overdue'] ?></p>
-            <?php if ($row['group_name'] !== null): ?>
-                <p><?= $teacher ? '<a href="' . site_url($base) . '?batch=' . (int) $row['group_assignment_id'] . '">' . esc($row['group_name']) . '</a>' : esc($row['group_name']) ?></p>
-            <?php endif; ?>
-            <?php if ($row['stats']['total'] > 0): ?>
-                <progress aria-label="Завершено тем" value="<?= (int) $row['stats']['done'] ?>" max="<?= (int) $row['stats']['total'] ?>"></progress>
-            <?php endif; ?>
-        </article>
-    <?php endforeach; ?>
+    <div class="plan-table-scroll">
+        <table aria-label="Учебные планы">
+            <thead><tr><th>Название</th><?php if ($teacher): ?><th>Ученик</th><?php endif; ?><th>Группа</th><th>Версия</th><th>Прогресс</th><th>Просрочено</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $row): ?>
+                <tr>
+                    <th scope="row"><a href="<?= site_url("$role/learning/plan/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></th>
+                    <?php if ($teacher): ?><td><?= esc($row['full_name']) ?></td><?php endif; ?>
+                    <td><?php if ($teacher && $row['group_name'] !== null): ?>
+                        <a href="<?= site_url($base) ?>?batch=<?= (int) $row['group_assignment_id'] ?>"><?= esc($row['group_name']) ?></a>
+                        <?php else: ?><?= esc($row['group_name'] ?? '—') ?><?php endif; ?>
+                    </td>
+                    <td><?= (int) $row['number'] ?></td>
+                    <td><?= esc($percent($row['stats'])) ?>
+                        <?php if ($row['stats']['total'] > 0): ?><progress aria-label="Завершено тем" value="<?= (int) $row['stats']['done'] ?>" max="<?= (int) $row['stats']['total'] ?>"></progress><?php endif; ?>
+                    </td>
+                    <td><?= (int) $row['stats']['overdue'] ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <?php if ($rows === []): ?><tr><td colspan="<?= $teacher ? 6 : 5 ?>">Учебных планов по выбранным условиям пока нет.</td></tr><?php endif; ?>
+            </tbody>
+        </table>
+    </div>
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => $base, 'filters' => array_filter($filters)]) ?>
 </section>
 <?= $this->endSection() ?>

@@ -1,0 +1,190 @@
+<?php
+use App\Libraries\Calendar\CalendarService;
+use App\Libraries\Calendar\Schedule;
+
+$settings = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id'));
+$path = 'teacher/calendar';
+$filters = array_filter(['status'=>$status, 'group'=>$groupId, 'student'=>$studentId]);
+$url = static fn ($date, string $view): string => site_url($path) . '?' . http_build_query([
+    'week'=>$date->format('Y-m-d'), 'view'=>$view,
+] + $filters);
+$period = match ($mode) {
+    'day' => $from->format('d.m.Y'),
+    'month' => $month->format('m.Y'),
+    default => $from->format('d.m') . ' – ' . $to->modify('-1 day')->format('d.m.Y'),
+};
+$previous = match ($mode) {
+    'day' => $selected->modify('-1 day'),
+    'month' => $month->modify('-1 month'),
+    default => $selected->modify('-7 days'),
+};
+$following = match ($mode) {
+    'day' => $selected->modify('+1 day'),
+    'month' => $month->modify('+1 month'),
+    default => $selected->modify('+7 days'),
+};
+$days = [];
+for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
+    $dates = ['date'=>$day, 'timed'=>[], 'allDay'=>[]];
+    $tomorrow = $day->modify('+1 day');
+    $used = [];
+    foreach ($entries as $entry) {
+        $start = Schedule::fromUtc($entry['starts_at'], $zone);
+        $end = Schedule::fromUtc($entry['ends_at'], $zone);
+        if ($start >= $tomorrow || $end <= $day) {
+            continue;
+        }
+        $minutes = static fn ($time): int => (int) $time->format('G') * 60 + (int) $time->format('i');
+        $top = $start < $day ? 0 : $minutes($start);
+        $bottom = $end >= $tomorrow ? 1440 : max($top + 1, $minutes($end));
+        $item = compact('entry','start','end','top','bottom');
+        if ($entry['all_day']) {
+            $dates['allDay'][] = $item;
+            continue;
+        }
+        $lane = 0;
+        while (($used[$lane] ?? 0) > $top) {
+            ++$lane;
+        }
+        $used[$lane] = $bottom;
+        $dates['timed'][] = $item + ['lane'=>$lane];
+    }
+    $dates['lanes'] = max(1, count($used));
+    $days[] = $dates;
+}
+$dayNames = [1=>'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+$create = static fn ($start, $end): string => site_url($path . '/create') . '?' . http_build_query([
+    'starts_at'=>$start, 'ends_at'=>$end,
+]);
+$event = static function (array $item, bool $canDrag, int $lanes = 1) use ($path, $settings): void {
+    ['entry'=>$entry, 'start'=>$start, 'end'=>$end, 'top'=>$top, 'bottom'=>$bottom] = $item;
+    $kind = $entry['type'] === 'lesson' ? ($entry['group_id'] ? 'group' : 'individual') : 'block';
+    $editable = $canDrag && $entry['type'] === 'lesson' && $entry['series_id'] === null
+        && $entry['status'] === 'scheduled';
+    $label = $start->format($settings['time_format']) . '–' . $end->format($settings['time_format']);
+    ?>
+    <a data-drawer-link class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
+        href="<?= site_url($path . '/' . (int) $entry['id']) ?>"
+        <?php if ($canDrag): ?>
+        style="--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
+        <?php endif; ?>
+        <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
+    >
+        <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
+        <strong><?= esc($entry['title']) ?></strong>
+        <?php if ($editable): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
+        <?php if ($entry['status'] !== 'scheduled'): ?><small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small><?php endif; ?>
+    </a>
+    <?php
+};
+?>
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/calendar.css') ?>">
+<?= $this->endSection() ?>
+<?= $this->section('content') ?>
+<?php foreach (['success','error'] as $kind): ?>
+    <?php if ($message = session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"><?= esc($message) ?></p><?php endif; ?>
+<?php endforeach; ?>
+<section class="schedule-workspace">
+    <div class="schedule-controls">
+        <nav class="schedule-period" aria-label="Период календаря">
+            <a class="button secondary" href="<?= esc($url($previous, $mode),'attr') ?>" aria-label="Предыдущий период">←</a>
+            <h2><?= esc($period) ?></h2>
+            <a class="button secondary" href="<?= esc($url($following, $mode),'attr') ?>" aria-label="Следующий период">→</a>
+            <a class="button secondary" href="<?= esc($url($now, $mode),'attr') ?>">Сегодня</a>
+        </nav>
+        <nav class="schedule-modes" aria-label="Режим календаря">
+            <?php foreach (['day'=>'День','week'=>'Неделя','month'=>'Месяц','agenda'=>'Список'] as $key=>$label): ?>
+                <a class="button secondary" <?= $mode === $key ? 'aria-current="page"' : '' ?> href="<?= esc($url($selected, $key),'attr') ?>"><?= $label ?></a>
+            <?php endforeach; ?>
+        </nav>
+        <a data-drawer-link class="button primary" href="<?= site_url($path . '/create') ?>">+ Занятие</a>
+        <a data-drawer-link class="button secondary" href="<?= site_url($path . '/create') ?>?type=block">+ Отпуск или событие</a>
+        <a class="small-link" href="<?= site_url($path . '/settings') ?>">Рабочие часы и серии</a>
+        <a class="small-link" href="<?= site_url($path . '/history') ?>">История</a>
+    </div>
+    <div class="schedule-controls schedule-filters">
+        <form method="get" action="<?= site_url($path) ?>">
+            <input type="hidden" name="view" value="<?= esc($mode,'attr') ?>">
+            <label>Дата <input type="date" name="week" value="<?= esc($selected->format('Y-m-d'),'attr') ?>"></label>
+            <label>Ученик <select name="student"><option value="">Все</option>
+                <?php foreach ($students as $student): ?><option value="<?= (int) $student['id'] ?>" <?= $studentId === (int) $student['id'] ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
+            </select></label>
+            <label>Группа <select name="group"><option value="">Все</option>
+                <?php foreach ($groups as $group): ?><option value="<?= (int) $group['id'] ?>" <?= $groupId === (int) $group['id'] ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
+            </select></label>
+            <label>Статус <select name="status"><option value="">Все</option>
+                <?php foreach (CalendarService::STATUSES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>" <?= $status === $key ? 'selected' : '' ?>><?= esc($label) ?></option><?php endforeach; ?>
+            </select></label>
+            <button type="submit" class="button secondary">Показать</button>
+        </form>
+        <small><?= esc($zone->getName()) ?></small>
+    </div>
+    <?php if ($mode === 'week'): ?>
+        <div class="view-options schedule-quick" hidden><button type="button" aria-pressed="true" data-mode="week">Сетка</button><button type="button" aria-pressed="false" data-mode="agenda">Список на неделю</button></div>
+    <?php endif; ?>
+    <?php if ($mode === 'month' || $mode === 'agenda'): ?>
+        <div class="schedule-list schedule-<?= $mode ?>">
+            <?php foreach ($days as $data): ?>
+                <?php $day = $data['date']; ?>
+                <section class="<?= $day->format('Y-m-d') === $now->format('Y-m-d') ? 'schedule-today' : '' ?>">
+                    <h3><a href="<?= esc($url($day,'day'),'attr') ?>"><?= $dayNames[(int) $day->format('N')] ?> <?= $day->format('d.m') ?></a></h3>
+                    <?php foreach ([...$data['allDay'], ...$data['timed']] as $item) { $event($item, false); } ?>
+                    <?php if ($mode === 'agenda' && !$data['allDay'] && !$data['timed']): ?><p class="muted">Свободно</p><?php endif; ?>
+                </section>
+            <?php endforeach; ?>
+        </div>
+    <?php else: ?>
+        <div class="calendar-scroll" data-calendar-scroll tabindex="0" aria-label="Расписание">
+            <div class="calendar-week schedule-grid" style="--schedule-days:<?= count($days) ?>">
+                <div class="schedule-head"><span></span>
+                    <?php foreach ($days as $data): ?>
+                        <?php $today = $data['date']->format('Y-m-d') === $now->format('Y-m-d'); ?>
+                        <section class="<?= $today ? 'schedule-today' : '' ?>">
+                            <h3><?= $dayNames[(int) $data['date']->format('N')] ?> <?= $data['date']->format('d.m') ?></h3>
+                            <?php foreach ($data['allDay'] as $item) { $event($item, false); } ?>
+                        </section>
+                    <?php endforeach; ?>
+                </div>
+                <div class="schedule-body">
+                    <div class="schedule-scale" aria-hidden="true">
+                        <?php for ($hour = 0; $hour < 24; $hour++): ?><span><?= sprintf('%02d:00', $hour) ?></span><?php endfor; ?>
+                    </div>
+                    <?php foreach ($days as $data): ?>
+                        <?php $day = $data['date']; ?>
+                        <section class="schedule-day" aria-label="<?= $day->format('d.m.Y') ?>">
+                            <h3><?= $dayNames[(int) $day->format('N')] ?> <?= $day->format('d.m') ?></h3>
+                            <div class="schedule-slots">
+                                <?php for ($slot = 0; $slot < 48; $slot++): ?>
+                                    <?php
+                                    $start = $day->format('Y-m-d') . 'T' . sprintf('%02d:%02d', intdiv($slot,2), $slot % 2 * 30);
+                                    $slotEnd = $slot === 47 ? $day->modify('+1 day')->format('Y-m-d') . 'T00:00'
+                                        : $day->format('Y-m-d') . 'T' . sprintf('%02d:%02d', intdiv($slot + 1,2), ($slot + 1) % 2 * 30);
+                                    try {
+                                        $fromSlot = Schedule::localDateTime($start, $zone);
+                                        $toSlot = Schedule::localDateTime($slotEnd, $zone);
+                                        $outside = $hours && !Schedule::coveredByWorkingHours($fromSlot->getTimestamp(), $toSlot->getTimestamp(), $hours);
+                                    } catch (DomainException) {
+                                        ?><span class="schedule-slot schedule-outside"></span><?php
+                                        continue;
+                                    }
+                                    ?>
+                                    <a class="schedule-slot <?= $outside ? 'schedule-outside' : '' ?>" data-drawer-link data-calendar-start="<?= esc($start,'attr') ?>" <?= $slot === 14 ? 'tabindex="0"' : 'tabindex="-1"' ?>
+                                        aria-label="Создать занятие <?= str_replace('T',' ', $start) ?>"
+                                        href="<?= esc($create($start, $slotEnd),'attr') ?>"></a>
+                                <?php endfor; ?>
+                            </div>
+                            <?php if ($day->format('Y-m-d') === $now->format('Y-m-d')): ?>
+                                <span class="schedule-now" style="--event-top:<?= (int) $now->format('G') * 60 + (int) $now->format('i') ?>" aria-hidden="true"></span>
+                            <?php endif; ?>
+                            <?php foreach ($data['timed'] as $item) { $event($item, true, $data['lanes']); } ?>
+                            <?php if (!$data['timed']): ?><p class="schedule-empty muted">Свободно</p><?php endif; ?>
+                        </section>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
+</section>
+<?= $this->endSection() ?>

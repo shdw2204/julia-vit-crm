@@ -9,46 +9,52 @@ use App\Libraries\Learning\LearningAssignments;
 $path = "$role/learning/plan/" . (int) $plan['id'];
 $percent = static fn (array $n): string => $n['total'] === 0 ? 'Пока нет данных' : number_format($n['done'] * 100 / $n['total'],1,',','') . '%';
 $topicPath = static fn (array $node): string => site_url($path . '/topic/' . $node['node_key']);
-$current = $upcoming = [];
-$render = static function (string $parent = '') use (&$render,$tree,$topicPath,$service,$today,$percent,$zone,&$current,&$upcoming): void {
-    if (empty($tree[$parent])) { return; }
-    echo '<ul>';
-    foreach ($tree[$parent] as $node):
-        if (! $node['effective']) { continue; }
+$rows = $current = $upcoming = [];
+$collect = static function (string $parent = '', string $section = '') use (&$collect, &$rows, &$current, &$upcoming, $tree): void {
+    foreach ($tree[$parent] ?? [] as $node) {
+        if (! $node['effective']) {
+            continue;
+        }
         $status = $node['status'] ?? 'pending';
         if ((int) $node['depth'] > 1) {
             if ($status === 'in_progress') { $current[] = $node; }
             if ($status === 'pending') { $upcoming[] = $node; }
         }
-        ?>
-        <li>
-            <a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a> · <?= esc(LearningAssignments::STATES[$status]) ?>
-            <?php if ($node['priority'] === 'high'): ?> · Высокий приоритет<?php endif; ?>
-            <?php if ($node['due_date'] !== null): ?>
-                · срок <?= esc($node['due_date']) ?>
-                <?php if ($node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?> · Просрочено<?php endif; ?>
-            <?php endif; ?>
-            <?php if ($node['completed_at'] !== null): ?>
-                · завершено <?= esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?>
-            <?php endif; ?>
-            <?php if ((int) $node['depth'] === 1): ?>
-                · <?= esc($percent($service->analytics($tree,$today,$node['node_key'],$zone))) ?> тем завершено
-            <?php endif; ?>
-            <?php $render($node['node_key']); ?>
-        </li>
-    <?php endforeach;
-    echo '</ul>';
+        $rows[] = $node + ['section_title'=>$section];
+        $collect($node['node_key'], (int) $node['depth'] === 1 ? $node['title'] : $section);
+    }
 };
+$collect();
 ?>
-<section class="panel progress-screen">
-    <p><a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a></p>
-    <h2><?= esc($plan['title']) ?></h2>
-    <p><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>версия <?= (int) $plan['number'] ?>
-        <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
-    <p class="progress-note"><?= esc($plan['description']) ?></p>
-    <p>Начало <?= esc($plan['start_date'] ?? '—') ?> · цель <?= esc($plan['target_date'] ?? '—') ?>
-        <?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?>
-        · <?= esc($zone->getName()) ?></p>
+<section class="plan-context">
+    <nav class="tabs" aria-label="Учебные планы">
+        <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
+        <?php if ($teacher): ?>
+            <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+        <?php endif; ?>
+    </nav>
+    <div class="page-head">
+        <div><h2><?= esc($plan['title']) ?></h2>
+            <p class="muted"><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>Версия <?= (int) $plan['number'] ?>
+                <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
+        </div>
+        <?php if (count($otherPlans) > 1): ?>
+            <label>Учебный план <select data-plan-switch>
+                <?php foreach ($otherPlans as $choice): ?><option value="<?= esc(site_url("$role/learning/plan/" . (int) $choice['id']), 'attr') ?>"
+                    <?= (int) $choice['id'] === (int) $plan['id'] ? 'selected' : '' ?>><?= esc($choice['title']) ?></option><?php endforeach; ?>
+            </select></label>
+        <?php endif; ?>
+    </div>
+    <?php if ($plan['description'] !== ''): ?><details><summary>Описание плана</summary><p><?= esc($plan['description']) ?></p></details><?php endif; ?>
+    <dl class="plan-summary" aria-label="Сводка плана">
+        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd></div>
+        <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
+            <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
+        <div><dt>В процессе</dt><dd><?= (int) $stats['in_progress'] ?></dd></div>
+        <div><dt>Просрочено</dt><dd><?= (int) $stats['overdue'] ?></dd></div>
+        <div><dt>Пропущено</dt><dd><?= (int) $stats['skipped'] ?></dd></div>
+    </dl>
+    <p class="muted"><?= esc($zone->getName()) ?><?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?></p>
     <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <?php if ($teacher): ?>
@@ -72,13 +78,37 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
         <?php endif; ?>
     <?php endif; ?>
 </section>
-<section class="panel progress-screen">
-    <h2>Прохождение</h2>
-    <p><strong><?= esc($percent($stats)) ?></strong> · завершено <?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?>
-        · в процессе <?= (int) $stats['in_progress'] ?> · пропущено <?= (int) $stats['skipped'] ?>
-        · просрочено <?= (int) $stats['overdue'] ?> · завершено позже срока <?= (int) $stats['late_done'] ?></p>
-    <?php if ($stats['total'] === 0): ?><p>Активных тем пока нет.</p><?php endif; ?>
-    <?php $render(); ?>
+<section class="plan-topics" data-plan-topics>
+    <div class="plan-tools">
+        <h2>Прохождение</h2>
+        <label>Поиск <input type="search" data-plan-search placeholder="Тема или раздел"></label>
+        <label>Статус <select data-plan-status><option value="">Все</option>
+            <?php foreach (LearningAssignments::STATES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>"><?= esc($label) ?></option><?php endforeach; ?>
+        </select></label>
+        <label>Порядок <select data-plan-sort><option value="">По программе</option><option value="due">По сроку</option><option value="name">По названию</option></select></label>
+    </div>
+    <div class="plan-table-scroll">
+        <table aria-label="Темы учебного плана">
+            <thead><tr><th>Тема</th><th>Раздел</th><th>Срок</th><th>Статус</th><th>Завершено</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $node): ?>
+                <?php $status = $node['status'] ?? 'pending'; ?>
+                <tr data-topic-row data-topic-name="<?= esc($node['title'],'attr') ?>" data-topic-status="<?= esc($status,'attr') ?>" data-topic-due="<?= esc($node['due_date'] ?? '','attr') ?>">
+                    <th scope="row"><a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a>
+                        <?php if ($node['priority'] === 'high'): ?><small>Высокий приоритет</small><?php endif; ?>
+                    </th>
+                    <td><?= esc($node['section_title'] ?: '—') ?></td>
+                    <td><?= esc($node['due_date'] ?? '—') ?>
+                        <?php if ($node['due_date'] !== null && $node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?><small>Просрочено</small><?php endif; ?>
+                    </td>
+                    <td><span class="status-pill plan-<?= esc($status,'attr') ?>"><?= esc(LearningAssignments::STATES[$status]) ?></span></td>
+                    <td><?= $node['completed_at'] === null ? '—' : esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <tr data-plan-empty <?= $rows !== [] ? 'hidden' : '' ?>><td colspan="5">Темы по выбранным условиям не найдены.</td></tr>
+            </tbody>
+        </table>
+    </div>
     <?php if ($current !== []): ?>
         <p>Текущие темы
             <?php foreach ($current as $node): ?> · <a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a><?php endforeach; ?>

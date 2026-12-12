@@ -184,7 +184,11 @@ final class Learning extends BaseController
                 $older = (int) $events[49]['id'];
             }
         }
-        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older') + ['service'=>$svc]);
+        $otherPlans = $svc->list($user, $teacher, $teacher ? ['student'=>(int) $plan['student_id']] : [], 50, 0);
+        if (! in_array($id, array_map('intval', array_column($otherPlans, 'id')), true)) {
+            array_unshift($otherPlans, $plan);
+        }
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans'));
     }
 
     public function topic(string $role, int $id, string $key): string

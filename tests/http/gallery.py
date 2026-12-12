@@ -137,6 +137,14 @@ def verify_drawers(page, context):
     panel.wait_for(state='hidden')
     calendar = root + 'teacher/calendar?week=2030-01-07'
     page.goto(calendar)
+    slot = page.locator('[data-calendar-start="2030-01-09T08:30"]')
+    slot.click()
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value() == '2030-01-09T08:30'
+    assert panel.locator('[name=ends_at]').input_value() == '2030-01-09T09:00'
+    assert page.url == calendar
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
     page.locator('[data-mode=agenda]').click()
     page.get_by_role('link', name='+ Занятие', exact=True).click()
     panel.locator('select[name=target]').wait_for()
@@ -151,6 +159,16 @@ def verify_drawers(page, context):
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
     page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
     assert page.url == calendar
+    page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
+    panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    assert page.url == calendar
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    page.goto(root + 'teacher/calendar?week=2030-01-09&view=day')
+    assert page.locator('.schedule-day').count() == 1
+    page.get_by_role('link', name='Месяц', exact=True).click()
+    assert page.locator('.schedule-month section').count() >= 28
+
 
     list_url = root + 'teacher/homework?status=draft'
     page.goto(list_url)
@@ -303,6 +321,15 @@ with sync_playwright() as pw:
                 editor.locator('.drawer-server-error:visible').wait_for()
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
+            if role == 'learner' and path == plan:
+                table = page.get_by_role('table', name='Темы учебного плана')
+                assert table.locator('[data-topic-row]').count() > 0
+                page.locator('[data-plan-search]').fill('NoSuchTopicFixture')
+                assert table.locator('[data-topic-row]:visible').count() == 0
+                table.locator('[data-plan-empty]').wait_for()
+                page.locator('[data-plan-search]').fill('')
+                assert table.locator('[data-topic-row]:visible').count() > 0
+                page.locator('[data-plan-sort]').select_option('name')
             if role == 'learner' and path == work:
                 link = page.get_by_role('link', name=re.compile('Открыть материал'))
                 assert link.get_attribute('href') == material

@@ -115,7 +115,7 @@
                 return state;
             }, new Map()),
             filters: forms.map(form => [...new FormData(form)]),
-            scroll: [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')]
+            scroll: [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-scroll, .calendar-week')]
                 .map(element => [element.scrollLeft, element.scrollTop]),
         };
     }
@@ -155,7 +155,7 @@
             if (open !== undefined) section.open = open;
         }
         if (state.agenda) workspace.querySelector('[data-mode=agenda]')?.click();
-        [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')].forEach((element, index) => {
+        [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-scroll, .calendar-week')].forEach((element, index) => {
             if (state.scroll[index]) element.scrollTo(...state.scroll[index]);
         });
         const focus = [...workspace.querySelectorAll('.drawer-trigger, [data-drawer-link]')]
@@ -610,8 +610,9 @@
         if (!anchor || !plainClick(event) || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
         const url = sameOrigin(anchor.href);
         if (!url) return;
+        if (workspace.querySelector('dialog.workspace-editor[open]')) return;
         event.preventDefault();
-        if (opening || workspace.querySelector('dialog.workspace-editor[open]')) return;
+        if (opening) return;
         opening = true;
         anchor.setAttribute('aria-busy', 'true');
         const status = document.createElement('span');
@@ -623,10 +624,10 @@
         try {
             const result = await readPage(url);
             updateCsrf(result);
-            const editor = result.main?.querySelector('[data-drawer-page]');
+            const editor = result.main?.querySelector('[data-drawer-page], [data-drawer-preview]');
             if (!result.response.ok || !editor) throw new Error('Editor unavailable');
             const cleanup = moveEditor(result, editor);
-            createDrawer(editor, editor.dataset.drawerPage, anchor, {remote: true, cleanup, source: result.response.url});
+            createDrawer(editor, editor.dataset.drawerPage || editor.dataset.drawerPreview, anchor, {remote: true, cleanup, source: result.response.url});
         } catch {
             feedback('Не удалось открыть форму. Проверьте соединение и права доступа или откройте форму по прямой ссылке.', true, url.href);
         } finally {
