@@ -11,6 +11,7 @@ $groups = (array) old('groups', json_decode($task['group_ids'] ?? '[]', true), f
 $materialUrl = old('material_url', $task['material_url'] ?? '', false);
 $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->format('Y-m-d\TH:i') : '';
 ?>
+<div data-drawer-page="<?= esc($task === null ? 'Новое домашнее задание' : 'Редактировать задание', 'attr') ?>" data-back="<?= esc(site_url($task === null ? 'teacher/homework' : 'teacher/homework/'.(int) $task['id']), 'attr') ?>">
 <section class="panel homework-screen">
     <h2><?= $task === null ? 'Новое домашнее задание' : 'Редактирование задания' ?></h2>
     <p><a href="<?= site_url($task === null ? 'teacher/homework' : 'teacher/homework/' . (int) $task['id']) ?>">Назад</a></p>
@@ -18,6 +19,7 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
     <form method="post" enctype="multipart/form-data" action="<?= site_url($url) ?>" class="homework-form">
         <?= csrf_field() ?>
         <input type="hidden" name="version" value="<?= (int) ($task['version'] ?? 0) ?>">
+        <fieldset><legend>Задание</legend>
         <p><label>Название <input name="title" maxlength="180" required value="<?= esc((string) old('title', $task['title'] ?? '', false), 'attr') ?>"></label></p>
         <p><label>Описание <textarea name="description" rows="3" maxlength="4000" required><?= esc((string) old('description', $task['description'] ?? '', false)) ?></textarea></label></p>
         <p><label>Подробные инструкции <textarea name="instructions" rows="6" maxlength="12000"><?= esc((string) old('instructions', $task['instructions'] ?? '', false)) ?></textarea></label></p>
@@ -28,6 +30,7 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
         <p><label>Срок выполнения (<?= esc($zone->getName()) ?>)
             <input name="due" type="datetime-local" value="<?= esc((string) old('due', $due, false), 'attr') ?>" required>
         </label></p>
+        </fieldset>
         <?php if (($task['status'] ?? 'draft') === 'draft'): ?>
             <fieldset><legend>Назначить по подготовкам</legend>
                 <?php if (!$options['preparations']): ?><p>Доступных подготовок нет.</p><?php endif; ?>
@@ -50,12 +53,15 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
         <?php else: ?>
             <p>Список назначений зафиксирован при публикации.</p>
         <?php endif; ?>
+        <fieldset><legend>Вложения</legend>
         <p><label>Учебные материалы <input type="file" name="files[]" multiple accept=".pdf,.png,.jpg,.jpeg,.txt"></label></p>
         <p>PDF, PNG, JPEG или TXT. До 20 МБ на файл, не более пяти за одну загрузку.</p>
-        <button class="button" type="submit" name="action" value="save"><?= ($task['status'] ?? 'draft') === 'draft' ? 'Сохранить черновик' : 'Сохранить изменения' ?></button>
+        </fieldset>
+        <button class="button primary" type="submit" name="action" value="save"><?= ($task['status'] ?? 'draft') === 'draft' ? 'Сохранить черновик' : 'Сохранить изменения' ?></button>
         <?php if (($task['status'] ?? 'draft') === 'draft'): ?>
             <button class="button" type="submit" name="action" value="publish">Опубликовать</button>
         <?php endif; ?>
     </form>
 </section>
+</div>
 <?= $this->endSection() ?>

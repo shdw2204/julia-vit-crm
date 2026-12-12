@@ -12,7 +12,7 @@ $last = $rows === [] ? null : end($rows)['id'];
 <section class="panel homework-screen">
     <h2><?= $teacher ? 'Домашние задания' : 'Мои задания' ?></h2>
     <?php if ($teacher): ?>
-        <p><a class="button" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
+        <p><a data-drawer-link class="button" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
         <?php if ($filterError): ?><p role="alert"><?= esc($filterError) ?></p><?php endif; ?>
         <details open class="filter-drawer"><summary>Фильтры</summary>
     <form method="get" action="<?= site_url($base) ?>">

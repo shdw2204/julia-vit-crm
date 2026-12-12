@@ -53,7 +53,7 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <?php if ($teacher): ?>
         <details><summary>Изменить даты программы</summary>
-            <form method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
+            <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
                 <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
                 <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
                 <label>Целевая дата <input name="target_date" type="date" value="<?= esc($plan['target_date'] ?? '','attr') ?>"></label>
@@ -63,7 +63,7 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
         <?php if ($next !== null && $plan['archived_at'] === null && (int) $next['number'] > (int) $plan['number']): ?>
             <details><summary>Обновить назначенный план до версии <?= (int) $next['number'] ?></summary>
                 <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
-                <form method="post" action="<?= site_url("$path/upgrade") ?>">
+                <form data-drawer-form="Обновить версию плана" method="post" action="<?= site_url("$path/upgrade") ?>">
                     <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
                     <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
                     <button class="button primary" type="submit">Подтвердить обновление</button>

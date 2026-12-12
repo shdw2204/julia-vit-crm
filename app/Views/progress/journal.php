@@ -13,7 +13,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
 <section class="panel progress-screen">
     <h2><?= $teacher ? ($name === null ? 'Журнал успеваемости' : 'Успеваемость · ' . esc($name)) : 'Моя успеваемость' ?></h2>
     <?php if ($teacher): ?>
-        <p><a class="button primary" href="<?= esc(site_url('teacher/progress/create')
+        <p><a data-drawer-link class="button primary" href="<?= esc(site_url('teacher/progress/create')
             . ($filters['preparation'] ? '?preparation=' . $filters['preparation'] : ''), 'attr') ?>">Добавить результат</a>
         <?php if ($student !== null): ?><a href="<?= site_url('teacher/progress') ?>">Общий журнал</a><?php endif; ?></p>
     <?php endif; ?>

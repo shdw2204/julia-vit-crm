@@ -5,6 +5,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
+<div data-drawer-page="<?= esc($type === 'lesson' ? 'Новое занятие' : 'Новое событие', 'attr') ?>" data-back="<?= esc(site_url('teacher/calendar'), 'attr') ?>">
 <form class="panel student-form calendar-form" method="post" action="<?= site_url('teacher/calendar/create') ?>">
     <?= csrf_field() ?>
     <?php if ($type === 'lesson'): ?>
@@ -72,4 +73,5 @@
     <?php endif; ?>
     <div class="form-actions"><button class="button primary" type="submit">Сохранить</button></div>
 </form>
+</div>
 <?= $this->endSection() ?>

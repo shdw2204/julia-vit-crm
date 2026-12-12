@@ -12,7 +12,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
 <section class="panel progress-screen">
     <h2><?= $teacher ? 'Центр обратной связи' : 'Моя обратная связь' ?></h2>
     <?php if ($teacher): ?>
-        <p><a class="button primary" href="<?= $url("$base/create", array_filter(array_intersect_key($filters, array_flip(['student','preparation'])))) ?>">Создать рекомендацию</a></p>
+        <p><a data-drawer-link class="button primary" href="<?= $url("$base/create", array_filter(array_intersect_key($filters, array_flip(['student','preparation'])))) ?>">Создать рекомендацию</a></p>
     <?php endif; ?>
     <nav class="tabs" aria-label="Обсуждения">
         <a href="<?= $url($base) ?>">Все</a>
@@ -70,7 +70,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
                 <?php if ($lesson['my_thread'] !== null): ?>
                     · <a href="<?= $url("$base/" . (int) $lesson['my_thread']) ?>">Мой отзыв</a>
                 <?php else: ?>
-                    · <a href="<?= $url("$base/review/" . (int) $lesson['id']) ?>">Оставить отзыв</a>
+                    · <a data-drawer-link href="<?= $url("$base/review/" . (int) $lesson['id']) ?>">Оставить отзыв</a>
                 <?php endif; ?>
             </li>
         <?php endforeach; ?></ul>

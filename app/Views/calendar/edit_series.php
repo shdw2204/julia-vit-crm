@@ -4,6 +4,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
+<div data-drawer-page="<?= esc('Редактировать серию', 'attr') ?>" data-back="<?= esc(site_url('teacher/calendar/settings'), 'attr') ?>">
 <form class="panel student-form calendar-form" method="post" action="<?= site_url('teacher/calendar/' . $path) ?>">
     <?= csrf_field() ?>
     <input type="hidden" name="expected_series" value="<?= (int) $latest['id'] ?>">
@@ -38,4 +39,5 @@
     <p class="muted">Подтверждённые и отменённые занятия сохраняются в серии. Заменённые записи остаются в истории.</p>
     <button class="button primary" type="submit">Сохранить правило</button>
 </form>
+</div>
 <?= $this->endSection() ?>

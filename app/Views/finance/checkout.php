@@ -10,16 +10,21 @@
         <p>Платёж проходит в тестовом режиме. Деньги не списываются.</p>
         <?php if ($options === []): ?><p>На этой странице нет доступных тарифов.</p><?php endif; ?>
         <?php foreach ($options as $option): ?>
-            <form method="post" action="<?= site_url('student/finance/checkout') ?>">
-                <?= csrf_field() ?>
-                <input type="hidden" name="preparation" value="<?= (int) $option['preparation_id'] ?>">
-                <input type="hidden" name="tariff" value="<?= (int) $option['tariff_id'] ?>">
-                <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
-                <p><?= esc($option['subject'] . ' · ' . $option['direction'] . ' · ' . $option['exam_year']) ?>
-                    · <?= esc($option['name']) ?> · <?= (int) $option['lesson_count'] ?> зан.
-                    · <?= esc(Money::label($option['price_cents'])) ?></p>
-                <button class="button secondary" type="submit">Оформить тестовый заказ</button>
-            </form>
+            <article class="card checkout-offer">
+                <div>
+                    <h3><?= esc($option['name']) ?></h3>
+                    <p class="muted"><?= esc($option['subject'] . ' · ' . $option['direction'] . ' · ' . $option['exam_year']) ?></p>
+                    <p><strong><?= esc(Money::label($option['price_cents'])) ?></strong> · <?= (int) $option['lesson_count'] ?> зан.</p>
+                </div>
+                <form data-drawer-form="Оформить тестовую оплату" method="post" action="<?= site_url('student/finance/checkout') ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="preparation" value="<?= (int) $option['preparation_id'] ?>">
+                    <input type="hidden" name="tariff" value="<?= (int) $option['tariff_id'] ?>">
+                    <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
+                    <p><?= esc($option['name']) ?> · <?= (int) $option['lesson_count'] ?> зан. · <?= esc(Money::label($option['price_cents'])) ?></p>
+                    <button class="button primary" type="submit">Оформить тестовый заказ</button>
+                </form>
+            </article>
         <?php endforeach; ?>
         <?= view('layouts/list_page', ['pager' => $optionsPage, 'pageKey' => 'offers', 'path' => 'student/finance/checkout', 'filters' => ['orders' => $historyPage->number]]) ?>
     <?php else: ?>

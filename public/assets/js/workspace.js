@@ -62,62 +62,34 @@ document.addEventListener('keydown', event => {
 });
 document.documentElement.classList.add('enhanced');
 
-for (const anchor of document.querySelectorAll('.workspace nav a')) {
-    if (anchor.pathname === location.pathname && !anchor.hash &&
-        anchor.search === location.search && !anchor.hasAttribute('rel')) anchor.setAttribute('aria-current', 'page');
-}
-for (const table of document.querySelectorAll('.table-card table')) {
-    const labels = [...table.querySelectorAll('thead th')].map(cell => cell.textContent.trim());
-    for (const row of table.querySelectorAll('tbody tr')) {
-        if (labels.length !== row.cells.length) continue;
-        [...row.cells].forEach((cell, index) => {
-            if (labels[index] && index > 0) cell.dataset.label = labels[index];
+const workspace = document.querySelector('#workspace');
+
+function enhanceWorkspace() {
+    for (const anchor of workspace.querySelectorAll('nav a')) {
+        if (anchor.pathname === location.pathname && !anchor.hash &&
+            anchor.search === location.search && !anchor.hasAttribute('rel')) anchor.setAttribute('aria-current', 'page');
+    }
+    for (const table of workspace.querySelectorAll('.table-card table')) {
+        const labels = [...table.querySelectorAll('thead th')].map(cell => cell.textContent.trim());
+        for (const row of table.querySelectorAll('tbody tr')) {
+            if (labels.length !== row.cells.length) continue;
+            [...row.cells].forEach((cell, index) => {
+                if (labels[index] && index > 0) cell.dataset.label = labels[index];
+            });
+        }
+    }
+    const options = workspace.querySelector('.view-options');
+    if (options) {
+        const calendar = workspace.querySelector('.calendar-week');
+        options.hidden = false;
+        options.addEventListener('click', event => {
+            if (!event.target.dataset.mode) return;
+            calendar.classList.toggle('agenda-mode', event.target.dataset.mode === 'agenda');
+            for (const button of options.querySelectorAll('button')) {
+                button.setAttribute('aria-pressed', String(event.target === button));
+            }
         });
     }
 }
-const options = document.querySelector('.view-options');
-if (options) {
-    const calendar = document.querySelector('.calendar-week');
-    options.hidden = false;
-    options.addEventListener('click', event => {
-        if (!event.target.dataset.mode) return;
-        calendar.classList.toggle('agenda-mode', event.target.dataset.mode === 'agenda');
-        for (const button of options.querySelectorAll('button')) {
-            button.setAttribute('aria-pressed', String(event.target === button));
-        }
-    });
-}
-
-for (const editor of document.querySelectorAll('[data-editor]')) {
-    const form = editor.querySelector('form');
-    if (!form) continue;
-    const dialog = document.createElement('dialog');
-    dialog.className = 'drawer';
-    dialog.setAttribute('aria-label', editor.dataset.editor);
-    const heading = document.createElement('div');
-    heading.className = 'page-head';
-    const title = document.createElement('h2');
-    title.textContent = editor.dataset.editor;
-    const close = document.createElement('button');
-    close.className = 'close icon-btn';
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Закрыть');
-    close.textContent = '×';
-    heading.append(title, close);
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'button primary';
-    trigger.textContent = '+ ' + editor.dataset.editor;
-    editor.replaceWith(trigger);
-    dialog.append(heading, form);
-    document.querySelector('.workspace').append(dialog);
-    dialog.addEventListener('click', dismissDialog);
-    trigger.addEventListener('click', () => openDialog(dialog, trigger));
-    const submit = form.querySelector('button[type="submit"]');
-    if (submit) {
-        const footer = document.createElement('div');
-        footer.className = 'form-actions';
-        footer.append(submit);
-        form.append(footer);
-    }
-}
+workspace.addEventListener('crm:workspace-updated', enhanceWorkspace);
+enhanceWorkspace();

@@ -39,7 +39,7 @@ $type = $entry['type'] === 'lesson'
     <?php if ($entry['replacement_series_id'] !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $entry['replacement_series_id']) ?>">Открыть новое правило серии</a></p>
     <?php elseif ($open && $series !== null): ?>
-        <p><a href="<?= site_url($path . '/edit-series') ?>">Редактировать несколько занятий серии</a></p>
+        <p><a data-drawer-link href="<?= site_url($path . '/edit-series') ?>">Редактировать несколько занятий серии</a></p>
     <?php endif; ?>
     <?php if ($entry['conflict_note'] !== null): ?>
         <p class="notice error"><?= esc($entry['conflict_note']) ?></p>
@@ -57,7 +57,7 @@ $type = $entry['type'] === 'lesson'
     <div class="calendar-two">
         <details class="panel calendar-panel">
             <summary><?= $series === null ? 'Изменить событие' : 'Редактировать только это занятие' ?></summary>
-            <form class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
+            <form data-drawer-form="Перенести событие" class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
                 <?= csrf_field() ?>
                 <label>Название <input name="title" maxlength="150" required value="<?= esc(old('title', $entry['title'], false), 'attr') ?>"></label>
                 <?php if ($entry['type'] === 'personal'): ?>
@@ -79,7 +79,7 @@ $type = $entry['type'] === 'lesson'
         </details>
         <details class="panel calendar-panel">
             <summary>Отменить событие</summary>
-            <form class="student-form" method="post" action="<?= site_url($path . '/cancel') ?>">
+            <form data-drawer-form="Отменить событие" class="student-form" method="post" action="<?= site_url($path . '/cancel') ?>">
                 <?= csrf_field() ?>
                 <label>Причина отмены <input name="reason" maxlength="255" required></label>
                 <button class="button secondary" type="submit">Отменить событие</button>
@@ -104,7 +104,7 @@ $type = $entry['type'] === 'lesson'
             <article class="calendar-participant">
                 <h3><a href="<?= site_url('teacher/preparations/' . (int) $participant['preparation_id']) ?>"><?= esc($participant['full_name']) ?></a></h3>
                 <?php if ($entry['status'] === 'confirmed'): ?>
-                    <p><a href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
+                    <p><a data-drawer-link href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
                         'lesson' => (int) $entry['id'], 'preparation' => (int) $participant['preparation_id'],
                     ]), 'attr') ?>">Добавить результат занятия</a></p>
                 <?php endif; ?>
@@ -124,7 +124,7 @@ $type = $entry['type'] === 'lesson'
                     }
                     ?>
                     <?php foreach ($fields as $action => [$field, $label, $options]): ?>
-                        <form class="student-form" method="post" action="<?= site_url($path . '/participants/' . (int) $participant['id'] . '/' . $action) ?>">
+                        <form data-drawer-form="Изменить участие" class="student-form" method="post" action="<?= site_url($path . '/participants/' . (int) $participant['id'] . '/' . $action) ?>">
                             <?= csrf_field() ?>
                             <input type="hidden" name="previous" value="<?= esc($participant[$field], 'attr') ?>">
                             <?php if ($action === 'charge'): ?>

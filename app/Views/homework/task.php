@@ -19,7 +19,7 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?php endforeach; ?>
     <?php require __DIR__ . '/summary.php'; ?>
     <?php if (in_array($task['status'], ['draft', 'published'], true)): ?>
-        <p><a href="<?= site_url("$url/edit") ?>">Редактировать</a></p>
+        <p><a data-drawer-link href="<?= site_url("$url/edit") ?>">Редактировать</a></p>
     <?php endif; ?>
     <?php foreach (['cancelled' => 'Отменить задание', 'archived' => 'Архивировать задание'] as $action => $label): ?>
         <?php if (($action === 'cancelled' && in_array($task['status'], ['draft', 'published'], true))

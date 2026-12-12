@@ -1,16 +1,17 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
-<div class="panel" style="overflow-wrap:anywhere">
-    <nav class="settings-nav" aria-label="Подразделы настроек">
+<div class="settings-layout">
+    <nav class="settings-nav panel" aria-label="Подразделы настроек">
     <?php foreach ($sections as $key=>$name): ?>
         <a <?= $key === $section ? 'aria-current="page"' : '' ?> class="button secondary"  href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
     <?php endforeach; ?>
     <a class="button secondary" href="<?= site_url('notifications/settings') ?>">Уведомления</a>
     <a class="button secondary" href="<?= site_url('profile/timezone') ?>">Часовые пояса</a>
     </nav>
+    <section class="panel settings-content">
     <h2><?= esc($sections[$section]) ?></h2>
     <?php foreach (['success','error'] as $kind): ?>
-        <?php if ($message = session()->getFlashdata($kind)): ?><p role="status"><?= esc($message) ?></p><?php endif; ?>
+        <?php if ($message = session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"><?= esc($message) ?></p><?php endif; ?>
     <?php endforeach; ?>
     <?php if ($fields !== []): ?>
     <?php
@@ -36,7 +37,14 @@
         <p>Robokassa принимает тестовые заказы только в изолированной тестовой схеме с соответствующим именем в конфигурации.</p>
         <p>Секреты подписи <?= env('payments.robokassaPassword1') && env('payments.robokassaPassword2') ? 'заданы' : 'требуют настройки в окружении' ?>.</p>
     <?php endif; ?>
-    <form method="post" enctype="multipart/form-data">
+    <?php if ($section === 'profile'): ?>
+        <dl class="details-grid settings-summary">
+            <?php foreach (['profile_name', 'display_name', 'contact_details', 'personal_timezone', 'date_format', 'time_format'] as $field): ?>
+                <div><dt><?= esc($labels[$field]) ?></dt><dd><?= esc($values[$field] === '' ? 'Не указано' : (string) $values[$field]) ?></dd></div>
+            <?php endforeach; ?>
+        </dl>
+    <?php endif; ?>
+    <form data-drawer-form="Редактировать настройки" method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="version" value="<?= esc((string) $version,'attr') ?>">
         <div class="form-grid">
         <?php foreach ($fields as $field): ?>
@@ -61,12 +69,12 @@
     <?php endif; ?>
     <?php if ($section === 'mail'): ?>
         <?php if (env('system.testMailRecipient','') !== ''): ?>
-        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test">
+        <form data-drawer-form="Тестовое письмо" method="post"><?= csrf_field() ?><input type="hidden" name="action" value="test">
             <label>Разрешённый адрес проверки <input type="email" name="address" required></label><button class="button secondary">Проверить отправку</button>
         </form>
         <?php else: ?><p>Разрешённый адрес проверки задаётся на сервере.</p><?php endif; ?>
     <?php elseif ($section === 'account'): ?>
-        <form method="post"><?= csrf_field() ?>
+        <form data-drawer-form="Сменить пароль" method="post"><?= csrf_field() ?>
             <div class="form-grid">
                 <label>Текущий пароль <input type="password" name="current" autocomplete="current-password" required></label>
                 <label>Новый пароль <input type="password" name="next" autocomplete="new-password" required></label>
@@ -104,5 +112,6 @@
             <?php endif; ?></details>
         <?php endforeach; ?>
     <?php endif; ?>
+    </section>
 </div>
 <?= $this->endSection() ?>

@@ -25,7 +25,7 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
     <?php endif; ?>
     <?php if (!$teacher && $task['status'] === 'published' && in_array($work['status'], ['assigned', 'in_progress', 'returned'], true)): ?>
         <h3>Ответ</h3>
-        <form method="post" enctype="multipart/form-data" action="<?= site_url("$url/draft") ?>">
+        <form data-drawer-form="Ответить на задание" method="post" enctype="multipart/form-data" action="<?= site_url("$url/draft") ?>">
             <?= csrf_field() ?><input type="hidden" name="version" value="<?= (int) $work['version'] ?>">
             <p><label>Ваш ответ <textarea name="answer" rows="6" maxlength="12000"><?= esc(($attempts[0]['submitted_at'] ?? null) === null ? ($attempts[0]['answer'] ?? '') : '') ?></textarea></label></p>
             <p><label>Вложения <input name="files[]" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.txt"></label></p>
@@ -35,7 +35,7 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
     <?php endif; ?>
     <?php if ($teacher && $task['status'] === 'published' && $work['status'] === 'submitted'): ?>
         <h3>Проверка</h3>
-        <form method="post" action="<?= site_url("$url/accepted") ?>">
+        <form data-drawer-form="Проверить работу" method="post" action="<?= site_url("$url/accepted") ?>">
             <?= csrf_field() ?><input type="hidden" name="version" value="<?= (int) $work['version'] ?>">
             <p><label>Комментарий <textarea name="feedback" rows="4" maxlength="8000"></textarea></label></p>
             <p><label>Оценка <input name="grade" maxlength="40"></label></p>

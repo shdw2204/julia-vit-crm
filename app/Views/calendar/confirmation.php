@@ -8,6 +8,7 @@ use App\Libraries\Calendar\Schedule;
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
+<div data-drawer-page="Подтверждение события" data-drawer-confirmation data-back="<?= esc(site_url('teacher/calendar/' . $back), 'attr') ?>">
 <section class="panel calendar-panel">
     <p role="status"><?= esc($warning->getMessage()) ?></p>
     <?php if (isset($input['title'])): ?>
@@ -60,4 +61,5 @@ use App\Libraries\Calendar\Schedule;
         <a class="button secondary" href="<?= esc(site_url('teacher/calendar/' . $back), 'attr') ?>">Вернуться</a>
     </div>
 </section>
+</div>
 <?= $this->endSection() ?>

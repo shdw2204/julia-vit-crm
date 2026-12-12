@@ -34,8 +34,8 @@ foreach ($entries as $entry) {
     </div>
     <?php if (! $studentCalendar): ?>
     <div class="calendar-actions">
-        <a class="button primary" href="<?= site_url('teacher/calendar/create') ?>">+ Занятие</a>
-        <a class="button secondary" href="<?= site_url('teacher/calendar/create') ?>?type=block">+ Отпуск или событие</a>
+        <a data-drawer-link class="button primary" href="<?= site_url('teacher/calendar/create') ?>">+ Занятие</a>
+        <a data-drawer-link class="button secondary" href="<?= site_url('teacher/calendar/create') ?>?type=block">+ Отпуск или событие</a>
     </div>
     <?php endif; ?>
 </div>

@@ -17,7 +17,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <p><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int) $group['exam_year'] ?></p>
             <small>Преподаватель · <?= esc($group['teacher']) ?></small>
         </div>
-        <a class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
+        <a data-drawer-link class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
     </div>
     <nav class="tabs" aria-label="Связанные разделы">
         <a href="<?= site_url('teacher/analytics/group/' . $group['id']) ?>">Аналитика</a>
@@ -38,7 +38,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <?php if ($member['status'] === 'active'): ?>
                 <details><summary>Изменить участие</summary>
                     <?php if ($destinations && $member['card_status'] === 'active' && $member['prep_status'] === 'active'): ?>
-                        <form class="inline-actions" method="post" action="<?= site_url($memberPath . '/move') ?>">
+                        <form data-drawer-form="Перевести ученика" class="inline-actions" method="post" action="<?= site_url($memberPath . '/move') ?>">
                             <?= csrf_field() ?>
                             <select required name="target_group_id" aria-label="Новая группа">
                                 <option value="">Выберите группу</option>
@@ -63,8 +63,8 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         <?= view('layouts/list_page', ['pager'=>$targetPage,'path'=>$path,'pageKey'=>'dest','filters'=>['page'=>$pager->number]]) ?>
     <?php endif; ?>
 </section>
-<section class="panel">
-    <h2>Добавить ученика</h2>
+<details class="panel details-panel" <?= $q !== '' || $pick->number > 1 ? 'open' : '' ?>>
+    <summary>Добавить ученика</summary>
     <?php if (! $open || $full): ?>
         <p><?= $full ? 'Свободных мест нет.' : 'Чтобы добавить ученика, откройте набор или возобновите занятия.' ?></p>
     <?php else: ?>
@@ -74,7 +74,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <button class="button secondary">Найти</button>
         </form>
         <?php foreach ($candidates as $candidate): ?>
-            <form class="candidate" method="post" action="<?= site_url($path . '/members') ?>">
+            <form data-drawer-form="Добавить в группу" data-drawer-trigger="Добавить <?= esc($candidate['full_name'], 'attr') ?>" class="candidate" method="post" action="<?= site_url($path . '/members') ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="preparation_id" value="<?= (int) $candidate['id'] ?>">
                 <span><?= esc($candidate['full_name']) ?></span><button class="button primary">Добавить</button>
@@ -82,8 +82,8 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         <?php endforeach; ?>
         <?php if (! $candidates): ?><p>Подходящих подготовок не найдено.</p><?php endif; ?>
         <?= view('layouts/list_page', ['pager'=>$pick,'path'=>$path,'pageKey'=>'pick','filters'=>['q'=>$q]]) ?>
-        <a class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
+        <a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
     <?php endif; ?>
-</section>
+</details>
 </div>
 <?= $this->endSection() ?>
