@@ -18,6 +18,16 @@ learner = anonymous()
 post(learner, 'auth/login', request(learner, 'auth/login')[0],
      dict(email='new-invite@example.test', password='synthetic-invitation-2027'))
 plan = re.search(r'student/learning/plan/\d+', request(learner, 'student/learning')[0])[0]
+teacher_plan = plan.replace('student/', 'teacher/', 1)
+add_lesson = teacher_plan + '/lessons/add'
+fixture_lessons = []
+for _ in range(2):
+    form = request(teacher, add_lesson)[0]
+    entry = re.search(r'<option value="(\d+)">[^<]+Gallery plan slot', form)[1]
+    revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
+    post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision,
+                                     'teacher_comment':f'План · пример {len(fixture_lessons) + 1}'})
+    fixture_lessons.append(entry)
 work = re.search(r'student/homework/\d+', request(learner, 'student/homework?history=1')[0])[0]
 material = 'https://materials.example.test/lesson?unit=3&part=2'
 group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
@@ -182,6 +192,22 @@ def verify_drawers(page, context):
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
     page.keyboard.press('Escape')
     panel.wait_for(state='hidden')
+    event = day.locator('.schedule-event', has_text='Синтетическое занятие Drawer')
+    target = page.locator('[data-month-date="2030-01-10"] h3')
+    transfer = page.evaluate_handle('new DataTransfer()')
+    event.dispatch_event('dragstart', {'dataTransfer': transfer})
+    target.dispatch_event('dragover', {'dataTransfer': transfer})
+    target.dispatch_event('drop', {'dataTransfer': transfer})
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value() == '2030-01-10T03:00'
+    assert panel.locator('[name=ends_at]').input_value() == '2030-01-10T03:30'
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    assert event.count() == 1
+    page.get_by_role('link', name='Следующий период').click()
+    page.get_by_role('heading', name='Февраль 2030').wait_for()
+    page.get_by_role('link', name='Предыдущий период').click()
+    page.get_by_role('heading', name='Январь 2030').wait_for()
 
 
     list_url = root + 'teacher/homework?status=draft'
@@ -285,7 +311,7 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('#finder', state='hidden')
                     page.wait_for_selector('.search-open:focus')
-                if path in ('teacher/calendar', plan) and width == 1280:
+                if path in ('teacher/calendar', plan, teacher_plan) and width == 1280:
                     theme = page.get_by_role('button', name='Тёмная тема')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
@@ -405,6 +431,25 @@ with sync_playwright() as pw:
             assert page.url == root + 'teacher/students/10'
             assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
             verify_drawers(page, context)
+            page.goto(root + teacher_plan)
+            page.evaluate('window.sheetPageIdentity = true')
+            sheet = page.locator('[data-lesson-sheet]')
+            sheet.locator('[data-lesson-search]').fill('NoSuchLessonFixture')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 0
+            sheet.locator('[data-lesson-search]').fill('')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2
+            sheet.locator('[data-lesson-select-all]').check()
+            assert sheet.locator('[data-lesson-row] input:checked').count() == 2
+            assert sheet.locator('[data-edit-selected]').is_disabled()
+            sheet.locator('[data-lesson-row]').first.get_by_role('checkbox').uncheck()
+            sheet.locator('[data-edit-selected]').click()
+            editor.locator('input[name=position]').fill('1')
+            editor.locator('textarea[name=teacher_comment]').fill('Пример изменения порядка')
+            editor.get_by_role('button', name='Сохранить', exact=True).click()
+            sheet.locator('[data-lesson-row]').first.get_by_text('Пример изменения порядка').wait_for()
+            assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
+            print('OK: spreadsheet search, multiple selection, editing and persisted order in Chromium')
+
         if role == 'student':
             page.goto(root+'student/homework')
             page.get_by_role('link', name='Drawer проверка вложения', exact=True).click()

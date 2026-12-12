@@ -246,6 +246,15 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
     python3 tests/http/student_contacts_history.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/groups.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
+# Calendar slots for the invited learner's spreadsheet, isolated to the visual fixture database.
+sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_at,ends_at,status)
+    SELECT p.created_by,'lesson',CONCAT('Gallery plan slot ',d.day_offset),p.id,
+        UTC_DATE()+INTERVAL d.day_offset DAY+INTERVAL 12 HOUR,
+        UTC_DATE()+INTERVAL d.day_offset DAY+INTERVAL 13 HOUR,'scheduled'
+    FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
+    JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
+    CROSS JOIN (SELECT 2 AS day_offset UNION ALL SELECT 3) d
+    WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1

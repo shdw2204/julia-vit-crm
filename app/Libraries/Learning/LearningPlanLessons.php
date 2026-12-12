@@ -69,6 +69,12 @@ final class LearningPlanLessons
 
             $table = $this->store->db->table('learning_plan_lessons');
             $rows = $table->where('assignment_id', $id)->orderBy('position')->orderBy('entry_id')->get()->getResultArray();
+            foreach ($rows as &$stored) {
+                $stored['assignment_id'] = (int) $stored['assignment_id'];
+                $stored['entry_id'] = (int) $stored['entry_id'];
+                $stored['position'] = (int) $stored['position'];
+            }
+            unset($stored);
             $before = array_column($rows, null, 'entry_id');
             $after = $before;
             if ($action === 'remove') {
@@ -89,7 +95,11 @@ final class LearningPlanLessons
                 if ($editing !== isset($before[$entryId]) || (! $editing && count($before) >= self::LIMIT)) {
                     throw new DomainException('Занятие уже добавлено, отсутствует в плане или достигнут лимит строк.');
                 }
-                if (! $this->calendar($plan, true)->where('e.id', $entryId)->get(1)->getRowArray()) {
+                $eligible = $this->calendar($plan, true)->where('e.id', $entryId);
+                if (! $editing) {
+                    $eligible->whereIn('e.status', ['scheduled', 'confirmed', 'conflict']);
+                }
+                if (! $eligible->get(1)->getRowArray()) {
                     throw new DomainException('Занятие не относится к этой подготовке.');
                 }
                 $node = $input['node_key'] ?? '';
@@ -112,6 +122,9 @@ final class LearningPlanLessons
                 $row['position'] = ++$position;
             }
             unset($row);
+            if ($before === $after) {
+                return;
+            }
             foreach (array_diff_key($before, $after) as $entryId => $_) {
                 if (! $table->where(['assignment_id'=>$id, 'entry_id'=>$entryId])->delete()) {
                     throw new RuntimeException('Plan lesson could not be removed.');
@@ -120,7 +133,7 @@ final class LearningPlanLessons
             foreach ($after as $entryId => $row) {
                 if (! isset($before[$entryId])) {
                     $this->store->insert('learning_plan_lessons', $row);
-                } else {
+                } elseif ($before[$entryId] !== $row) {
                     $this->store->update('learning_plan_lessons', ['assignment_id'=>$id, 'entry_id'=>$entryId],
                         array_intersect_key($row, array_flip(['position', 'node_key', 'teacher_comment'])));
                 }
