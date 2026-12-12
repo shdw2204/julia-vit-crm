@@ -54,7 +54,7 @@ $collect();
         <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
             <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
         <div><dt>Остальные темы</dt>
-            <dd>В процессе <?= (int) $stats['in_progress'] ?> · Просрочено <?= (int) $stats['overdue'] ?> · Пропущено <?= (int) $stats['skipped'] ?></dd></div>
+            <dd>В процессе <?= (int) $stats['in_progress'] ?> · С просрочкой <?= (int) $stats['overdue'] ?> · Пропущено <?= (int) $stats['skipped'] ?></dd></div>
     </dl>
     <p class="plan-zone muted"><?= esc($zone->getName()) ?><?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?></p>
     <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
