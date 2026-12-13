@@ -30,6 +30,7 @@ def first_plan(client, output):
         drawer.locator('button[type=submit]').click()
         page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
         plan = page.url.removeprefix(root)
+        assert page.locator('.reference-plan-assign').bounding_box()['height'] < 60
         shot('03-created')
         for title, parent in [('Общая химия',0),('Строение атома',1),('Периодический закон',1)]:
             topics = page.locator('[data-plan-topics]')

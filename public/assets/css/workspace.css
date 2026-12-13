@@ -878,7 +878,7 @@ a.reference-plan-select,.reference-plan-select > summary {
     max-height:240px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px;
 }
 .reference-selector-options a { display:block; padding:7px; }
-.reference-plan-assign { justify-self:end; min-height:46px; }
+.reference-plan-assign { justify-self:end; min-height:46px; min-width:max-content; white-space:nowrap; }
 .reference-plan-overview {
     display:grid; grid-template-columns:31fr 30fr 39fr; gap:8px;
     padding:10px; background:var(--surface); border:1px solid var(--line); border-radius:18px;
