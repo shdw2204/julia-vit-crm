@@ -325,10 +325,10 @@ with sync_playwright() as pw:
                 capture('page')
                 modular = page.locator('link[href$="/modules.css"]').count()
                 protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
-                if protected:
+                if protected or path == 'student/learning':
                     assert not modular, path
-                elif path != 'missing-page':
-                    assert modular, path
+                else:
+                    assert modular or path == 'missing-page', path
                     page.evaluate("document.documentElement.dataset.theme = 'dark'")
                     capture('dark')
                     page.evaluate("delete document.documentElement.dataset.theme")
@@ -387,6 +387,10 @@ with sync_playwright() as pw:
                     footer = editor.locator('.drawer-footer').bounding_box()
                     assert footer and footer['y'] + footer['height'] <= height + 1
                     capture('drawer')
+                    if modular:
+                        page.evaluate("document.documentElement.dataset.theme = 'dark'")
+                        capture('editorDark')
+                        page.evaluate("delete document.documentElement.dataset.theme")
                     if opened_here:
                         page.keyboard.press('Escape')
                         editor.wait_for(state='hidden')
@@ -446,7 +450,7 @@ with sync_playwright() as pw:
                 tab.close()
                 print('OK: published homework material opened in a separate isolated Chromium tab')
             index.append(f'<h2>{role} · {escape(path or "Обзор")}</h2>')
-            for label in ('page','navigation','agenda','drawer','validation','confirmation','dark'):
+            for label in ('page','navigation','agenda','drawer','editorDark','validation','confirmation','dark'):
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))

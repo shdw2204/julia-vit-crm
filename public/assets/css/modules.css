@@ -1,7 +1,7 @@
 /* Loaded only on independent modules and signed-out pages. */
 body { --radius:14px; --control:9px; --space:clamp(14px,1.35vw,24px); }
 .workspace { max-width:1600px; }
-.workspace > * + * { margin-top:14px; }
+.workspace > * + :not(dialog) { margin-top:14px; }
 .workspace :is(.panel,.table-card,.card),.auth-card {
     border:1px solid var(--line); border-radius:var(--radius);
     background:var(--surface); color:var(--text); box-shadow:none;
