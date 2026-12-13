@@ -14,7 +14,10 @@ def gallery(folder):
     sha = os.environ.get('REVIEW_SHA', 'local')
     sections = []
     for name, title in [('plan', 'Учебный план'), ('calendar', 'Календарь · неделя'),
-                        ('students','Ученики'),('groups','Группы'),('finance','Финансы'),('feedback','Обратная связь')]:
+                        ('students','Ученики'),('groups','Группы'),('finance','Финансы'),('feedback','Обратная связь'),
+                        ('student-create','Новый ученик'),('student-edit','Редактирование ученика'),
+                        ('group-edit','Редактирование группы'),('payment','Регистрация платежа'),
+                        ('recommendation','Рекомендация вместо настроек отчёта')]:
         stem = 'reference-' + name
         original = Path(__file__).with_name('references') / (name + '.webp')
         actual = folder / (stem + '.png')

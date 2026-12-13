@@ -24,7 +24,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <h2><?= esc($group['name']) ?></h2>
             <input type="search" data-find-member placeholder="Поиск по ученикам" aria-label="Поиск в составе на странице">
             <a class="button primary" data-drawer-link href="<?= site_url('teacher/preparations/create') ?>">＋ Добавить подготовку</a>
-            <a data-drawer-link class="button secondary" href="<?= site_url($path.'/edit') ?>">Редактировать</a>
+            <a data-drawer-link class="button secondary record-edit" aria-label="Редактировать" title="Редактировать" href="<?= site_url($path.'/edit') ?>"><?= view('layouts/icon',['symbol'=>'edit']) ?></a>
         </div>
         <div class="record-split">
             <div><b><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int)$group['exam_year'] ?></b>
@@ -37,6 +37,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         </div>
     </div>
 </section>
+<details class="group-management" <?= $q !== '' || $pick->number>1 || $pager->number>1 || $targetPage->number>1 ? 'open':'' ?>><summary>Состав, история участия и действия</summary>
 <div class="group-links">
     <nav class="tabs" aria-label="Связанные разделы">
         <a href="<?= site_url('teacher/analytics/group/' . $group['id']) ?>">Аналитика</a>
@@ -105,6 +106,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
     <?php endif; ?>
 </details>
 </div>
+</details>
 </div>
 </div>
 <?= $this->endSection() ?>

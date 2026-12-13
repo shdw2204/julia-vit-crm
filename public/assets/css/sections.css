@@ -111,3 +111,34 @@
     .course-grid h3 { flex-wrap:wrap; }
     .thread-list td details { margin:0; }
 }
+@media(min-width:1151px) {
+    .reference-shell .workspace .record-title input[type=search] { width:170px; max-width:170px; }
+    .reference-shell .workspace .feedback-tools > select { width:158px; }
+    .reference-shell .workspace .thread-tools > label select { width:280px; min-height:46px; }
+    .reference-shell .workspace .thread-tools > label:nth-child(2) select { width:330px; }
+    .reference-shell .workspace .feedback-tools { flex-wrap:nowrap; align-items:flex-start; }
+    .thread-tools { min-width:0; }
+    .reference-shell .workspace .feedback-tools > a { min-height:40px; }
+    .reference-shell .workspace .income-range input { max-width:155px; }
+    .reference-shell .workspace .income-range select { max-width:122px; }
+    .reference-shell .workspace .income-range button { min-height:34px; padding:6px 10px; }
+    .reference-shell .income svg { height:180px; }
+}
+.reference-shell .record-title .action-menu > summary { font-size:0; }
+.reference-shell .record-title .action-menu > summary::before { content:'⋯'; font-size:20px; }
+.reference-shell .member-chips a { display:inline-flex; align-items:center; gap:7px; }
+.reference-shell .member-chips a::before { content:''; width:24px; height:24px; border-radius:50%; background:var(--accent-soft); }
+.reference-shell .record-title .record-edit { width:34px; padding:4px; }
+.reference-shell .record-title .record-edit svg { width:16px; }
+.reference-shell .finance-nav details { margin-left:auto; }
+.reference-shell .finance-nav details summary { padding:9px; }
+.reference-shell .finance-nav details[open] { flex-basis:100%; }
+.reference-shell .workspace .income-range { margin:0; }
+.reference-shell .workspace .income { margin-top:10px; margin-bottom:18px; }
+.reference-shell .group-management { margin-top:14px; }
+.group-management > summary { padding:12px; }
+.reference-shell .workspace .thread-list td details { max-width:100%; overflow-wrap:anywhere; }
+@media(max-width:760px) {
+    .reference-shell .workspace .thread-tools,.reference-shell .workspace .feedback-tools { align-items:stretch; }
+    .reference-shell .workspace .thread-tools > label select { max-width:100%; }
+}

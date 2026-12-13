@@ -92,10 +92,34 @@ def capture_references(browser, out):
                     )
             captures[stem] = env
             page.screenshot(path=out / f'{stem}.png', animations='disabled')
+            # Capture real form states without submitting or modifying the fixture.
+            drawers = {
+                'students': [('student-create',1920,910,'.roster a[data-drawer-link]'),
+                             ('student-edit',1918,913,'.record-title a[href$="/edit"]')],
+                'groups': [('group-edit',1920,919,'.record-title a[href$="/edit"]')],
+                'finance': [('payment',1919,911,'.receipt-action .drawer-trigger')],
+                'feedback': [('recommendation',1920,916,'.feedback-tools a[data-drawer-link]')],
+            }
+            for state, w, h, trigger in drawers.get(name, []):
+                page.set_viewport_size(dict(width=w, height=h))
+                page.locator(trigger).click()
+                dialog = page.locator('dialog.workspace-editor[open]')
+                dialog.wait_for()
+                page.evaluate('document.fonts.ready')
+                page.mouse.move(0, 0)
+                assert page.url == root + path
+                assert page.evaluate('[innerWidth,innerHeight,devicePixelRatio,visualViewport.scale]') == [w,h,1,1]
+                extra = 'reference-' + state
+                captures[extra] = dict(env, viewport=[w,h], geometry={'drawer':dialog.bounding_box()})
+                page.screenshot(path=out / f'{extra}.png', animations='disabled')
+                page.keyboard.press('Escape')
+                dialog.wait_for(state='hidden')
+            page.set_viewport_size(dict(width=width,height=height))
             if name == 'students':
                 assert page.locator('.course-grid').count() == 1
                 page.locator('[data-facet="subject"]').select_option(index=1)
-                assert page.locator('.roster li:visible').count() == 1
+                assert page.locator('.roster li:visible').count() == 3
+                assert page.locator('.roster li[aria-current]').is_visible()
             if name == 'groups':
                 assert page.locator('.member-chips a').count() == 2
                 page.locator('[data-find-member]').fill('Мария')
@@ -115,8 +139,9 @@ def capture_references(browser, out):
     review = browser.new_page()
     review.goto((out / 'index.html').resolve().as_uri())
     sections = review.locator('section')
-    assert sections.count() == 6
-    for section, size in zip(sections.all(), [[1919,917],[1920,917],[1920,913],[1920,921],[1920,914],[1920,917]]):
+    assert sections.count() == 11
+    for section, size in zip(sections.all(), [[1919,917],[1920,917],[1920,913],[1920,921],[1920,914],[1920,917],
+            [1920,910],[1918,913],[1920,919],[1919,911],[1920,916]]):
         buttons = section.locator('button')
         assert buttons.count() == 4
         for button in buttons.all():
