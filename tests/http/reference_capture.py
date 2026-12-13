@@ -1,0 +1,83 @@
+"""Authenticated reference captures. Record the viewport and mark the six synthetic rows."""
+import json
+import re
+from urllib.request import HTTPCookieProcessor
+
+from homework import login, request, root
+
+
+def capture_references(browser, out):
+    out.mkdir(exist_ok=True)
+    cases = (
+        ('teacher', 'reference-teacher@example.test'),
+        ('student', 'reference-learner@example.test'),
+    )
+    captures = {}
+    for role, email in cases:
+        client = login(email, role == 'teacher')
+        plan_html, _ = request(client, f'{role}/learning/plans' if role == 'teacher' else 'student/learning')
+        plan = re.search(rf'{role}/learning/plan/\d+', plan_html)[0]
+        context = browser.new_context(
+            locale='ru-RU', timezone_id='Europe/Moscow', device_scale_factor=1, reduced_motion='reduce',
+        )
+        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(root) else route.abort())
+        jar = next(h.cookiejar for h in client.handlers if isinstance(h, HTTPCookieProcessor))
+        context.add_cookies([dict(name=c.name, value=c.value, url=root) for c in jar])
+        page = context.new_page()
+        screens = [
+            ('calendar', f'{role}/calendar?week=2026-12-09&view=week', 1920, {
+                'navigation': '.sidebar', 'header': '.topbar',
+                'toolbar': '.reference-schedule-toolbar', 'grid': '.calendar-scroll',
+                'weekdays': '.schedule-head', 'interval': '[data-calendar-start="2026-12-07T08:00"]',
+                'lesson': '.schedule-event[aria-label="hbhbhbhb"]',
+            }),
+            ('plan', plan, 1919, {
+                'navigation': '.sidebar', 'header': '.topbar', 'selectors': '.reference-plan-selectors',
+                'overview': '.reference-plan-overview', 'toolbar': '.lesson-sheet-tools', 'table': '.lesson-sheet-scroll',
+                'table_header': '.lesson-sheet-scroll thead', 'first_row': '[data-lesson-row]',
+            }),
+        ]
+        for name, path, width, selectors in screens:
+            page.set_viewport_size(dict(width=width, height=917))
+            response = page.goto(root + path)
+            assert response.ok, (role, path, response.status)
+            page.evaluate('document.fonts.ready')
+            page.mouse.move(0, 0)
+            if name == 'plan':
+                rows = page.locator('[data-lesson-row]:visible')
+                assert rows.count() == 6 and rows.first.get_attribute('data-status') == 'confirmed'
+                assert rows.evaluate_all("(rows) => rows.map(row => row.dataset.date.slice(0,10))") == [
+                    '2026-12-09', '2026-12-14', '2026-12-16', '2026-12-21', '2026-12-23', '2026-12-28',
+                ]
+            if name == 'calendar' and role == 'teacher':
+                assert page.locator(selectors['lesson']).count() == 1
+            env = page.evaluate("""() => ({
+                viewport: [innerWidth, innerHeight],
+                dpr: devicePixelRatio,
+                pageScale: visualViewport.scale,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                language: navigator.language,
+                scroll: [scrollX, scrollY],
+                calendarScroll: document.querySelector('.calendar-scroll')?.scrollTop ?? null,
+                theme: document.documentElement.dataset.theme ?? 'light',
+                browser: navigator.userAgent,
+                font: getComputedStyle(document.body).fontFamily,
+            })""")
+            assert env['viewport'] == [width, 917] and env['dpr'] == env['pageScale'] == 1
+            stem = f'reference-{name}' if role == 'teacher' else f'reference-student-{name}'
+            env['browserVersion'] = browser.version
+            env['headless'] = True
+            if role == 'teacher':
+                env['geometry'] = {key: page.locator(selector).first.bounding_box()
+                                   for key, selector in selectors.items()}
+                if name == 'plan':
+                    env['columnWidths'] = page.locator('.lesson-sheet-scroll thead th').evaluate_all(
+                        '(cells) => cells.map(cell => cell.getBoundingClientRect().width)'
+                    )
+                    env['rowHeights'] = page.locator('[data-lesson-row]').evaluate_all(
+                        '(rows) => rows.map(row => row.getBoundingClientRect().height)'
+                    )
+            captures[stem] = env
+            page.screenshot(path=out / f'{stem}.png', animations='disabled')
+        context.close()
+    (out / 'reference-geometry.json').write_text(json.dumps(captures, indent=2), encoding='utf-8')

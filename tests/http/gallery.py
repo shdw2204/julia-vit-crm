@@ -319,7 +319,7 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('#finder', state='hidden')
                     page.wait_for_selector('.search-open:focus')
-                if path in ('teacher/calendar', plan, teacher_plan) and width == 1280:
+                if path in ('teacher/calendar', 'student/calendar', plan, teacher_plan):
                     theme = page.get_by_role('button', name='Тёмная тема')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
@@ -607,6 +607,8 @@ with sync_playwright() as pw:
             assert 'downloaded' not in request(teacher, audit)[0]
             request(teacher, 'settings/avatar', 404)
         context.close()
+    from reference_capture import capture_references
+    capture_references(browser, out.parent / "controls")
     browser.close()
 (out / 'index.html').write_text('\n'.join(index))
 assert not issues, issues[:20]

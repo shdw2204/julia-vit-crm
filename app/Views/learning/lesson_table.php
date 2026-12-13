@@ -4,37 +4,71 @@ use App\Libraries\Calendar\Schedule;
 $topics = array_column($rows, null, 'node_key');
 $editable = $teacher && $plan['archived_at'] === null;
 $removeForm = 'plan-lesson-remove';
+$sheetSelect = static function (string $facet, bool $inHeader): void {
+    $status = $facet === 'status';
+    $label = $status ? 'Статус занятия' : 'Порядок занятий';
+    ?>
+    <label<?= $inHeader ? ' class="sheet-header-select"' : '' ?> title="<?= $label ?>">
+        <?php if ($inHeader): ?>
+            <?= view('layouts/icon', ['symbol'=>$status ? 'filter' : 'sort']) ?>
+        <?php else: ?><?= $status ? 'Статус' : 'Сортировка' ?><?php endif; ?>
+        <?php if ($status): ?>
+            <select data-lesson-filter aria-label="<?= $label ?>">
+                <option value="">Все</option>
+                <?php foreach (array_diff_key(CalendarService::STATUSES, ['superseded'=>true]) as $key=>$option): ?>
+                    <option value="<?= esc($key,'attr') ?>"><?= esc($option) ?></option>
+                <?php endforeach; ?>
+            </select>
+        <?php else: ?>
+            <select data-lesson-sort aria-label="<?= $label ?>">
+                <option value="position">По плану</option>
+                <option value="date">По дате</option>
+            </select>
+        <?php endif; ?>
+    </label>
+    <?php
+};
 ?>
 <section class="lesson-sheet" data-lesson-sheet>
     <div class="lesson-sheet-tools" aria-label="Панель занятий">
         <?php if ($editable): ?>
-            <a data-drawer-link class="button secondary sheet-add" aria-label="+ Занятие" title="Добавить занятие" href="<?= site_url($path . '/lessons/add') ?>">+</a>
-            <button class="button secondary sheet-edit" type="button" aria-label="Редактировать строку" title="Редактировать строку" data-edit-selected hidden>✎</button>
             <?php if ($lessonRows !== []): ?>
-                <form id="<?= $removeForm ?>" data-drawer-form="Исключить выбранные занятия" method="post" action="<?= site_url($path . '/lessons/remove') ?>">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
-                    <p>Выбранные занятия будут исключены из учебного плана. Расписание, история и списания сохранятся.</p>
-                    <button class="button secondary" type="submit">Исключить</button>
-                </form>
+                <div class="sheet-remove">
+                    <form id="<?= $removeForm ?>" data-drawer-form="Исключить выбранные занятия" method="post" action="<?= site_url($path . '/lessons/remove') ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
+                        <p>Выбранные занятия будут исключены из учебного плана. Расписание, история и списания сохранятся.</p>
+                        <button class="button secondary" type="submit">Исключить</button>
+                    </form>
+                </div>
             <?php endif; ?>
+            <button class="button secondary sheet-edit" type="button" aria-label="Редактировать строку" title="Редактировать строку" data-edit-selected hidden><?= view('layouts/icon', ['symbol'=>'edit']) ?></button>
+            <a data-drawer-link class="button secondary sheet-add" aria-label="+ Занятие" title="Добавить занятие" href="<?= site_url($path . '/lessons/add') ?>">+</a>
         <?php endif; ?>
         <label class="sheet-search"><span class="sheet-field-label">Поиск</span><input type="search" data-lesson-search placeholder="Поиск по таблице"></label>
-        <div class="sheet-filters"><label>Статус <select data-lesson-filter><option value="">Все</option>
-            <?php foreach (array_diff_key(CalendarService::STATUSES, ['superseded'=>true]) as $key=>$label): ?>
-                <option value="<?= esc($key, 'attr') ?>"><?= esc($label) ?></option>
-            <?php endforeach; ?>
-        </select></label>
-        <label>Сортировка <select data-lesson-sort><option value="position">По плану</option><option value="date">По дате</option></select></label></div>
-        <?php if ($teacher): ?><a class="button secondary sheet-export" href="<?= site_url($path . '/export') ?>" download>↓ Экспорт</a><?php endif; ?>
+        <?php if (!$teacher): ?>
+            <div class="sheet-filters"><?php $sheetSelect('status', false); $sheetSelect('date', false); ?></div>
+        <?php endif; ?>
+        <?php if ($teacher): ?>
+            <a class="button secondary sheet-export" href="<?= site_url($path . '/export') ?>" download><?= view('layouts/icon', ['symbol'=>'download']) ?>Экспорт</a>
+        <?php endif; ?>
     </div>
     <div class="plan-table-scroll lesson-sheet-scroll" tabindex="0" aria-label="Прокрутка таблицы занятий">
         <table aria-label="Занятия учебного плана">
             <colgroup><col class="sheet-col-number"><col class="sheet-col-date"><col class="sheet-col-time"><col class="sheet-col-type"><col class="sheet-col-section"><col class="sheet-col-topic"><col class="sheet-col-comment"><col class="sheet-col-status"></colgroup>
             <thead><tr>
-                <th scope="col"><?php if ($editable && $lessonRows !== []): ?><input type="checkbox" data-lesson-select-all aria-label="Выбрать видимые строки"><?php endif; ?>№ занятия</th>
+                <th scope="col" aria-label="№ занятия">
+                    <?php if ($editable && $lessonRows !== []): ?><input type="checkbox" data-lesson-select-all aria-label="Выбрать видимые строки"><?php endif; ?>
+                    <?= $teacher ? '<span>№<span class="sheet-field-label"> занятия</span></span>' : '№ занятия' ?>
+                </th>
                 <?php foreach (['Дата','Время','Тип','Раздел','Тема','Комментарий','Статус'] as $label): ?>
-                    <th scope="col"><?= esc($label) ?></th>
+                    <th scope="col" aria-label="<?= esc($label,'attr') ?>">
+                        <span class="sheet-header-cell">
+                            <span><?= esc($label) ?></span>
+                            <?php if ($teacher && $label === 'Дата'): $sheetSelect('date', true); endif; ?>
+                            <?php if ($teacher && $label === 'Статус'): $sheetSelect('status', true); endif; ?>
+                        </span>
+                    </th>
                 <?php endforeach; ?>
             </tr></thead>
             <tbody>
@@ -50,8 +84,12 @@ $removeForm = 'plan-lesson-remove';
                         <?php if ($editable): ?><input form="<?= $removeForm ?>" type="checkbox" name="lessons[]" value="<?= (int) $entry['id'] ?>" aria-label="Выбрать занятие <?= (int) $entry['position'] ?>"><?php endif; ?>
                         <?= (int) $entry['position'] ?>
                     </th>
-                    <td><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия"><?= esc($start->format('d.m.Y')) ?></a></td>
-                    <td><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>"><?= esc($start->format('H:i') . '–' . $end->format('H:i')) ?></a></td>
+                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия">
+                        <?= esc($start->format('d.m.Y')) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'calendar']) : '' ?>
+                    </a></td>
+                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="<?= esc($start->format('H:i') . '–' . $end->format('H:i'),'attr') ?>">
+                        <?= esc($teacher ? $start->format('H:i') : $start->format('H:i') . '–' . $end->format('H:i')) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'clock']) : '' ?>
+                    </a></td>
                     <td><?= $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое' ?></td>
                     <td><?= esc(($topic['section_title'] ?? '') ?: '—') ?></td>
                     <td>
@@ -68,7 +106,7 @@ $removeForm = 'plan-lesson-remove';
                     <td>
                         <?php if ($editable): ?>
                             <details class="sheet-comment">
-                                <summary aria-label="Редактировать комментарий к занятию <?= (int) $entry['position'] ?>"><?= esc($entry['teacher_comment'] ?: '—') ?></summary>
+                                <summary aria-label="Редактировать комментарий к занятию <?= (int) $entry['position'] ?>"><span><?= esc($entry["teacher_comment"]) ?></span></summary>
                                 <form data-plan-inline method="post" action="<?= site_url($path . '/lessons/edit') ?>">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="entry_id" value="<?= (int) $entry['id'] ?>">
@@ -80,16 +118,17 @@ $removeForm = 'plan-lesson-remove';
                                     <p role="alert" hidden></p>
                                 </form>
                             </details>
-                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><?= esc($entry['teacher_comment'] ?: '—') ?></a>
+                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><span><?= esc($entry["teacher_comment"]) ?></span></a>
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td>
                         <?php if ($editable): ?><a data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть действия занятия"><?php endif; ?>
-                        <span class="status-pill status-<?= esc($entry['status'],'attr') ?>"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
+                        <span class="status-pill status-<?= esc($entry['status'],'attr') ?>" title="<?= esc(CalendarService::STATUSES[$entry['status']],'attr') ?>"><?= esc($teacher && $entry['status'] === 'confirmed' ? 'Проведено' : CalendarService::STATUSES[$entry['status']]) ?></span>
                         <?php if ($editable): ?>
+                                <?= view('layouts/icon', ['symbol'=>'chevron']) ?>
                             </a>
                             <a class="sheet-row-edit" data-row-edit data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"
-                                aria-label="Изменить строку <?= (int) $entry['position'] ?>" title="Изменить строку">⋮⋮</a>
+                                aria-label="Изменить строку <?= (int) $entry['position'] ?>" title="Изменить строку"><?= view('layouts/icon', ['symbol'=>'grip']) ?></a>
                         <?php endif; ?>
                     </td>
                 </tr>

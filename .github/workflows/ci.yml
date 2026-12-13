@@ -94,3 +94,10 @@ jobs:
           path: ${{ runner.temp }}/crm-ci-report/teacher-calendar-month.png
           if-no-files-found: error
           retention-days: 30
+      - name: Publish measured reference screens
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reference-controls
+          path: ${{ runner.temp }}/crm-ci-report/controls
+          if-no-files-found: error
+          retention-days: 30

@@ -31,6 +31,17 @@ $collect();
     $total = count($lessonRows);
     $classShare = $total ? (int) round($confirmed * 100 / $total) : 0;
     $groups = count(array_filter($lessonRows, static fn (array $row): bool => $row['group_id'] !== null));
+    $formatDate = static fn (?string $value): string => $value ? (new DateTimeImmutable($value))->format('d.m.Y') : '—';
+    $slots = [];
+    foreach ($lessonRows as $lesson) {
+        $local = Schedule::fromUtc($lesson['starts_at'], $zone);
+        $slots[$local->format('H:i')][(int) $local->format('N')] = true;
+    }
+    $schedule = [];
+    $days = [1=>'Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+    foreach ($slots as $time=>$weekdays) {
+        $schedule[] = implode(', ', array_intersect_key($days, $weekdays)) . ' ' . $time;
+    }
     $prepOptions = [];
     foreach ($otherPlans as $choice) {
         $prepOptions[(int) $choice['preparation_id']] ??= $choice;
@@ -52,7 +63,7 @@ $collect();
             </div>
         </details>
         <details class="reference-plan-select">
-            <summary><span><strong><?= esc($plan['title']) ?></strong><small><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></small></span><span aria-hidden="true">⌄</span></summary>
+            <summary><span><strong><?= esc($plan['title']) ?></strong><small><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></small></span><span aria-hidden="true">⌄</span></summary>
             <div class="reference-selector-options">
                 <?php foreach ($otherPlans as $choice): ?>
                     <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
@@ -65,14 +76,14 @@ $collect();
             </div>
         </details>
         <?php if ($plan['archived_at'] === null): ?>
-            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url($path . '/generate') ?>">Сгенерировать</a>
+            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url($path . '/generate') ?>"><?= view('layouts/icon', ['symbol'=>'calendar']) ?> Сгенерировать</a>
         <?php endif; ?>
     </div>
     <div class="reference-plan-overview" aria-label="Сводка плана">
         <article class="reference-plan-period">
             <dl>
-                <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd></div>
-                <div><dt>Часовой пояс</dt><dd><?= esc($zone->getName()) ?></dd></div>
+                <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></dd></div>
+                <div><dt>Дни и время</dt><dd title="<?= esc(implode(' · ', $schedule) . ' ' . $zone->getName(),'attr') ?>"><?= esc($schedule[0] ?? '—') ?><?= count($schedule)>1 ? ' +' . (count($schedule)-1) : '' ?></dd></div>
                 <div><dt>Занятий в плане</dt><dd><?= $total ?></dd></div>
                 <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd></div>
             </dl>
@@ -115,7 +126,7 @@ $collect();
         </nav>
     </div>
     <dl class="plan-summary" aria-label="Сводка плана">
-        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd>
+        <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></dd>
             <dt>Занятий в таблице</dt><dd><?= count($lessonRows) ?></dd></div>
         <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
             <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
@@ -131,6 +142,7 @@ $collect();
 <?php if ($plan['description'] !== '' || $teacher): ?>
     <details class="plan-topics">
         <summary>Параметры учебного плана</summary>
+    <p>Часовой пояс <?= esc($zone->getName()) ?></p>
         <?php if ($plan['description'] !== ''): ?><p><?= esc($plan['description']) ?></p><?php endif; ?>
         <?php if ($teacher): ?>
             <details><summary>Изменить даты программы</summary>

@@ -267,6 +267,7 @@ sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,activ
     VALUES (1,1,'09:00','19:00',1,'Europe/Moscow'),(1,2,'09:00','19:00',1,'Europe/Moscow'),
         (1,3,'11:00','19:00',1,'Europe/Moscow'),(1,4,'09:00','19:00',1,'Europe/Moscow'),
         (1,5,'09:00','19:00',1,'Europe/Moscow');" "$db_name" >> "$raw" 2>&1
+mysql_admin "$db_name" < tests/http/reference_fixture.sql >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1

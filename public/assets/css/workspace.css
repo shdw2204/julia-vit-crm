@@ -977,3 +977,35 @@ html:not([data-theme=dark]) .reference-shell { --bg:#f9f8ff; --subtle:#f6f5fa; }
 @media(min-width:1450px) {
     .reference-schedule-toolbar { margin-top:1px; }
 }
+
+/* Lesson grid controls stay in the header when the body scrolls. */
+.reference-shell .lesson-sheet-tools { gap:10px; }
+.reference-shell .lesson-sheet-tools .button,
+.reference-shell .reference-plan-assign { background:var(--surface); color:var(--text); font-weight:500; }
+.reference-shell .sheet-remove .drawer-trigger { width:38px; font-size:0; gap:0; }
+.sheet-remove .drawer-trigger::before {
+    content:""; width:16px; height:16px; background:currentColor;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Cpath d='M3 6h18M9 6V3h6v3M5 6l2 15h10l2-15M10 10v7m4-7v7'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.sheet-header-cell,.sheet-slot-link { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.sheet-header-select { position:relative; display:grid; place-items:center; width:24px; height:26px; }
+.sheet-header-select select { position:absolute; inset:0; width:100%; min-height:0; height:100%; margin:0; opacity:0; cursor:pointer; }
+.sheet-header-select:focus-within,.sheet-header-select:has(option:checked:not(:first-child)) {
+    background:var(--accent-soft); outline:2px solid currentColor; border-radius:5px;
+}
+.lesson-sheet svg,.reference-plan-assign svg { width:15px; height:15px; flex:none; vertical-align:middle; }
+.reference-shell .lesson-sheet-scroll table { min-width:1060px; }
+.reference-shell .sheet-col-number { width:59px; }
+.reference-shell .sheet-col-time { width:76px; }
+.reference-shell .sheet-col-type { width:132px; }
+.reference-shell .sheet-col-section { width:136px; }
+.reference-shell .sheet-col-status { width:174px; }
+.reference-shell .lesson-sheet-scroll :is(th,td) { padding-inline:6px; font-weight:400; }
+.reference-shell .lesson-sheet-scroll thead th,
+.reference-shell .lesson-sheet-scroll thead th:first-child { font-size:13px; font-weight:500; }
+.reference-shell .lesson-sheet-scroll :is(th,td):first-child { text-align:center; }
+.reference-shell .lesson-sheet-scroll .status-pill { font-size:12px; font-weight:400; }
+.reference-shell .sheet-comment summary { min-height:26px; padding:4px; list-style:none; color:var(--text); font-weight:400; }
+.sheet-comment summary:hover { background:var(--subtle); }
+.reference-shell .lesson-sheet-scroll .sheet-row-edit svg { stroke-width:4; }
+.reference-shell .lesson-sheet-tools .button:hover { background:var(--subtle); }
