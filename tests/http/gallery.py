@@ -324,9 +324,9 @@ with sync_playwright() as pw:
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1
                     if path == 'teacher/calendar':
-                        assert page.locator('.schedule-day').count() == 7
-                        assert page.get_by_role('link', name='Неделя', exact=True).get_attribute('aria-current') == 'page'
-                        assert page.locator('.schedule-grid').evaluate(
+                        assert page.locator('[data-month-date]').count() in (28, 35, 42)
+                        assert page.get_by_role('link', name='Месяц', exact=True).get_attribute('aria-current') == 'page'
+                        assert page.locator('.month-grid').evaluate(
                             "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
                         )
                     assert page.locator('.sidebar .nav-link[aria-current]').evaluate("""link => {
@@ -440,6 +440,24 @@ with sync_playwright() as pw:
             page.get_by_role('heading', name='Синтетическая заметка из Drawer').wait_for()
             assert page.url == root + 'teacher/students/10'
             assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
+            page.set_viewport_size(dict(width=1920, height=917))
+            page.goto(root + 'teacher/calendar')
+            assert page.evaluate('() => [innerWidth, innerHeight]') == [1920, 917]
+            month = page.get_by_role('link', name='Месяц', exact=True)
+            assert month.get_attribute('aria-current') == 'page'
+            assert page.locator('[data-month-date]').count() in (28, 35, 42)
+            assert page.locator('.schedule-day').count() == 0
+            page.evaluate('document.fonts.ready')
+            screenshot = page.screenshot(animations='disabled')
+            with page.expect_navigation() as week_response:
+                page.get_by_role('link', name='Неделя', exact=True).click()
+            assert week_response.value.ok and 'view=week' in page.url
+            assert page.get_by_role('link', name='Неделя', exact=True).get_attribute('aria-current') == 'page'
+            assert page.locator('.schedule-day').count() == 7
+            assert page.locator('[data-month-date]').count() == 0
+            (out.parent / 'teacher-calendar-month.png').write_bytes(screenshot)
+            print('OK: Chromium 1920 × 917 opens teacher calendar in month view and switches to the seven-day grid')
+            page.set_viewport_size(dict(width=1920, height=1080))
             verify_drawers(page, context)
             page.goto(root + teacher_plan)
             page.evaluate('window.sheetPageIdentity = true')
