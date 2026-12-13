@@ -452,15 +452,19 @@ class Students extends BaseController
         $scores = $db->table('progress_results')->select('score,max_score')
             ->where(['teacher_id'=>$teacher,'student_id'=>$student,'preparation_id'=>$prep])
             ->where('max_score >',0)->orderBy('assessed_at','DESC')->orderBy('id','DESC')->get(30)->getResultArray();
-        $scope = \App\Libraries\Ownership::lesson('e',$teacher);
-        $plan = $db->query("SELECT a.id,COUNT(e.id) AS total,COALESCE(SUM(e.status='confirmed'),0) AS done,
-            MAX(IF(e.status='confirmed',e.starts_at,NULL)) AS last_at,
-            MIN(IF(e.status='scheduled' AND e.starts_at>=UTC_TIMESTAMP(),e.starts_at,NULL)) AS next_at
-            FROM learning_assignments a JOIN learning_programs p ON p.id=a.program_id
-            LEFT JOIN learning_plan_lessons r ON r.assignment_id=a.id
-            LEFT JOIN calendar_entries e ON e.id=r.entry_id AND ($scope)
-            WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
-            GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
+        $plan = null;
+        if ($db->tableExists('learning_plan_lessons') && $db->tableExists('learning_assignments')
+            && $db->tableExists('learning_programs')) {
+            $scope = \App\Libraries\Ownership::lesson('e',$teacher);
+            $plan = $db->query("SELECT a.id,COUNT(e.id) AS total,COALESCE(SUM(e.status='confirmed'),0) AS done,
+                MAX(IF(e.status='confirmed',e.starts_at,NULL)) AS last_at,
+                MIN(IF(e.status='scheduled' AND e.starts_at>=UTC_TIMESTAMP(),e.starts_at,NULL)) AS next_at
+                FROM learning_assignments a JOIN learning_programs p ON p.id=a.program_id
+                LEFT JOIN learning_plan_lessons r ON r.assignment_id=a.id
+                LEFT JOIN calendar_entries e ON e.id=r.entry_id AND ($scope)
+                WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
+                GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
+        }
         return ['available'=>$balances[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
     }
 }
