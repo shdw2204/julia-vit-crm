@@ -118,7 +118,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                                     <p role="alert" hidden></p>
                                 </form>
                             </details>
-                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><span><?= esc($entry["teacher_comment"]) ?></span></a>
+                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><span><?= esc($entry["teacher_comment"] ?: "Добавить комментарий") ?></span></a>
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td>

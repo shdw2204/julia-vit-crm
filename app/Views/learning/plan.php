@@ -126,7 +126,7 @@ $collect();
         </nav>
     </div>
     <dl class="plan-summary" aria-label="Сводка плана">
-        <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></dd>
+        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd>
             <dt>Занятий в таблице</dt><dd><?= count($lessonRows) ?></dd></div>
         <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
             <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
@@ -142,7 +142,7 @@ $collect();
 <?php if ($plan['description'] !== '' || $teacher): ?>
     <details class="plan-topics">
         <summary>Параметры учебного плана</summary>
-    <p>Часовой пояс <?= esc($zone->getName()) ?></p>
+        <?php if ($teacher): ?><p>Часовой пояс <?= esc($zone->getName()) ?></p><?php endif; ?>
         <?php if ($plan['description'] !== ''): ?><p><?= esc($plan['description']) ?></p><?php endif; ?>
         <?php if ($teacher): ?>
             <details><summary>Изменить даты программы</summary>
