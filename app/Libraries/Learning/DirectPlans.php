@@ -21,7 +21,7 @@ final class DirectPlans
             FROM preparations p JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
             JOIN directions d ON d.id=p.direction_id WHERE p.created_by=? AND s.created_by=? AND p.status='active'
             AND s.status='active' ORDER BY s.full_name,p.id",[$teacher,$teacher])->getResultArray() as $row) {
-            $row['label'] = $row['full_name'].' · '.$row['subject'].' · '.$row['direction'].' '.$row['exam_year'].' · №'.$row['id'];
+            $row['label'] = $row['full_name'].' · '.$row['subject'].' · '.$row['direction'].' '.$row['exam_year'].' · '.($row['format'] === 'group' ? 'Группа' : 'Индивидуально').' · №'.$row['id'];
             $choices['preparation:'.$row['id']] = $row;
         }
         foreach ($db->query("SELECT DISTINCT g.* FROM student_groups g JOIN group_memberships m ON m.group_id=g.id

@@ -35,6 +35,8 @@ page = request(teacher,create)[0]
 assert send(teacher,create,page,{'request_key':ticket,'target':'preparation:13','title':'Повтор'}) == individual
 request(foreign,individual,404)
 page = request(teacher,create)[0]
+assert send(teacher,create,page,{'request_key':field(page,'request_key'),'target':'preparation:13','title':'Дубль'}) == create
+page = request(teacher,create)[0]
 assert send(teacher,create,page,{'request_key':field(page,'request_key'),'target':'group:26','title':'Отказ'}) == create
 page = request(teacher,create)[0]
 payload = {'title':'Программа подготовки по химии','request_key':field(page,'request_key'),
@@ -215,3 +217,29 @@ removed = request(teacher, plan)[0]
 assert 'Занятия в план пока не добавлены.' in removed and 'Занятия исключены из плана' in removed
 request(student, 'student/calendar/100')
 print('OK: lesson sheet order and column labels, add/edit/exclude audit, stale revision, row ownership and comment privacy')
+
+# A draft row has no calendar identity. Binding reuses an eligible entry, preserving row count and label.
+page = request(teacher,add_path)[0]
+assert send(teacher,add_path,page,{'assignment_revision':field(page,'assignment_revision'),
+    'entry_id':'','node_key':mix,'teacher_comment':'Будущее занятие'}) == plan
+sheet = request(teacher,plan)[0]
+assert 'Привязать' in sheet and 'Без даты' in sheet
+pending = re.search(r'/lessons/([0-9]+)/edit">Привязать',sheet)[1]
+edit_url = plan+'/lessons/'+pending+'/edit'
+request(foreign,edit_url,404)
+page = request(teacher,edit_url)[0]
+update = {'assignment_revision':field(page,'assignment_revision'),'entry_id':pending,'position':'1',
+    'node_key':mix,'teacher_comment':'Будущее занятие'}
+send(teacher,plan+'/lessons/edit',page,update | {'calendar_id':'9999999'})
+page = request(teacher,edit_url)[0]
+assert field(page,'assignment_revision') == update['assignment_revision']
+send(teacher,plan+'/lessons/edit',page,update | {'calendar_id':'100'})
+page = request(teacher,plan)[0]
+assert page.count('data-lesson-row ') == 1 and 'Привязать' not in page
+assert 'Будущее занятие' in page and 'teacher/calendar/100' in page
+assert 'Будущее занятие' not in request(student,student_plan)[0]
+page = request(teacher,add_path)[0]
+assert '<option value="100">' not in page
+send(teacher,add_path,page,{'assignment_revision':field(page,'assignment_revision'),'entry_id':'100'})
+assert request(teacher,plan)[0].count('data-lesson-row ') == 1
+print('OK: pending row linked once to existing calendar entry, invalid and duplicate links refused')

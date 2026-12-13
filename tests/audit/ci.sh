@@ -64,7 +64,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in bootstrap calendar finance http notifications homework ownership final; do
+for suffix in planupgrade bootstrap calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -115,6 +115,28 @@ find app public tests scripts -name '*.php' -print0 | xargs -0 -n1 "$php_bin" -l
 "$php_bin" -l spark >> "$scratch/lint"
 echo "PHP lint passed for $(wc -l < "$scratch/lint") files." >> "$raw"
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_TEST_PASSWORD"
+
+# Exercise 034 with a previously populated plan, before any application code uses row_id.
+env_for planupgrade
+undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
+mv "$undated" "$scratch/034.php"
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "INSERT INTO learning_programs(id,teacher_id,request_key,created_at,updated_at)
+    VALUES(1,1,REPEAT('b',32),UTC_TIMESTAMP(),UTC_TIMESTAMP());
+    INSERT INTO learning_versions(id,program_id,number,title,description,subject_id,direction_id,exam_year,duration_hours,difficulty,published_at,created_at,updated_at)
+    VALUES(1,1,1,'Существующий план','',1,1,2027,40,'basic',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP());
+    INSERT INTO learning_assignments(id,program_id,version_id,preparation_id,student_id,created_at)
+    VALUES(1,1,1,11,10,UTC_TIMESTAMP());
+    INSERT INTO learning_plan_lessons(assignment_id,entry_id,position,node_key,teacher_comment,automatically_planned,topic_minutes)
+    VALUES(1,100,1,REPEAT('a',32),'Материал',1,JSON_ARRAY(JSON_OBJECT('node',REPEAT('a',32),'minutes',45)));" "$db_name" >> "$raw" 2>&1
+snapshot_plan='SELECT assignment_id,entry_id,position,node_key,teacher_comment,automatically_planned,topic_minutes FROM learning_plan_lessons;
+    CHECKSUM TABLE learning_programs,learning_versions,learning_assignments,learning_history,calendar_entries;'
+prior_plan=$(sql "$snapshot_plan" -BN "$db_name")
+mv "$scratch/034.php" "$undated"
+migrate
+[[ "$(sql "$snapshot_plan" -BN "$db_name")" == "$prior_plan" ]]
+echo 'OK: migration 034 preserved prior plan, calendar link, topic minutes and comment.' >> "$raw"
 
 env_for bootstrap
 migrate

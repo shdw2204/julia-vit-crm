@@ -31,17 +31,32 @@ def first_plan(client, output):
         page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
         plan = page.url.removeprefix(root)
         shot('03-created')
+        for title, parent in [('Общая химия',0),('Строение атома',1),('Периодический закон',1)]:
+            topics = page.locator('[data-plan-topics]')
+            if not topics.evaluate('el => el.open'):
+                topics.locator('summary').first.click()
+            topics.locator('a[href$="/structure"]').click()
+            drawer.locator('[name=title]').fill(title)
+            drawer.locator('[name=parent_key]').select_option(index=parent)
+            if parent == 1 and title == 'Строение атома':
+                shot('07-topic')
+            drawer.locator('button[type=submit]').click()
+            drawer.wait_for(state='hidden')
+            page.locator('[data-topic-row]',has_text=title).first.wait_for(state='attached')
+        if topics.evaluate('el => el.open'):
+            topics.locator('summary').first.click()
         rows = page.locator('[data-lesson-row]')
         for i, comment in enumerate(['Строение атома','Периодический закон']):
             page.locator('.sheet-add').click()
-            drawer.locator('[name=teacher_comment]').fill(comment)
+            drawer.locator('[name=node_key]').select_option(label=comment)
+            drawer.locator('[name=teacher_comment]').fill(['Составить схему','Разобрать задачи'][i])
             if not i:
                 shot('04-add')
             drawer.locator('button[type=submit]').click()
             rows.nth(i).wait_for()
         rows.first.get_by_role('checkbox').check()
         page.locator('[data-edit-selected]').click()
-        drawer.locator('[name=teacher_comment]').fill('Строение атома · практика')
+        drawer.locator('[name=teacher_comment]').fill('Электронные формулы · практика')
         shot('05-edit')
         drawer.locator('button[type=submit]').click()
         rows.first.locator('summary',has_text='практика').wait_for()

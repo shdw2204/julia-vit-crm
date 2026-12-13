@@ -9,6 +9,7 @@ $title = $plan ? 'Добавить в учебный план' : 'Создать
     <?php if (!$plan && !$choices): ?>
         <p>Для первого плана нужен ученик с активной подготовкой или группа с участниками.</p>
         <a class="button primary" href="<?= site_url('teacher/students') ?>">Открыть учеников</a>
+        <a class="button secondary" href="<?= site_url('teacher/preparations/create') ?>">Добавить подготовку</a>
     <?php else: ?>
     <form method="post" class="student-form" enctype="multipart/form-data" action="<?= site_url($back.($plan ? '/structure' : '/new')) ?>">
         <?= csrf_field() ?>

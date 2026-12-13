@@ -634,6 +634,9 @@ with sync_playwright() as pw:
             new_ticket = re.search(r'name="preview_ticket" value="([^"]+)"', recalc_body)[1]
             post(teacher, form_url+'/apply', recalc_body, {'preview_ticket':new_ticket})
             assert '45 мин' in request(teacher, teacher_plan)[0]
+            page.goto(root + teacher_plan)
+            page.locator('[data-lesson-row] .sheet-topic',has_text='45 мин').wait_for()
+            page.screenshot(path=out / 'direct-08-calendar.png',animations='disabled')
             assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
             export, headers = request(teacher, teacher_plan + '/export')
             assert headers['Content-Type'].startswith('text/csv')
