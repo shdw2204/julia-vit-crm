@@ -470,6 +470,12 @@ with sync_playwright() as pw:
                 page.set_viewport_size(dict(width=1280,height=800))
                 desk = page.locator('[data-program-desk]')
                 assert desk.locator('[data-node]:visible').count() == 7
+                page.set_viewport_size(dict(width=390,height=844))
+                desk.locator('[data-part-picker]').select_option(organic)
+                assert desk.locator('[data-node]:visible').count() == 2
+                page.locator('.program-menu-button').click()
+                assert page.locator('#program-actions').is_visible()
+                page.set_viewport_size(dict(width=1280,height=800))
                 desk.locator('[data-part]').nth(1).click()
                 assert desk.locator('[data-node]:visible').count() == 5
                 desk.locator('[data-find-node]').fill('нейтрон')
@@ -484,9 +490,11 @@ with sync_playwright() as pw:
                 desk.get_by_text('Изотопы атомов',exact=True).wait_for()
                 assert desk.locator('[data-node]:visible').count() == 5
                 grip = desk.locator('[data-level="3"] [data-grip]').first
-                grip.press('ArrowDown')
+                grip.drag_to(desk.locator('[data-level="3"]').last)
                 page.wait_for_function("""() => document.querySelector('[data-level="3"] [data-value=title]').textContent === 'Электронные оболочки'""")
                 assert desk.locator('[data-node]:visible').count() == 5
+                desk.locator('[data-level="3"] [data-grip]').first.press('ArrowDown')
+                page.wait_for_function("""() => document.querySelector('[data-level="3"] [data-value=title]').textContent === 'Изотопы атомов'""")
             if role == 'learner' and path == plan:
                 page.locator('details[data-plan-topics] > summary').click()
                 table = page.get_by_role('table', name='Темы учебного плана')
