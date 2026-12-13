@@ -132,6 +132,33 @@ function enhanceWorkspace() {
             field.addEventListener('change', updateRows);
         }
         const checkbox = row => row.querySelector('input[type="checkbox"]');
+        let dragged;
+        sheet.addEventListener('dragstart', event => {
+            if (!event.target.closest('[data-row-edit]')) return;
+            dragged = event.target.closest('[data-lesson-row]');
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', dragged.dataset.position);
+        });
+        sheet.addEventListener('dragend', () => { dragged = null; });
+        sheet.addEventListener('dragover', event => {
+            if (dragged && event.target.closest('[data-lesson-row]')) event.preventDefault();
+        });
+        sheet.addEventListener('drop', event => {
+            const target = event.target.closest('[data-lesson-row]');
+            if (!dragged || !target) return;
+            event.preventDefault();
+            if (target === dragged) return;
+            const form = document.createElement('form');
+            form.method = 'post';
+            form.action = sheet.querySelector('[data-row-edit]').href.replace(/\/\d+\/edit$/, '/move');
+            for (const field of dragged.querySelectorAll('form[data-plan-inline] input[type=hidden]')) {
+                const input = field.cloneNode();
+                if (field.name === 'position') input.value = target.dataset.position;
+                form.append(input);
+            }
+            document.body.append(form);
+            form.submit();
+        });
         const selected = () => rows.filter(row => checkbox(row)?.checked);
         function updateSelection() {
             if (!selectAll) return;

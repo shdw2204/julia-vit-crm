@@ -1,0 +1,43 @@
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('content') ?>
+<?php
+$back = $plan ? 'teacher/learning/plan/'.$plan['id'] : 'teacher/learning/plans';
+$title = $plan ? 'Добавить в учебный план' : 'Создать учебный план';
+?>
+<section class="panel" data-drawer-page="<?= $title ?>" data-back="<?= site_url($back) ?>" <?= !$plan ? 'data-open-created-plan' : '' ?>>
+    <h2><?= $title ?></h2>
+    <?php if (!$plan && !$choices): ?>
+        <p>Для первого плана нужен ученик с активной подготовкой или группа с участниками.</p>
+        <a class="button primary" href="<?= site_url('teacher/students') ?>">Открыть учеников</a>
+    <?php else: ?>
+    <form method="post" class="student-form" enctype="multipart/form-data" action="<?= site_url($back.($plan ? '/structure' : '/new')) ?>">
+        <?= csrf_field() ?>
+        <label>Название<input required maxlength="180" name="title" value="<?= old('title') ?>"></label>
+        <?php if (!$plan): ?>
+            <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
+            <label>Ученик и подготовка или группа
+                <select required name="target"><option value="">Выберите получателя</option>
+                <?php foreach ($choices as $key=>$choice): ?>
+                    <option value="<?= esc($key,'attr') ?>"><?= esc($choice['label']) ?></option>
+                <?php endforeach; ?>
+                </select>
+            </label>
+            <label>Дата начала<input type="date" name="start_date"></label>
+            <label>Целевая дата<input type="date" name="target_date"></label>
+            <p class="muted">План откроется пустым. Темы и занятия можно добавить позже.</p>
+        <?php else: ?>
+            <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
+            <?php if ($plan['group_id']): ?><p>Структура обновится у всех участников этого группового плана.</p><?php endif; ?>
+            <label>Где добавить<select name="parent_key"><option value="">Новый раздел</option>
+                <?php foreach ($parents as $key=>$label): ?><option value="<?= esc($key,'attr') ?>"><?= esc($label) ?></option><?php endforeach; ?>
+            </select></label>
+            <label>Содержание<textarea name="description" maxlength="4000"></textarea></label>
+            <label>Длительность, мин<input type="number" required name="duration_minutes" min="0" max="65000" value="60"></label>
+            <label>Ссылка на материал<input type="url" name="material_url" maxlength="1000"></label>
+            <label>Материалы<input type="file" multiple name="files[]"></label>
+        <?php endif; ?>
+        <button type="submit" class="button primary"><?= $plan ? 'Добавить' : 'Создать план' ?></button>
+    </form>
+    <?php endif; ?>
+</section>
+<?= $this->endSection() ?>

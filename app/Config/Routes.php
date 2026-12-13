@@ -72,6 +72,10 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('analytics/(student|preparation|group)/(:num)', 'Analytics::show/$1/$2');
     $routes->get('analytics/(student|preparation|group)/(:num)/export', 'Analytics::export/$1/$2');
     $routes->get('learning', 'Learning::index');
+    $routes->get('learning/plans/new', 'Learning::planEditor');
+    $routes->post('learning/plans/new', 'Learning::savePlan');
+    $routes->get('learning/plan/(:num)/structure', 'Learning::planEditor/$1');
+    $routes->post('learning/plan/(:num)/structure', 'Learning::savePlan/$1');
     $routes->get('learning/plans', 'Learning::plans/teacher');
     $routes->get('learning/plan/(:num)', 'Learning::plan/teacher/$1');
     $routes->get('learning/plan/(:num)/export', 'Learning::exportPlan/$1');
@@ -80,7 +84,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('learning/plan/(:num)/generate/apply', 'Learning::generate/$1');
     $routes->get('learning/plan/(:num)/lessons/add', 'Learning::lessonForm/$1');
     $routes->get('learning/plan/(:num)/lessons/(:num)/edit', 'Learning::lessonForm/$1/$2');
-    $routes->post('learning/plan/(:num)/lessons/(add|edit|remove)', 'Learning::saveLessons/$1/$2');
+    $routes->post('learning/plan/(:num)/lessons/(add|edit|remove|move)', 'Learning::saveLessons/$1/$2');
     $routes->post('learning/plan/(:num)/dates', 'Learning::changePlan/$1/dates');
     $routes->get('learning/plan/(:num)/topic/([a-f0-9]{32})', 'Learning::topic/teacher/$1/$2');
     $routes->post('learning/plan/(:num)/topic/([a-f0-9]{32})/(mark|link)', 'Learning::changePlan/$1/$3/$2');

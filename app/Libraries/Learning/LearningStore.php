@@ -52,6 +52,7 @@ final class LearningStore
 
     public function notify(array $assignment, int $history, string $event): void
     {
+        if (empty($assignment['student_user'])) return;
         (new NotificationEvents(new NotificationStore($this->db)))->learningPlan(
             (int) $assignment['student_user'], (int) $assignment['id'], $history, $event,
         );

@@ -69,7 +69,16 @@ final class PlanGeneration
         $allStored = $this->store->db->table('learning_plan_lessons')->where('assignment_id',(int) $plan['id'])
             ->orderBy('position')->get()->getResultArray();
         $visible = array_column($service->rows($plan, true), null, 'id');
-        $stored = array_column($allStored, null, 'entry_id');
+        $stored = [];
+        foreach ($allStored as $item) {
+            if ($item['entry_id'] === null) {
+                if ($item['node_key'] !== null) {
+                    unset($topics[$item['node_key']]);
+                }
+                continue;
+            }
+            $stored[$item['entry_id']] = $item;
+        }
         $covered = [];
         $replaceable = [];
         foreach ($stored as $id=>$row) {
@@ -165,7 +174,7 @@ final class PlanGeneration
         }
         $planned = array_values(array_filter($planned, static fn ($slot) => $slot['parts'] !== []));
         $newRows = count(array_filter($planned, static fn ($slot) => ! isset($stored[$slot['id']])));
-        if (count($stored) + $newRows > self::LIMIT) {
+        if (count($allStored) + $newRows > self::LIMIT) {
             throw new DomainException('Превышен лимит в 200 строк. Сократите период генерации.');
         }
 

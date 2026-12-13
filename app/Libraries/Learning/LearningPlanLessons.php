@@ -12,6 +12,8 @@ use RuntimeException;
 
 final class LearningPlanLessons
 {
+    // Existing routes use calendar ids. Give unscheduled rows a separate numeric range.
+    private const UNDATED = 8000000000000000;
     private const LIMIT = 200;
 
     public function __construct(private readonly LearningStore $store)
@@ -43,10 +45,18 @@ final class LearningPlanLessons
     public function rows(array $plan, bool $teacher): array
     {
         $fields = 'r.position,r.node_key,r.automatically_planned,r.topic_minutes' . ($teacher ? ',r.teacher_comment' : '');
-        return $this->calendar($plan, $teacher)->select($fields)
+        $rows = $this->calendar($plan, $teacher)->select($fields)
             ->join('learning_plan_lessons r', 'r.entry_id=e.id')
             ->where('r.assignment_id', (int) $plan['id'])->orderBy('r.position')->orderBy('e.id')
             ->get()->getResultArray();
+        $pending = $this->store->db->table('learning_plan_lessons r')->select('r.row_id,'.$fields)
+            ->where('assignment_id',$plan['id'])->where('entry_id',null)->get()->getResultArray();
+        foreach ($pending as $item) {
+            $rows[] = $item + ['id'=>self::UNDATED + (int) $item['row_id'],'group_id'=>$plan['group_id'],
+                'title'=>'Без темы','status'=>'pending','starts_at'=>null,'ends_at'=>null];
+        }
+        usort($rows,static fn ($a,$b) => $a['position'] <=> $b['position']);
+        return $rows;
     }
 
     public function futureSlots(array $plan, string $from, string $through): array
@@ -58,7 +68,7 @@ final class LearningPlanLessons
 
     public function available(array $plan): array
     {
-        $assigned = $this->store->db->table('learning_plan_lessons')->select('entry_id')
+        $assigned = $this->store->db->table('learning_plan_lessons')->select('entry_id')->where('entry_id IS NOT NULL',null,false)
             ->where('assignment_id', (int) $plan['id']);
         return $this->calendar($plan, true)->whereNotIn('e.id', $assigned)
             ->whereIn('e.status', ['scheduled', 'confirmed', 'conflict'])
@@ -76,14 +86,14 @@ final class LearningPlanLessons
 
             $table = $this->store->db->table('learning_plan_lessons');
             $rows = $table->where('assignment_id', $id)->orderBy('position')->orderBy('entry_id')->get()->getResultArray();
-            foreach ($rows as &$stored) {
+            $before = [];
+            foreach ($rows as $stored) {
                 $stored['assignment_id'] = (int) $stored['assignment_id'];
-                $stored['entry_id'] = (int) $stored['entry_id'];
+                $key = $stored['entry_id'] === null ? self::UNDATED + (int) $stored['row_id'] : (int) $stored['entry_id'];
                 $stored['position'] = (int) $stored['position'];
                 $stored['automatically_planned'] = (int) $stored['automatically_planned'];
+                $before[$key] = $stored;
             }
-            unset($stored);
-            $before = array_column($rows, null, 'entry_id');
             $after = $before;
             if ($action === 'remove') {
                 $selected = $input['lessons'] ?? null;
@@ -97,18 +107,32 @@ final class LearningPlanLessons
                     }
                     unset($after[$entryId]);
                 }
+            } elseif ($action === 'move') {
+                $key = LearningStore::number($input['entry_id'] ?? null);
+                $position = LearningStore::number($input['position'] ?? null,1,count($before));
+                $row = $before[$key] ?? throw new DomainException('Строка не найдена.');
+                unset($after[$key]);
+                $after = array_slice($after,0,$position-1,true) + [$key=>$row] + array_slice($after,$position-1,null,true);
             } else {
-                $entryId = LearningStore::number($input['entry_id'] ?? null);
                 $editing = $action === 'edit';
-                if ($editing !== isset($before[$entryId]) || (! $editing && count($before) >= self::LIMIT)) {
-                    throw new DomainException('Занятие уже добавлено, отсутствует в плане или достигнут лимит строк.');
+                $key = $editing ? LearningStore::number($input['entry_id'] ?? null) : 0;
+                if (($editing && !isset($before[$key])) || (!$editing && count($before) >= self::LIMIT)) {
+                    throw new DomainException('Строка отсутствует или достигнут лимит строк.');
                 }
-                $eligible = $this->calendar($plan, true)->where('e.id', $entryId);
-                if (! $editing) {
-                    $eligible->whereIn('e.status', ['scheduled', 'confirmed', 'conflict']);
-                }
-                if (! $eligible->get(1)->getRowArray()) {
-                    throw new DomainException('Занятие не относится к этой подготовке.');
+                $oldLink = $before[$key]['entry_id'] ?? null;
+                $link = $editing ? ($input['calendar_id'] ?? '') : ($input['entry_id'] ?? '');
+                $entryId = $oldLink ?? ($link === '' ? null : LearningStore::number($link,1,self::UNDATED-1));
+                if ($entryId !== null) {
+                    $eligible = $this->calendar($plan,true)->where('e.id',$entryId);
+                    if ($oldLink === null) {
+                        if (isset($before[$entryId])) {
+                            throw new DomainException('Занятие уже добавлено.');
+                        }
+                        $eligible->whereIn('e.status',['scheduled','confirmed','conflict']);
+                    }
+                    if (!$eligible->get(1)->getRowArray()) {
+                        throw new DomainException('Занятие не относится к этой подготовке.');
+                    }
                 }
                 $node = $input['node_key'] ?? '';
                 if ($node !== '') {
@@ -122,14 +146,15 @@ final class LearningPlanLessons
                 $row = ['assignment_id'=>$id, 'entry_id'=>$entryId, 'position'=>$position, 'node_key'=>$node ?: null,
                     'teacher_comment'=>LearningStore::text($input['teacher_comment'] ?? null, 500)];
                 if ($editing) {
-                    $sameTopic = ($before[$entryId]['node_key'] ?? '') === $node;
-                    $row['topic_minutes'] = $sameTopic ? $before[$entryId]['topic_minutes'] : null;
+                    $old = $before[$key];
+                    $row['row_id'] = $old['row_id'];
+                    $row['topic_minutes'] = ($old['node_key'] ?? '') === $node ? $old['topic_minutes'] : null;
                     $row['automatically_planned'] = ($input['keep_automatic'] ?? '') === '1' && $row['topic_minutes'] !== null ? 1 : 0;
                 } else {
                     $row += ['automatically_planned'=>0, 'topic_minutes'=>null];
                 }
-                unset($after[$entryId]);
-                $after = array_slice($after, 0, $position - 1, true) + [$entryId=>$row] + array_slice($after, $position - 1, null, true);
+                unset($after[$key]);
+                $after = array_slice($after,0,$position-1,true) + [$key=>$row] + array_slice($after,$position-1,null,true);
             }
 
             $position = 0;
@@ -140,17 +165,17 @@ final class LearningPlanLessons
             if ($before === $after) {
                 return;
             }
-            foreach (array_diff_key($before, $after) as $entryId => $_) {
-                if (! $table->where(['assignment_id'=>$id, 'entry_id'=>$entryId])->delete()) {
+            foreach (array_diff_key($before,$after) as $removed) {
+                if (!$table->where(['assignment_id'=>$id,'row_id'=>$removed['row_id']])->delete()) {
                     throw new RuntimeException('Plan lesson could not be removed.');
                 }
             }
-            foreach ($after as $entryId => $row) {
-                if (! isset($before[$entryId])) {
-                    $this->store->insert('learning_plan_lessons', $row);
-                } elseif ($before[$entryId] !== $row) {
-                    $this->store->update('learning_plan_lessons', ['assignment_id'=>$id, 'entry_id'=>$entryId],
-                        array_intersect_key($row, array_flip(['position', 'node_key', 'teacher_comment', 'automatically_planned', 'topic_minutes'])));
+            foreach ($after as $key=>$row) {
+                if (!isset($before[$key])) {
+                    $after[$key]['row_id'] = $this->store->insert('learning_plan_lessons',$row);
+                } elseif ($before[$key] != $row) {
+                    $this->store->update('learning_plan_lessons',['assignment_id'=>$id,'row_id'=>$row['row_id']],
+                        array_diff_key($row,['assignment_id'=>true,'row_id'=>true]));
                 }
             }
             $this->store->update('learning_assignments', ['id'=>$id], ['revision'=>(int) $plan['revision'] + 1]);

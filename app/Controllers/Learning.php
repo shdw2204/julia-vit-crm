@@ -9,6 +9,7 @@ use App\Libraries\Calendar\CalendarService;
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\ListPage;
 use App\Libraries\Learning\LearningAssignments;
+use App\Libraries\Learning\DirectPlans;
 use App\Libraries\Learning\LearningPrograms;
 use App\Libraries\Learning\LearningPlanLessons;
 use App\Libraries\Learning\LearningResources;
@@ -42,6 +43,42 @@ final class Learning extends BaseController
         } catch (DomainException $error) {
             return redirect()->to(site_url($fallback),303)->withInput()->with('error',$error->getMessage());
         }
+    }
+
+    public function planEditor(?int $id = null): string
+    {
+        $teacher = $this->identity('teacher');
+        $store = new LearningStore(db_connect());
+        $plans = new LearningAssignments($store);
+        $plan = $id === null ? null : $plans->find($teacher,true,$id);
+        $choices = $plan ? [] : (new DirectPlans($store))->choices($teacher);
+        $parents = [];
+        if ($plan) {
+            $tree = $plans->tree((int) $plan['version_id']);
+            foreach ($tree[''] ?? [] as $section) {
+                if (!$section['effective']) continue;
+                $parents[$section['node_key']] = 'Тема в разделе «'.$section['title'].'»';
+                foreach ($tree[$section['node_key']] ?? [] as $node) {
+                    if ($node['effective']) $parents[$node['node_key']] = 'Подтема · '.$section['title'].' / '.$node['title'];
+                }
+            }
+        }
+        return view('learning/direct',compact('plan','choices','parents'));
+    }
+
+    public function savePlan(?int $id = null)
+    {
+        $teacher = $this->identity('teacher');
+        $service = new DirectPlans(new LearningStore(db_connect()));
+        $fallback = $id ? "teacher/learning/plan/$id/structure" : 'teacher/learning/plans/new';
+        return $this->run($fallback,function () use ($id,$teacher,$service): string {
+            if ($id === null) {
+                $id = $service->create($teacher,$this->request->getPost());
+            } else {
+                $service->append($teacher,$id,$this->request->getPost(),$this->request->getFileMultiple('files') ?? []);
+            }
+            return "teacher/learning/plan/$id";
+        });
     }
 
     public function index()
@@ -156,15 +193,15 @@ final class Learning extends BaseController
         $sections = array_column($assignments->tree((int) $plan['version_id'])[''] ?? [],'title','node_key');
         $rows = [['№ занятия','Дата','Время','Тип','Раздел','Тема','Комментарий','Статус']];
         foreach ((new LearningPlanLessons($store))->rows($plan,true) as $entry) {
-            $start = Schedule::fromUtc($entry['starts_at'],$zone);
-            $end = Schedule::fromUtc($entry['ends_at'],$zone);
+            $start = $entry['starts_at'] ? Schedule::fromUtc($entry['starts_at'],$zone) : null;
+            $end = $entry['ends_at'] ? Schedule::fromUtc($entry['ends_at'],$zone) : null;
             $node = $topics[$entry['node_key'] ?? ''] ?? null;
             $allocation = json_decode($entry['topic_minutes'] ?? 'null',true) ?? [];
             $titles = array_map(static fn ($part) => $topics[$part['node']]['title'] ?? '',$allocation);
-            $rows[] = [$entry['position'],$start->format('d.m.Y'),$start->format('H:i') . '–' . $end->format('H:i'),
+            $rows[] = [$entry['position'],$start?->format('d.m.Y') ?? '',$start ? $start->format('H:i') . '–' . $end->format('H:i') : '',
                 $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое',$sections[$node['section'] ?? ''] ?? '',
                 $allocation === [] ? ($node['title'] ?? $entry['title']) : implode(' / ',array_filter($titles)),
-                $entry['teacher_comment'],CalendarService::STATUSES[$entry['status']]];
+                $entry['teacher_comment'],CalendarService::STATUSES[$entry['status']] ?? 'Без даты'];
         }
         return $this->response->setContentType('text/csv','UTF-8')
             ->setHeader('Content-Disposition',"attachment; filename=learning-plan-$id.csv")
@@ -237,7 +274,7 @@ final class Learning extends BaseController
         $lessons = new LearningPlanLessons($store);
         $existing = array_column($lessons->rows($plan, true), null, 'id');
         $row = $entryId === null ? null : ($existing[$entryId] ?? throw PageNotFoundException::forPageNotFound());
-        $available = $row === null ? $lessons->available($plan) : [];
+        $available = ($row['starts_at'] ?? null) === null ? $lessons->available($plan) : [];
         $topics = array_filter(array_merge([], ...array_values($plans->tree((int) $plan['version_id']))),
             static fn (array $node): bool => $node['effective'] && (int) $node['depth'] > 1);
         $zone = UserTimeZone::forUser($store->db, $teacher);

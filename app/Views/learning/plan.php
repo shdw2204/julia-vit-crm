@@ -34,6 +34,7 @@ $collect();
     $formatDate = static fn (?string $value, string $pattern = 'd.m.Y'): string => $value ? (new DateTimeImmutable($value))->format($pattern) : '—';
     $slots = [];
     foreach ($lessonRows as $lesson) {
+        if (!$lesson['starts_at']) continue;
         $local = Schedule::fromUtc($lesson['starts_at'], $zone);
         $slots[$local->format('H:i')][(int) $local->format('N')] = true;
     }
@@ -69,6 +70,7 @@ $collect();
                     <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
                 <?php endforeach; ?>
                 <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
+                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>">Создать план</a>
                 <?php if ($plan['archived_at'] === null): ?>
                     <a data-drawer-link href="<?= site_url($path . '/generate') ?>?mode=recalculate">Пересчитать занятия</a>
                 <?php endif; ?>
@@ -152,7 +154,10 @@ $collect();
     </details>
 <?php endif; ?>
 
-<details class="plan-topics" data-plan-topics><summary>Темы программы и прохождение</summary>
+<details class="plan-topics" data-plan-topics><summary>Темы плана и прохождение</summary>
+<?php if ($teacher && !$plan['archived_at']): ?>
+    <p><a class="button secondary" data-drawer-link href="<?= site_url("$path/structure") ?>">+ Раздел, тема или подтема</a></p>
+<?php endif; ?>
     <div class="plan-tools">
         <h2>Прохождение</h2>
         <label>Поиск <input type="search" data-plan-search placeholder="Тема или раздел"></label>
@@ -210,7 +215,7 @@ $collect();
         <ul><?php foreach ($events as $event): ?>
             <?php $after = json_decode($event['after_state'],true);
             $actions = ['assigned'=>'Назначен учебный план','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
-                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
+                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_move'=>'Изменён порядок занятий','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
             ?>
             <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
                 <?php if (! empty($after['title'])): ?> · <?= esc($after['title']) ?><?php endif; ?>

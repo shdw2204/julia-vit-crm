@@ -11,6 +11,7 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
 <section class="panel progress-screen">
     <h2><?= $teacher ? 'Назначенные учебные планы' : 'Мой учебный план' ?></h2>
     <?php if ($teacher): ?>
+        <p><a class="button primary" data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>">+ Создать план</a></p>
         <form method="get" class="progress-filters" action="<?= site_url($base) ?>">
             <?php if ($filters['batch']): ?><input type="hidden" name="batch" value="<?= $filters['batch'] ?>"><?php endif; ?>
             <?php foreach (['student'=>'Ученик','preparation'=>'Подготовка','group'=>'Группа'] as $key=>$label): ?>

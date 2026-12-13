@@ -10,21 +10,22 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
     <?php if ($row === null && $available === []): ?>
         <p>В календаре пока нет доступных занятий для этой подготовки.</p>
         <a class="button secondary" href="<?= site_url('teacher/calendar') ?>">Перейти к календарю</a>
-    <?php else: ?>
+    <?php endif; ?>
         <form method="post" class="student-form" action="<?= site_url($path . '/lessons/' . ($row === null ? 'add' : 'edit')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
-            <?php if ($row === null): ?>
+            <?php if (!$row || !$row['starts_at']): ?>
                 <label>Занятие из календаря
-                    <select name="entry_id" required><option value="">Выберите занятие</option>
+                    <select name="<?= $row ? 'calendar_id' : 'entry_id' ?>"><option value="">Запланировать без даты</option>
                         <?php foreach ($available as $entry): ?>
                             <option value="<?= (int) $entry['id'] ?>"><?= esc(Schedule::fromUtc($entry['starts_at'], $zone)->format('d.m.Y H:i') . ' · ' . $entry['title']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
-            <?php else: ?>
+            <?php endif; ?>
+            <?php if ($row): ?>
                 <input type="hidden" name="entry_id" value="<?= (int) $row['id'] ?>">
-                <p><?= esc($row['title']) ?> · <?= esc(Schedule::fromUtc($row['starts_at'], $zone)->format('d.m.Y H:i')) ?></p>
+                <?php if ($row['starts_at']): ?><p><?= esc($row['title']) ?> · <?= esc(Schedule::fromUtc($row['starts_at'], $zone)->format('d.m.Y H:i')) ?></p><?php endif; ?>
                 <label>№ занятия <input type="number" min="1" max="200" name="position" value="<?= (int) $row['position'] ?>" required></label>
             <?php endif; ?>
             <label>Тема
@@ -41,6 +42,5 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
             <p class="muted">Дата, время и статус берутся из календаря. Изменения в этой форме относятся только к учебному плану.</p>
             <button type="submit" class="button primary">Сохранить</button>
         </form>
-    <?php endif; ?>
 </section>
 <?= $this->endSection() ?>

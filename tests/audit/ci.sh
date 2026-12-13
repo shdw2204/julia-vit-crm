@@ -79,23 +79,6 @@ app_dir="$scratch/app"
 mkdir -p "$app_dir"/writable/{cache,debugbar,logs,session,uploads} "$scratch/http"
 cp -R "$root"/{app,public,tests,resources,scripts,vendor,spark,composer.json,composer.lock} "$app_dir/"
 cd "$app_dir"
-# Exercise legacy service workflows only on the synthetic copy. Never ship
-# their HTTP fixtures or use them during the product screenshot pass.
-# Register the fixture loader once before starting workers. Do not edit a
-# running worker's cached Routes.php when switching between test suites.
-cp tests/http/legacy-learning/LearningFixtures.php app/Controllers/
-cp tests/http/legacy-learning/views/*.php app/Views/learning/
-cat >> app/Config/Routes.php <<'PHP'
-if (is_file(WRITEPATH . 'legacy-learning-test')) {
-    require ROOTPATH . 'tests/http/legacy-learning/routes.php';
-}
-PHP
-legacy_learning_test() (
-    [[ "$PWD" == "$scratch/app" && "$PWD" != "$root" ]]
-    trap 'rm -f writable/legacy-learning-test' EXIT
-    touch writable/legacy-learning-test
-    python3 "$@"
-)
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 app() { "$php_bin" "$@" >> "$raw" 2>&1; }
 env_for() {
@@ -242,7 +225,7 @@ for trial in {1..30}; do
     sleep .2
 done
 CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
-    legacy_learning_test tests/http/final_completion.py >> "$raw" 2>&1
+    python3 tests/http/final_completion.py >> "$raw" 2>&1
 [[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
     FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
 [[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
@@ -296,9 +279,11 @@ http_group=0
 # Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
 plan_rows_migration=app/Database/Migrations/2026-01-01-000032_CreateLearningPlanLessons.php
+undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
 generation_migration=app/Database/Migrations/2026-01-01-000033_AddLearningPlanGeneration.php
 link_migration=app/Database/Migrations/2026-01-01-000031_AddHomeworkMaterialUrl.php
 mv "$link_migration" "$scratch/031.php"
+mv "$undated" "$scratch/034.php"
 mv "$generation_migration" "$scratch/033.php"
 mv "$plan_rows_migration" "$scratch/032.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
@@ -407,6 +392,7 @@ before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
 mv "$scratch/032.php" "$plan_rows_migration"
 mv "$scratch/033.php" "$generation_migration"
+mv "$scratch/034.php" "$undated"
 mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
@@ -418,7 +404,7 @@ for trial in {1..30}; do
     sleep .2
 done
 before_plan_lessons=$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" legacy_learning_test tests/http/learning.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" PYTHONPATH="$scratch/visual" python3 tests/http/learning.py "$report/gallery" >> "$raw" 2>&1
 [[ "$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")" == "$before_plan_lessons" ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
@@ -477,7 +463,7 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" legacy_learning_test tests/http/comprehensive.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
 
 # Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
 kill -- "-$http_pid"
@@ -515,6 +501,7 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 
 # Independent populated 023 to 024 upgrade.
 mv "$link_migration" "$scratch/031.php"
+mv "$undated" "$scratch/034.php"
 mv "$generation_migration" "$scratch/033.php"
 mv "$plan_rows_migration" "$scratch/032.php"
 env_for ownership 'App\Database\MySQLi'
@@ -610,6 +597,7 @@ sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions
 mv "$scratch/031.php" "$link_migration"
 mv "$scratch/032.php" "$plan_rows_migration"
 mv "$scratch/033.php" "$generation_migration"
+mv "$scratch/034.php" "$undated"
 migrate
 [[ "$(sql "SELECT COUNT(*) FROM homework_assignments WHERE title='Legacy 030' AND description='Preserve description' AND material_url IS NULL" -BN "$db_name")" == 1 ]]
 echo 'OK: migration 031 preserves existing homework with a NULL material URL.' >> "$raw"

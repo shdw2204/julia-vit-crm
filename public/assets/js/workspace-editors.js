@@ -416,7 +416,7 @@
                 await onSaved(message, resultUrl);
                 return;
             }
-            if (back) {
+            if (back || content.hasAttribute('data-open-created-plan')) {
                 location.assign(resultUrl);
                 return;
             }

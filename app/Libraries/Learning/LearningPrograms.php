@@ -135,7 +135,7 @@ final class LearningPrograms
         }
     }
 
-    private function copyVersion(array $source, int $program, int $number, string $title): void
+    public function copyVersion(array $source, int $program, int $number, string $title): void
     {
         $now = $this->store->now();
         $new = $this->store->insert('learning_versions',array_intersect_key($source,array_flip([
@@ -253,4 +253,3 @@ final class LearningPrograms
             ->orderBy('f.id')->get()->getResultArray();
     }
 }
-
