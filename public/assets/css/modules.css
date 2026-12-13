@@ -243,3 +243,41 @@ body[data-section] .workspace :is(.button,button):not(.icon-btn):not(:focus-visi
     .program-scroll table th:nth-child(3) { z-index:2; background:var(--subtle); }
     .workspace .program-scroll button { min-height:36px; }
 }
+.workspace .program-tools :is(input[type=search],select),.workspace .program-index select {
+    border:1px solid var(--line); background:var(--surface); color:var(--text); border-radius:11px; padding:8px 10px;
+}
+.workspace .program-menu-button,.program-index [data-part-picker] { display:none; }
+@media(min-width:1151px) and (max-width:1450px) {
+    .program-desk { grid-template-columns:175px minmax(0,1fr); gap:10px; }
+    .program-scroll table { min-width:730px; }
+    .program-scroll table :is(th,td) { padding:8px 4px; font-size:12px; }
+    .program-scroll th:nth-child(1) { width:27px; }
+    .program-scroll th:nth-child(2) { width:52px; }
+    .program-scroll th:nth-child(3) { width:23%; }
+    .program-scroll th:nth-child(5) { width:44px; }
+    .program-scroll th:nth-child(7) { width:94px; }
+    .program-scroll th:nth-child(8) { width:114px; }
+    .workspace .program-scroll button { font-size:12px; }
+    .program-tools input[type=search] { width:175px; }
+    .workspace .program-tools button { padding-inline:9px; }
+}
+@media(max-width:1150px) {
+    .enhanced .program-index [data-part-picker] { display:block; min-width:0; flex:1; max-width:100%; margin:0; }
+    .enhanced .workspace .program-index [data-part] { display:none; }
+    .program-index { padding:6px; }
+}
+@media(max-width:700px) {
+    .enhanced .workspace .program-menu-button { display:block; margin-top:8px; width:100%; }
+    .enhanced .program-menu-button[aria-expanded=false] + .program-actions { display:none; }
+    .program-summary { grid-template-columns:1fr 1.4fr; }
+    .program-summary > div:first-child { grid-column:1/-1; }
+    .program-summary small { font-size:12px; }
+    .program-summary strong { font-size:13px; }
+    .enhanced .program-index h3 { display:none; }
+    .program-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+    .program-tools input[type=search] { grid-column:1/-1; }
+    .program-tools .drawer-trigger { width:100%; }
+    .workspace .program-tools button { padding-inline:5px; }
+    .program-desk { margin-top:8px; gap:8px; }
+    .program-path { font-size:12px; }
+}

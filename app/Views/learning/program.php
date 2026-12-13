@@ -46,7 +46,8 @@ foreach ($children[''] ?? [] as $section) {
 <?php if ($version['description'] !== ''): ?><p class="progress-note"><?= esc($version['description']) ?></p><?php endif; ?>
 <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
 <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
-<div class="program-actions">
+<button type="button" class="program-menu-button" aria-expanded="false" aria-controls="program-actions">Действия с программой ▾</button>
+<div class="program-actions" id="program-actions">
     <?php if ($editable): ?>
         <details><summary>Редактировать программу</summary>
             <form data-drawer-form="Редактировать программу" method="post" class="progress-form" action="<?= site_url("$path/metadata") ?>">
@@ -80,6 +81,12 @@ foreach ($children[''] ?? [] as $section) {
 <div class="program-desk" data-program-desk>
     <nav class="program-index" aria-label="Разделы программы">
         <h3>Разделы программы</h3>
+        <select data-part-picker aria-label="Раздел программы">
+            <option value="">Все разделы</option>
+            <?php foreach ($children[''] ?? [] as $section): ?>
+                <option value="<?= esc($section['node_key'],'attr') ?>"><?= esc($section['title']) ?></option>
+            <?php endforeach; ?>
+        </select>
         <button type="button" data-part="" aria-pressed="true">Все разделы <small><?= count($nodes) ?></small></button>
         <?php foreach ($children[''] ?? [] as $section): ?>
             <button type="button" data-part="<?= esc($section['node_key'],'attr') ?>" aria-pressed="false"><?= esc($section['title']) ?><small><?= count($children[$section['node_key']] ?? []) ?></small></button>

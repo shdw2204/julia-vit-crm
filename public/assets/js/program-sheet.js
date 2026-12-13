@@ -5,9 +5,29 @@
     const view = {part:'', query:'', active:'', sort:'', direction:1};
     const closed = new Set(), selected = new Set();
 
+    const warn = event => {
+        if (main.querySelector('.cell-input')) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    };
+    window.addEventListener('beforeunload', warn);
+    main.addEventListener('click', event => {
+        const box = main.querySelector('.cell-input');
+        if (box && !box.contains(event.target)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            box.querySelector('input,textarea').focus();
+        }
+    }, true);
+
     function bind() {
         const desk = main.querySelector('[data-program-desk]');
         if (!desk) return;
+        const menu = main.querySelector('.program-menu-button');
+        menu.onclick = () => menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+        const picker = desk.querySelector('[data-part-picker]');
+        picker.onchange = () => parts.find(b => b.dataset.part === picker.value).click();
         const body = desk.querySelector('tbody');
         const rows = [...body.rows];
         const peers = new Map();
@@ -78,6 +98,7 @@
                     grip.draggable = !grip.disabled;
                 }
             }
+            picker.value = view.part;
             for (const b of parts) b.setAttribute('aria-pressed', String(b.dataset.part === view.part));
             fold.disabled = filtering || !rows.length;
             fold.textContent = closed.size ? 'Развернуть всё' : 'Свернуть темы';
@@ -170,7 +191,7 @@
             const grip = r.querySelector('[data-grip]');
             if (!grip) continue;
             const siblings = peers.get(r.dataset.parent);
-            grip.ondragstart = e => { drag = r; e.dataTransfer.setData('text/plain',r.dataset.node); };
+            grip.ondragstart = e => { if (desk.querySelector('.cell-input')) { e.preventDefault(); return; } drag = r; e.dataTransfer.setData('text/plain',r.dataset.node); };
             grip.ondragend = () => { drag = null; };
             r.ondragover = e => {
                 if (drag && drag !== r && siblings.includes(drag)) e.preventDefault();
@@ -183,7 +204,7 @@
             };
             grip.onclick = () => r.querySelector('[data-value=position]').click();
             grip.onkeydown = e => {
-                if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
+                if (desk.querySelector('.cell-input') || !['ArrowUp','ArrowDown'].includes(e.key)) return;
                 e.preventDefault();
                 const target = siblings[siblings.indexOf(r)+(e.key === 'ArrowUp' ? -1 : 1)];
                 if (target) save(r,'move_target',target.dataset.node);
