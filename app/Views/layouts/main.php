@@ -32,6 +32,9 @@ $href = static fn ($key) => site_url(match ($key) {
 // Программы и назначения используют один контроллер с принятыми планами.
 $moduleUI = in_array($current, ['home','accounts','analytics','homework','progress','preparations','notifications','settings'], true)
     || ($teacher && $current === 'learning' && (!isset($segments[2]) || $segments[2] === 'program'));
+if ($moduleUI && $current === 'learning') {
+    $pageTitle = 'Учебные программы';
+}
 $sectionUI = in_array($current, ['students','groups','finance','feedback'],true);
 $referenceShell = $teacher && ($sectionUI || ($referenceShell ?? false));
 $allLinks = $workspace + $study + $manage;

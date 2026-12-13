@@ -49,8 +49,22 @@ routes = [
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
     )]),
 ]
+# Synthetic result for detail, revision and student read-only screens.
+from datetime import datetime, timedelta, timezone
+form = request(teacher, 'teacher/progress/create')[0]
+_, created = post(teacher, 'teacher/progress/create', form, {
+    'request_key': re.search(r'name="request_key" value="([a-f0-9]{32})"', form)[1],
+    'version': '0', 'title': 'Самостоятельная работа', 'preparation_id': '11',
+    'assessed_at': (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'),
+    'lesson_id': '', 'scale': 'points', 'score': '20', 'max_score': '25',
+    'comment': 'Уверенное решение задач', 'strengths': 'Расчёты', 'focus': 'Графики',
+})
+result = created['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/progress/result/\d+', result), result
+routes[3][2].append(result.replace('teacher/', 'student/', 1))
 # Append only, keeping baseline screenshot numbers stable.
 extra = routes[1][2]
+extra.extend([result, result + '/edit'])
 extra.extend('settings/' + key for key in ('branding','registration','security','display','mail','integrations','files','backups'))
 extra.extend(['teacher/analytics/finance','teacher/analytics/progress','teacher/analytics/preparation/11',
               'teacher/progress/student/10','teacher/homework?status=draft','notifications?filter=hidden'])
@@ -58,7 +72,7 @@ for source, pattern in [
         ('teacher/learning', r'teacher/learning/program/\d+'),
         ('teacher/accounts', r'teacher/accounts/\d+/sessions'),
         ('teacher/homework', r'teacher/homework/\d+'),
-        ('teacher/progress', r'teacher/progress/result/\d+'),
+
         ('teacher/analytics', r'teacher/analytics/student/\d+'),
         ('teacher/analytics', r'teacher/analytics/group/\d+')]:
     match = re.search(pattern, request(teacher, source)[0])

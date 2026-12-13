@@ -2,7 +2,7 @@
         <?php if ($students === []): ?><p>Нет подходящих активных подготовок.</p><?php endif; ?>
         <?php foreach (['student'=>'Ученику','preparation'=>'Подготовке','group'=>'Группе'] as $kind=>$label): ?>
             <details><summary><?= esc($label) ?></summary>
-                <form data-drawer-form="Назначить план" method="post" class="progress-form" action="<?= site_url("$path/assign") ?>">
+                <form data-drawer-form="Назначить план <?= esc(mb_strtolower($label), 'attr') ?>" method="post" class="progress-form" action="<?= site_url("$path/assign") ?>">
                     <?= csrf_field() ?><input type="hidden" name="target_type" value="<?= esc($kind,'attr') ?>">
                     <label>Получатель <select name="<?= esc($kind,'attr') ?>_id" required>
                         <option value="">Выберите</option>

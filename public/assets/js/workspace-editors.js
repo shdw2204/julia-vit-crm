@@ -68,6 +68,8 @@
         for (const link of page.querySelectorAll('link[rel=stylesheet]')) {
             const url = sameOrigin(link.getAttribute('href'), response.url);
             if (!url || installed.has(url.href)) continue;
+            // The page theme belongs to the host, never to an editor loaded from another module.
+            if (url.pathname.endsWith('/assets/css/modules.css')) continue;
             const style = document.createElement('link');
             style.rel = 'stylesheet';
             style.href = url.href;

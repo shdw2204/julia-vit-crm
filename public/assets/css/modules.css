@@ -128,3 +128,21 @@ body { --radius:14px; --control:9px; --space:clamp(14px,1.35vw,24px); }
     .workspace .filter-drawer form,.workspace .progress-filters { grid-template-columns:minmax(0,1fr); }
     .workspace .drawer-footer { gap:6px; }
 }
+
+/* Keep long headings intact on narrow phones. */
+@media (max-width:520px) {
+    .topbar h1 { font-size:15px; line-height:1.3; }
+    .topbar { gap:5px; padding-inline:10px; }
+    .topbar .icon-btn,.topbar .search-open { width:34px; min-width:34px; }
+    .workspace .profile-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:880px) {
+    .workspace .settings-layout { grid-template-columns:minmax(0,1fr); }
+}
+.auth-card label,.workspace .student-form label { color:var(--text); }
+.auth-body .auth-card button.primary-button { color:var(--forest); background:var(--mint); }
+.auth-body .auth-card button.primary-button:hover { filter:brightness(.96); }
+.workspace .progress-screen article dl { display:grid; gap:6px; }
+.workspace .progress-screen article dd { margin:0 0 6px; }
+.workspace .progress-screen article dt { font-weight:600; color:var(--muted); }
+.workspace .homework-screen > form:not(.homework-form) { margin-block:8px; }

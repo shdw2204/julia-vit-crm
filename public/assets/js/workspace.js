@@ -245,3 +245,17 @@ workspace.addEventListener('keydown', event => {
 });
 workspace.addEventListener('crm:workspace-updated', enhanceWorkspace);
 enhanceWorkspace();
+
+// Keep the first results in view on phones. A manual choice takes precedence.
+if (['progress', 'homework'].includes(document.body.dataset.section) && !location.search) {
+    const filters = workspace.querySelector('details.filter-drawer');
+    if (filters) {
+        const narrow = matchMedia('(max-width: 520px)');
+        const adapt = () => { filters.open = !narrow.matches; };
+        adapt();
+        narrow.addEventListener('change', adapt);
+        filters.querySelector('summary').addEventListener('click', () => {
+            narrow.removeEventListener('change', adapt);
+        }, {once: true});
+    }
+}
