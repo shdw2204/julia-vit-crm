@@ -79,6 +79,18 @@ app_dir="$scratch/app"
 mkdir -p "$app_dir"/writable/{cache,debugbar,logs,session,uploads} "$scratch/http"
 cp -R "$root"/{app,public,tests,resources,scripts,vendor,spark,composer.json,composer.lock} "$app_dir/"
 cd "$app_dir"
+# Exercise legacy service workflows only on the synthetic copy. Never ship
+# their HTTP fixtures or use them during the product screenshot pass.
+legacy_learning_test() (
+    [[ "$PWD" == "$scratch/app" && "$PWD" != "$root" ]]
+    local fixture=tests/http/legacy-learning
+    cp app/Config/Routes.php "$scratch/routes.original"
+    trap 'cp "$scratch/routes.original" app/Config/Routes.php; rm -f app/Controllers/LearningFixtures.php; for f in tests/http/legacy-learning/views/*.php; do rm -f "app/Views/learning/${f##*/}"; done' EXIT
+    cp "$fixture"/LearningFixtures.php app/Controllers/
+    cp "$fixture"/views/*.php app/Views/learning/
+    echo "require ROOTPATH . 'tests/http/legacy-learning/routes.php';" >> app/Config/Routes.php
+    python3 "$@"
+)
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 app() { "$php_bin" "$@" >> "$raw" 2>&1; }
 env_for() {
@@ -225,7 +237,7 @@ for trial in {1..30}; do
     sleep .2
 done
 CRM_AUDIT_PHP="$php_bin" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
-    python3 tests/http/final_completion.py >> "$raw" 2>&1
+    legacy_learning_test tests/http/final_completion.py >> "$raw" 2>&1
 [[ "$(sql "SELECT CONCAT(s.id,':',u.role,':',u.status,':',u.email_verified_at IS NOT NULL)
     FROM students s JOIN users u ON u.id=s.user_id WHERE u.email='new-invite@example.test'" -BN "$db_name")" == '30:student:active:1' ]]
 [[ "$(sql "SELECT COUNT(*) FROM users WHERE email IN ('new-invite@example.test','tampered@example.test')" -BN "$db_name")" == 1 ]]
@@ -401,7 +413,7 @@ for trial in {1..30}; do
     sleep .2
 done
 before_plan_lessons=$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/learning.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" legacy_learning_test tests/http/learning.py >> "$raw" 2>&1
 [[ "$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")" == "$before_plan_lessons" ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
@@ -460,7 +472,7 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
 
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/viewports.py >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/system_module.py >> "$raw" 2>&1
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/comprehensive.py >> "$raw" 2>&1
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" legacy_learning_test tests/http/comprehensive.py >> "$raw" 2>&1
 
 # Test recovery with stopped writers. Only the disposable service schemas and synthetic files are used.
 kill -- "-$http_pid"

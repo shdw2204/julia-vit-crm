@@ -31,12 +31,12 @@ def versions(page):
 
 data = {'title':'Программа подготовки по химии','description':'Учебный маршрут','exam_year':'2027',
         'duration_hours':'40','difficulty':'basic','curriculum':'1:1'}
-page = request(teacher,'teacher/learning')[0]
+page = request(teacher,'teacher/fixtures')[0]
 ticket = field(page,'request_key')
-program = send(teacher,'teacher/learning/create',page,data | {'request_key':ticket})
-assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), (program, request(teacher,'teacher/learning')[0].split('<main',1)[-1][:3000])
-page = request(teacher,'teacher/learning')[0]
-assert send(teacher,'teacher/learning/create',page,data | {'request_key':ticket}) == program
+program = send(teacher,'teacher/fixtures/create',page,data | {'request_key':ticket})
+assert re.fullmatch(r'teacher/fixtures/program/[0-9]+',program), (program, request(teacher,'teacher/fixtures')[0].split('<main',1)[-1][:3000])
+page = request(teacher,'teacher/fixtures')[0]
+assert send(teacher,'teacher/fixtures/create',page,data | {'request_key':ticket}) == program
 request(foreign,program,404)
 fields = {'position':'10','description':'Практика','goal':'Понять тему','expected':'Решить пример',
           'duration_minutes':'60','active':'1'}
@@ -180,11 +180,11 @@ page = request(teacher,program)[0]
 send(teacher,program+'/publish',page,versions(page))
 assert 'Новая тема версии два' not in request(student,student_plan)[0]
 page = request(teacher,plan)[0]
-upgrade = {'assignment_revision':field(page,'assignment_revision'),'target_version':field(page,'target_version')}
-send(teacher,plan+'/upgrade',page,upgrade | {'target_version':'999999'})
+upgrade = {'assignment_revision':field(page,'assignment_revision'),'target_version':field(request(teacher,program)[0],'version_id')}
+send(teacher,plan.replace('teacher/learning/', 'teacher/fixtures/')+'/upgrade',page,upgrade | {'target_version':'999999'})
 assert 'Новая тема версии два' not in request(student,student_plan)[0]
 page = request(teacher,plan)[0]
-send(teacher,plan+'/upgrade',page,upgrade)
+send(teacher,plan.replace('teacher/learning/', 'teacher/fixtures/')+'/upgrade',page,upgrade)
 assert 'Новая тема версии два' in request(student,student_plan)[0]
 assert 'Повторная проверка завершена' in request(student,sp)[0]
 assert 'Завершено → В процессе' in request(student,sp)[0]
@@ -256,3 +256,4 @@ removed = request(teacher, plan)[0]
 assert 'Занятия в план пока не добавлены.' in removed and 'Занятия исключены из плана' in removed
 request(student, 'student/calendar/100')
 print('OK: lesson sheet order and column labels, add/edit/exclude audit, stale revision, row ownership and comment privacy')
+

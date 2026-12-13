@@ -44,79 +44,13 @@ final class Learning extends BaseController
         }
     }
 
-    public function library(): string
+    public function index()
     {
         $teacher = $this->identity('teacher');
-        $programs = new LearningPrograms(new LearningStore(db_connect()));
-        $pager = new ListPage($this->request->getGet('page'));
-        $rows = $pager->take($programs->library($teacher, $pager->limit(), $pager->offset()));
-        return view('learning/library', ['rows'=>$rows,'choices'=>$programs->choices(),'pager'=>$pager]);
-    }
-
-    public function create()
-    {
-        $teacher = $this->identity('teacher');
-        return $this->run('teacher/learning',fn () => 'teacher/learning/program/' . (new LearningPrograms(new LearningStore(db_connect())))
-            ->create($teacher,$this->request->getPost()));
-    }
-
-    public function program(int $id): string
-    {
-        $teacher = $this->identity('teacher');
-        $store = new LearningStore(db_connect());
-        $programs = new LearningPrograms($store);
-        $program = $programs->program($teacher,$id);
-        $version = $programs->version($id);
-        $published = $programs->version($id,true);
-        $choices = $programs->choices();
-        $assignments = new LearningAssignments($store);
-        $targets = $published === null ? [] : $assignments->roster($teacher,$published);
-        $nodes = $programs->nodes((int) $version['id']);
-        $files = array_reduce($programs->files((int) $version['id']),static function (array $map, array $file): array {
-            $map[$file['node_key']][] = $file;
-            return $map;
-        },[]);
-        $history = $store->db->table('learning_history')->where(['program_id'=>$id,'assignment_id'=>null])->orderBy('id','DESC')->get(50)->getResultArray();
-        $zone = UserTimeZone::forUser($store->db,$teacher);
-        return view('learning/program',compact('program','version','published','choices','targets','nodes','files','history','zone'));
-    }
-
-    public function assignmentForm(int $id): string
-    {
-        $teacher = $this->identity('teacher');
-        $store = new LearningStore(db_connect());
-        $programs = new LearningPrograms($store);
-        $program = $programs->program($teacher, $id);
-        $published = $programs->version($id, true);
-        if ($program['archived_at'] !== null || $published === null) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-        $targets = (new LearningAssignments($store))->roster($teacher, $published);
-        return view('learning/assignment', compact('id', 'published', 'targets'));
-    }
-
-    public function changeProgram(int $id, string $action)
-    {
-        $teacher = $this->identity('teacher');
-        $store = new LearningStore(db_connect());
-        $programs = new LearningPrograms($store);
-        $path = "teacher/learning/program/$id";
-        $form = $this->request->getPost();
-        return $this->run($path,function () use ($teacher,$id,$action,$store,$programs,$path,$form): string {
-            if ($action === 'copy') {
-                return 'teacher/learning/program/' . $programs->create($teacher,$form,$id);
-            }
-            if ($action === 'assign') {
-                $saved = (new LearningAssignments($store))->assign($teacher,$id,$form);
-                return isset($saved['id']) ? 'teacher/learning/plan/' . $saved['id'] : 'teacher/learning/plans?batch=' . $saved['batch'];
-            }
-            if ($action === 'node') {
-                $programs->editNode($teacher,$id,$form,$this->request->getFileMultiple('files') ?? []);
-            } else {
-                $programs->change($teacher,$id,$action,$form);
-            }
-            return $path;
-        });
+        $assignments = new LearningAssignments(new LearningStore(db_connect()));
+        $latest = $assignments->list($teacher, true, [], 1, 0);
+        $path = $latest ? 'teacher/learning/plan/' . (int) $latest[0]['id'] : 'teacher/learning/plans';
+        return redirect()->to(site_url($path), 302);
     }
 
     public function plans(string $role): string
@@ -126,7 +60,7 @@ final class Learning extends BaseController
         $db = db_connect();
         $svc = new LearningAssignments(new LearningStore($db));
         $filters = [];
-        foreach (['student','preparation','group','batch','program'] as $name) {
+        foreach (['student','preparation','group','batch'] as $name) {
             $filters[$name] = $this->param($name);
         }
         $today = new DateTimeImmutable('today',UserTimeZone::forUser($db,$user));
@@ -188,7 +122,6 @@ final class Learning extends BaseController
                 $dynamic[$day] = ($dynamic[$day] ?? 0) + 1;
             }
         }
-        $next = (new LearningPrograms($store))->version((int) $plan['program_id'],true);
         $events = [];
         $older = 0;
         if ($teacher) {
@@ -209,7 +142,7 @@ final class Learning extends BaseController
         $lessons = new LearningPlanLessons($store);
         $lessonRows = $lessons->rows($plan, $teacher);
         $referenceShell = $teacher;
-        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','next','events','older','otherPlans','lessonRows','referenceShell'));
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','events','older','otherPlans','lessonRows','referenceShell'));
     }
 
     public function exportPlan(int $id)
@@ -372,15 +305,6 @@ final class Learning extends BaseController
         $plan = $plans->find($user,$role === 'teacher',$id);
         $plans->activeNode($plan,$key);
         return $this->downloadResponse((new LearningResources($store))->file((int) $plan['version_id'],$file,$user,$key));
-    }
-
-    public function previewFile(int $program, int $file)
-    {
-        $teacher = $this->identity('teacher');
-        $store = new LearningStore(db_connect());
-        $source = new LearningPrograms($store);
-        $source->program($teacher,$program);
-        return $this->downloadResponse((new LearningResources($store))->file((int) $source->version($program)['id'],$file,$teacher));
     }
 
     private function downloadResponse(array $file)

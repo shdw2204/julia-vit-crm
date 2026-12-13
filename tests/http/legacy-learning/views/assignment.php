@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="<?= base_url('assets/css/progress.css') ?>">
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
-<?php $path = "teacher/learning/program/$id"; ?>
+<?php $path = "teacher/fixtures/program/$id"; ?>
 <section class="panel progress-screen" data-drawer-page="Назначить учебный план" data-back="<?= esc(site_url('teacher/learning/plans'), 'attr') ?>">
     <h2><?= esc($published['title']) ?></h2>
     <p class="muted">Опубликованная версия <?= (int) $published['number'] ?></p>

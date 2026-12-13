@@ -39,7 +39,7 @@ routes = [
         'calendar', 'calendar/create', 'calendar/create?type=block', 'calendar/settings',
         'students', 'students/10', 'students/10/edit', 'students/create',
         'preparations', 'preparations/create', 'preparations/11', 'groups', 'groups/create', 'groups?q=NoSuchGroup',
-        'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
+        'learning/plans?student=10', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'finance/tariffs', 'finance/corrections', 'homework', 'homework/create',
         'progress', 'progress/create', 'feedback', 'feedback/create', 'analytics', 'accounts'
     )] + [group, group+'/edit', plan.replace('student/', 'teacher/', 1),
@@ -69,7 +69,6 @@ extra.extend('settings/' + key for key in ('branding','registration','security',
 extra.extend(['teacher/analytics/finance','teacher/analytics/progress','teacher/analytics/preparation/11',
               'teacher/progress/student/10','teacher/homework?status=draft','notifications?filter=hidden'])
 for source, pattern in [
-        ('teacher/learning', r'teacher/learning/program/\d+'),
         ('teacher/accounts', r'teacher/accounts/\d+/sessions'),
         ('teacher/homework', r'teacher/homework/\d+'),
 
@@ -81,36 +80,6 @@ for source, pattern in [
         for child in re.findall(pattern + r'/(?:edit|assign|work/\d+)', request(teacher, match[0])[0]):
             if child not in extra:
                 extra.append(child)
-# A draft with a real three-level hierarchy, independent of published assignments.
-def value(markup, name):
-    return re.search(r'name="' + name + r'"[^>]*value="([^"]+)"', markup)[1]
-
-library = request(teacher,'teacher/learning')[0]
-_, redirect = post(teacher,'teacher/learning/create',library,{
-    'request_key':value(library,'request_key'),'title':'Химия · Подготовка к ЕГЭ',
-    'description':'','exam_year':'2027','duration_hours':'40','difficulty':'basic','curriculum':'1:1'})
-draft = redirect['Location'].removeprefix(root)
-assert re.fullmatch(r'teacher/learning/program/\d+',draft), draft
-def add_topic(title, position, goal='', parent=''):
-    markup = request(teacher,draft)[0]
-    post(teacher,draft+'/node',markup,{'version_id':value(markup,'version_id'),
-         'revision':value(markup,'revision'),'title':title,'position':str(position),
-         'parent_key':parent,'duration_minutes':'30','active':'1','goal':goal,
-         'description':'','expected':'','material_url':''})
-    after = request(teacher,draft)[0]
-    assert title in after, title
-    match = re.search(r'value="([a-f0-9]{32})">(?:Раздел|Тема) «'+re.escape(title)+'»',after)
-    return match[1] if match else ''
-general = add_topic('Общая химия',10)
-atom = add_topic('Строение атома',10,'Описать состав атома',general)
-add_topic('Изотопы',10,'Определить число нейтронов',atom)
-add_topic('Электронные оболочки',20,'Составить конфигурацию',atom)
-add_topic('Химическая связь',20,'Сравнить типы связи',general)
-organic = add_topic('Органическая химия',20)
-add_topic('Углеводороды',10,'Различать классы',organic)
-assert general and atom and organic
-extra.append(draft)
-
 sizes = [(360,800), (390,844), (768,1024), (1280,800), (1920,1080)]
 index = ['<!doctype html><meta charset="utf-8"><title>Julia Vit · CRM</title>',
          '<style>body{background:#f9f8ff;color:#27232f;font:16px system-ui;margin:3%}'
@@ -347,6 +316,9 @@ with sync_playwright() as pw:
             assert response.status == (404 if path == 'missing-page' else 200) and page.url == root + path, (role, path, response.status)
             if client:
                 assert page.locator('html.enhanced').count()
+                assert not page.locator('a[href*="/learning/program/"],form[action*="/learning/program/"],form[action$="/learning/create"],form[action$="/upgrade"],[data-program-desk]').count(), path
+                if '/learning' in path:
+                    assert not page.get_by_text(re.compile('Библиотека программ|Программы и шаблоны|Назначить эту программу|Учебные программы|Создать программу')).count(), path
             if not path:
                 contrast = page.evaluate("""() => {
                     function luminance(color) {
@@ -418,7 +390,7 @@ with sync_playwright() as pw:
                     capture('agenda')
                     page.locator('[data-mode=week]').click()
                 editor = page.locator('dialog.workspace-editor[open]')
-                trigger = page.locator('button.drawer-trigger:visible').first if path == 'teacher/learning' else page.locator('[data-drawer-link]:visible, button.drawer-trigger:visible').first
+                trigger = page.locator('[data-drawer-link]:visible, button.drawer-trigger:visible').first
                 if editor.count() or trigger.count():
                     opened_here = not editor.count()
                     if opened_here:
@@ -466,35 +438,6 @@ with sync_playwright() as pw:
                 editor.locator('.drawer-server-error:visible').wait_for()
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
-            if path == draft:
-                page.set_viewport_size(dict(width=1280,height=800))
-                desk = page.locator('[data-program-desk]')
-                assert desk.locator('[data-node]:visible').count() == 7
-                page.set_viewport_size(dict(width=390,height=844))
-                desk.locator('[data-part-picker]').select_option(organic)
-                assert desk.locator('[data-node]:visible').count() == 2
-                page.locator('.program-menu-button').click()
-                assert page.locator('#program-actions').is_visible()
-                page.set_viewport_size(dict(width=1280,height=800))
-                desk.locator('[data-part]').nth(1).click()
-                assert desk.locator('[data-node]:visible').count() == 5
-                desk.locator('[data-find-node]').fill('нейтрон')
-                assert desk.locator('[data-node]:visible').count() == 3
-                desk.locator('[data-find-node]').fill('')
-                desk.locator('[data-mark-all]').check()
-                assert desk.locator('[data-mark]:checked').count() == 5
-                desk.locator('[data-mark-all]').uncheck()
-                desk.get_by_text('Изотопы',exact=True).click()
-                desk.locator('.cell-input input').fill('Изотопы атомов')
-                desk.locator('.cell-input input').press('Enter')
-                desk.get_by_text('Изотопы атомов',exact=True).wait_for()
-                assert desk.locator('[data-node]:visible').count() == 5
-                grip = desk.locator('[data-level="3"] [data-grip]').first
-                grip.drag_to(desk.locator('[data-level="3"]').last)
-                page.wait_for_function("""() => document.querySelector('[data-level="3"] [data-value=title]').textContent === 'Электронные оболочки'""")
-                assert desk.locator('[data-node]:visible').count() == 5
-                desk.locator('[data-level="3"] [data-grip]').first.press('ArrowDown')
-                page.wait_for_function("""() => document.querySelector('[data-level="3"] [data-value=title]').textContent === 'Изотопы атомов'""")
             if role == 'learner' and path == plan:
                 page.locator('details[data-plan-topics] > summary').click()
                 table = page.get_by_role('table', name='Темы учебного плана')
@@ -528,6 +471,16 @@ with sync_playwright() as pw:
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
         if role == 'teacher':
+            page.set_viewport_size(dict(width=1920,height=917))
+            page.goto(root+'teacher/calendar')
+            page.locator('.sidebar a[href$="/teacher/learning"]').click()
+            page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
+            assert page.locator('.lesson-sheet-scroll').is_visible()
+            assert not page.locator('a[href*="/learning/program/"],form[action$="/upgrade"]').count()
+            page.screenshot(path=out/'plan-menu.png',animations='disabled')
+            for removed in ['teacher/learning/program/1','teacher/learning/program/1/assign','teacher/fixtures','teacher/learning/create']:
+                assert context.request.get(root+removed, max_redirects=0).status == 404, removed
+            print('OK: menu opened lesson table, no program links or retired pages',flush=True)
             page.goto(root+'teacher/students/10')
             note = page.get_by_role('button', name='Добавить заметку', exact=True)
             note.click()
@@ -743,7 +696,6 @@ picks = [
     ('teacher', 'teacher/homework', 'drawer', 1280, 'Новое домашнее задание поверх списка'),
     ('teacher', 'teacher/homework/create', 'validation', 390, 'Ошибка валидации'),
     ('teacher', 'teacher/homework/create', 'confirmation', 768, 'Подтверждение закрытия без сохранения'),
-    ('teacher', 'teacher/learning', 'drawer', 1280, 'Новая программа'),
     ('teacher', 'teacher/finance/payments', 'drawer', 390, 'Ручное поступление'),
     ('teacher', 'teacher/finance/packages', 'drawer', 1280, 'Продажа пакета'),
     ('teacher', 'teacher/analytics', 'page', 1280, 'Аналитика'),

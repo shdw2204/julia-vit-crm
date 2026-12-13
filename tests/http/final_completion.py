@@ -363,13 +363,13 @@ def save_to(client, path, values):
     return headers['Location'].removeprefix(root)
 
 
-program = save_to(teacher, 'teacher/learning/create', {
+program = save_to(teacher, 'teacher/fixtures/create', {
     'title':'Synthetic audit program','description':'Audit syllabus','exam_year':'2027',
     'duration_hours':'2','difficulty':'basic','curriculum':'1:1',
-    'request_key':field(request(teacher,'teacher/learning')[0], 'request_key'),
+    'request_key':field(request(teacher,'teacher/fixtures')[0], 'request_key'),
 })
 # The form key need only be unique and originate in this session.
-assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), program
+assert re.fullmatch(r'teacher/fixtures/program/[0-9]+',program), program
 page, _ = request(teacher,program)
 versions = lambda body: {name:field(body,name) for name in ('version_id','revision')}
 node = {'position':'10','description':'Topic content','goal':'Understand the topic',

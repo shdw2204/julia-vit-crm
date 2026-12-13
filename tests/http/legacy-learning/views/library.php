@@ -9,7 +9,7 @@
     <p><a href="<?= site_url('teacher/learning/plans') ?>">Назначения и прохождение</a></p>
 <section class="panel progress-screen" data-editor="Создать программу">
     <h2>Создать программу</h2>
-    <form method="post" class="progress-form" action="<?= site_url('teacher/learning/create') ?>">
+    <form method="post" class="progress-form" action="<?= site_url('teacher/fixtures/create') ?>">
         <?= csrf_field() ?><input name="request_key" type="hidden" value="<?= bin2hex(random_bytes(16)) ?>">
         <?= view('learning/metadata',['data'=>[],'choices'=>$choices]) ?>
         <button class="button primary" type="submit">Создать черновик</button>
@@ -22,11 +22,11 @@
     <?php foreach ($rows as $row): ?>
         <article class="card">
             <?= view('layouts/icon',['symbol'=>'learning']) ?>
-            <h3><a href="<?= site_url('teacher/learning/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
+            <h3><a href="<?= site_url('teacher/fixtures/program/' . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></h3>
             <p><?= esc($row['subject'] . ' · ' . $row['direction']) ?> · версия <?= (int) $row['number'] ?>
                 · <?= $row['archived_at'] !== null ? 'Архив' : ($row['published_at'] === null ? 'Черновик' : 'Опубликована') ?></p>
             <?php if ($row['archived_at'] === null && $row['published_at'] !== null): ?>
-                <a data-drawer-link class="small-link" href="<?= site_url('teacher/learning/program/' . (int) $row['id'] . '/assign') ?>">Назначить план</a>
+                <a data-drawer-link class="small-link" href="<?= site_url('teacher/fixtures/program/' . (int) $row['id'] . '/assign') ?>">Назначить план</a>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

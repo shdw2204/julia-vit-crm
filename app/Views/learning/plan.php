@@ -68,9 +68,8 @@ $collect();
                 <?php foreach ($otherPlans as $choice): ?>
                     <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
                 <?php endforeach; ?>
-                <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
+                <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
                 <?php if ($plan['archived_at'] === null): ?>
-                    <a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a>
                     <a data-drawer-link href="<?= site_url($path . '/generate') ?>?mode=recalculate">Пересчитать занятия</a>
                 <?php endif; ?>
             </div>
@@ -119,10 +118,6 @@ $collect();
         </div>
         <nav class="tabs" aria-label="Учебные планы">
             <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
-            <?php if ($teacher): ?>
-                <a href="<?= site_url('teacher/learning') ?>">Программы и шаблоны</a>
-                <?php if ($plan['archived_at'] === null): ?><a data-drawer-link href="<?= site_url('teacher/learning/program/' . (int) $plan['program_id'] . '/assign') ?>">Назначить эту программу</a><?php endif; ?>
-            <?php endif; ?>
         </nav>
     </div>
     <dl class="plan-summary" aria-label="Сводка плана">
@@ -145,7 +140,7 @@ $collect();
         <?php if ($teacher): ?><p>Часовой пояс <?= esc($zone->getName()) ?></p><?php endif; ?>
         <?php if ($plan['description'] !== ''): ?><p><?= esc($plan['description']) ?></p><?php endif; ?>
         <?php if ($teacher): ?>
-            <details><summary>Изменить даты программы</summary>
+            <details><summary>Изменить даты плана</summary>
                 <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
                     <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
                     <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
@@ -153,16 +148,6 @@ $collect();
                     <button class="button secondary" type="submit">Сохранить сроки</button>
                 </form>
             </details>
-            <?php if ($next !== null && $plan['archived_at'] === null && (int) $next['number'] > (int) $plan['number']): ?>
-                <details><summary>Обновить назначенный план до версии <?= (int) $next['number'] ?></summary>
-                    <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
-                    <form data-drawer-form="Обновить версию плана" method="post" action="<?= site_url("$path/upgrade") ?>">
-                        <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
-                        <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
-                        <button class="button primary" type="submit">Подтвердить обновление</button>
-                    </form>
-                </details>
-            <?php endif; ?>
         <?php endif; ?>
     </details>
 <?php endif; ?>
@@ -174,7 +159,7 @@ $collect();
         <label>Статус <select data-plan-status><option value="">Все</option>
             <?php foreach (LearningAssignments::STATES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>"><?= esc($label) ?></option><?php endforeach; ?>
         </select></label>
-        <label>Порядок <select data-plan-sort><option value="">По программе</option><option value="due">По сроку</option><option value="name">По названию</option></select></label>
+        <label>Порядок <select data-plan-sort><option value="">По плану</option><option value="due">По сроку</option><option value="name">По названию</option></select></label>
     </div>
     <div class="plan-table-scroll">
         <table aria-label="Темы учебного плана">
@@ -224,7 +209,7 @@ $collect();
         <?php if ($events === []): ?><p>Изменений пока нет.</p><?php endif; ?>
         <ul><?php foreach ($events as $event): ?>
             <?php $after = json_decode($event['after_state'],true);
-            $actions = ['assigned'=>'Назначена программа','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
+            $actions = ['assigned'=>'Назначен учебный план','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
                 'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
             ?>
             <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>

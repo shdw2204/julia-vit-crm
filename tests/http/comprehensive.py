@@ -88,8 +88,8 @@ _, headers = post(teacher,'teacher/preparations/create',form,{'student_id':stude
     'direction_id':'1','exam_year':'2027','format':'individual'})
 prep = headers['Location'].removeprefix(root)
 assert re.fullmatch(r'teacher/preparations/[0-9]+',prep),prep
-library, _ = request(teacher,'teacher/learning')
-program = re.search(re.escape(root)+r'(teacher/learning/program/[0-9]+)">Программа подготовки по химии</a>',library)[1]
+library, _ = request(teacher,'teacher/fixtures')
+program = re.search(re.escape(root)+r'(teacher/fixtures/program/[0-9]+)">Программа подготовки по химии</a>',library)[1]
 form, _ = request(teacher,program)
 _, headers = post(teacher,program+'/assign',form,{'target_type':'preparation','preparation_id':prep.rsplit('/',1)[1]})
 plan = headers['Location'].removeprefix(root)
