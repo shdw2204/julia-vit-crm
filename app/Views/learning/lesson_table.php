@@ -66,6 +66,14 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                         <span class="sheet-header-cell">
                             <span><?= esc($label) ?></span>
                             <?php if ($teacher && $label === 'Дата'): $sheetSelect('date', true); endif; ?>
+                            <?php if ($teacher && in_array($label, ['Тип','Раздел'], true)): ?>
+                                <label class="sheet-header-select" title="Фильтр · <?= $label ?>">
+                                    <?= view('layouts/icon', ['symbol'=>'filter']) ?>
+                                    <select data-sheet-column="<?= $label === 'Тип' ? 3 : 4 ?>" aria-label="Фильтр · <?= $label ?>">
+                                        <option value="">Все</option>
+                                    </select>
+                                </label>
+                            <?php endif; ?>
                             <?php if ($teacher && $label === 'Статус'): $sheetSelect('status', true); endif; ?>
                         </span>
                     </th>
@@ -91,7 +99,9 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                         <?= esc($teacher ? $start->format('H:i') : $start->format('H:i') . '–' . $end->format('H:i')) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'clock']) : '' ?>
                     </a></td>
                     <td><?= $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое' ?></td>
-                    <td><?= esc(($topic['section_title'] ?? '') ?: '—') ?></td>
+                    <td><?php if ($editable): ?><a class="sheet-slot-link" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><?php endif; ?>
+                        <?= esc(($topic['section_title'] ?? '') ?: 'Без раздела') ?>
+                        <?php if ($editable): ?><?= view('layouts/icon', ['symbol'=>'chevron']) ?></a><?php endif; ?></td>
                     <td>
                         <?php if ($allocated !== []): ?>
                             <?php foreach ($allocated as $part): ?>

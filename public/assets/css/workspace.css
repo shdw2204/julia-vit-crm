@@ -1009,3 +1009,24 @@ html:not([data-theme=dark]) .reference-shell { --bg:#f9f8ff; --subtle:#f6f5fa; }
 .sheet-comment summary:hover { background:var(--subtle); }
 .reference-shell .lesson-sheet-scroll .sheet-row-edit svg { stroke-width:4; }
 .reference-shell .lesson-sheet-tools .button:hover { background:var(--subtle); }
+.reference-shell .lesson-sheet { margin-top:25px; gap:13px; }
+.reference-shell .lesson-sheet-scroll thead th { height:49px; }
+.reference-shell .lesson-sheet-scroll tbody th { background:inherit; }
+.reference-shell .sheet-col-number { width:63px; }
+.reference-shell .sheet-col-type { width:133px; }
+.reference-shell .sheet-col-topic { width:29.95%; }
+.reference-shell .sheet-col-status { width:168px; }
+.reference-shell .lesson-sheet-scroll td:is(:nth-child(2),:nth-child(3)) { font-size:12px; }
+.reference-shell .lesson-sheet-scroll td:nth-child(5) { padding-inline:12px; }
+.reference-shell .lesson-sheet-scroll td:last-child > a:first-child { display:flex; justify-content:space-between; align-items:center; gap:3px; }
+.reference-shell .lesson-sheet-scroll td:last-child > a:first-child svg { margin-inline-end:6px; }
+.reference-shell .lesson-sheet-tools .sheet-export { min-width:112px; }
+.reference-shell .reference-plan-select strong { color:var(--text); font-weight:600; }
+.reference-shell .reference-plan-select small { color:var(--muted); font-weight:400; }
+.reference-plan-period dl { gap:14px 9px; }
+.reference-plan-overview .reference-plan-period { padding:12px 16px; }
+.reference-plan-period dd { margin-top:2px; font-size:13px; font-weight:600; }
+.reference-plan-overview p { font-size:12px; }
+@media(min-width:1450px) {
+    .reference-plan-overview { grid-template-columns:31.3fr 30fr 38.7fr; }
+}

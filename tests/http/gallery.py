@@ -469,6 +469,9 @@ with sync_playwright() as pw:
             sheet.locator('[data-lesson-select-all]').check()
             assert sheet.locator('[data-lesson-row] input:checked').count() == 2
             assert sheet.locator('[data-edit-selected]').is_disabled()
+            sheet.locator('[data-sheet-column="3"]').select_option(label='Индивидуальное')
+            sheet.locator('[data-sheet-column="4"]').select_option(label='Без раздела')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2
             sheet.locator('[data-lesson-filter]').select_option('scheduled')
             sheet.locator('[data-lesson-row]').first.get_by_role('checkbox').uncheck()
             sheet.locator('[data-edit-selected]').click()
@@ -478,6 +481,7 @@ with sync_playwright() as pw:
             sheet.locator('[data-lesson-row]').first.locator('.sheet-comment summary', has_text='Пример изменения порядка').wait_for()
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
             assert sheet.locator('[data-lesson-filter]').input_value() == 'scheduled'
+            assert sheet.locator('[data-sheet-column="4"]').input_value() == 'Без раздела'
             sheet.locator('[data-lesson-select-all]').check()
             sheet.get_by_role('button', name='Исключить выбранные занятия', exact=True).click()
             editor.get_by_role('button', name='Исключить', exact=True).click()

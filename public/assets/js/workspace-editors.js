@@ -103,7 +103,7 @@
         return section.querySelector(':scope > summary')?.textContent.trim() || '';
     }
 
-    const sheetFilters = '[data-lesson-search], [data-lesson-filter], [data-lesson-sort]';
+    const sheetFilters = '[data-lesson-search], [data-lesson-filter], [data-lesson-sort], [data-sheet-column]';
     const scrollAreas = '.table-card, .settings-nav, .calendar-scroll, .calendar-week, .month-viewport, .plan-table-scroll';
 
     function rememberPage() {
@@ -146,7 +146,9 @@
             }
         });
         [...result.main.querySelectorAll(sheetFilters)].forEach((field, index) => {
-            if (state.sheet[index] !== undefined) field.value = state.sheet[index];
+            if (state.sheet[index] === undefined) return;
+            if (field.hasAttribute('data-sheet-column')) field.dataset.restore = state.sheet[index];
+            else field.value = state.sheet[index];
         });
         beforeReplace();
         workspace.replaceChildren(...result.main.childNodes);

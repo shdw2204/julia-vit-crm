@@ -62,6 +62,7 @@ jobs:
           CRM_CI_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           CRM_CI_DB_PORT: ${{ job.services.mysql.ports['3306'] }}
           CRM_CI_REPORT_DIR: ${{ runner.temp }}/crm-ci-report
+          REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash tests/audit/ci.sh
       - name: Upload sanitized test log
         if: failure()

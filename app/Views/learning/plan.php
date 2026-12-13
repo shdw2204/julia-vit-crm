@@ -31,7 +31,7 @@ $collect();
     $total = count($lessonRows);
     $classShare = $total ? (int) round($confirmed * 100 / $total) : 0;
     $groups = count(array_filter($lessonRows, static fn (array $row): bool => $row['group_id'] !== null));
-    $formatDate = static fn (?string $value): string => $value ? (new DateTimeImmutable($value))->format('d.m.Y') : '—';
+    $formatDate = static fn (?string $value, string $pattern = 'd.m.Y'): string => $value ? (new DateTimeImmutable($value))->format($pattern) : '—';
     $slots = [];
     foreach ($lessonRows as $lesson) {
         $local = Schedule::fromUtc($lesson['starts_at'], $zone);
@@ -40,7 +40,7 @@ $collect();
     $schedule = [];
     $days = [1=>'Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
     foreach ($slots as $time=>$weekdays) {
-        $schedule[] = implode(', ', array_intersect_key($days, $weekdays)) . ' ' . $time;
+        $schedule[] = implode(', ', array_map(static fn ($day) => $day . ' ' . $time, array_intersect_key($days, $weekdays)));
     }
     $prepOptions = [];
     foreach ($otherPlans as $choice) {
@@ -82,7 +82,7 @@ $collect();
     <div class="reference-plan-overview" aria-label="Сводка плана">
         <article class="reference-plan-period">
             <dl>
-                <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></dd></div>
+                <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'], 'd.m.y')) ?> — <?= esc($formatDate($plan['target_date'], 'd.m.y')) ?></dd></div>
                 <div><dt>Дни и время</dt><dd title="<?= esc(implode(' · ', $schedule) . ' ' . $zone->getName(),'attr') ?>"><?= esc($schedule[0] ?? '—') ?><?= count($schedule)>1 ? ' +' . (count($schedule)-1) : '' ?></dd></div>
                 <div><dt>Занятий в плане</dt><dd><?= $total ?></dd></div>
                 <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd></div>

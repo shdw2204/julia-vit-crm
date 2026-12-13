@@ -81,3 +81,18 @@ def capture_references(browser, out):
             page.screenshot(path=out / f'{stem}.png', animations='disabled')
         context.close()
     (out / 'reference-geometry.json').write_text(json.dumps(captures, indent=2), encoding='utf-8')
+    from reference_gallery import gallery
+    gallery(out)
+    review = browser.new_page()
+    review.goto((out / 'index.html').resolve().as_uri())
+    sections = review.locator('section')
+    assert sections.count() == 2
+    for section, width in zip(sections.all(), [1919, 1920]):
+        buttons = section.locator('button')
+        assert buttons.count() == 4
+        for button in buttons.all():
+            button.click()
+            assert section.locator('img:visible').evaluate(
+                '(im) => [im.naturalWidth, im.naturalHeight]'
+            ) == [width, 917]
+    review.close()

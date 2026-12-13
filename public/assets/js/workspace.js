@@ -123,6 +123,14 @@ function enhanceWorkspace() {
         const edit = sheet.querySelector('[data-edit-selected]');
         const empty = sheet.querySelector('[data-lesson-empty]');
         const rows = [...sheet.querySelectorAll('[data-lesson-row]')];
+        const facets = [...sheet.querySelectorAll('[data-sheet-column]')];
+        const cellValue = (row, field) => row.cells[Number(field.dataset.sheetColumn)].textContent.trim();
+        for (const field of facets) {
+            const values = new Set(rows.map(row => cellValue(row, field)));
+            for (const value of values) field.add(new Option(value, value));
+            if (values.has(field.dataset.restore)) field.value = field.dataset.restore;
+            field.addEventListener('change', updateRows);
+        }
         const checkbox = row => row.querySelector('input[type="checkbox"]');
         const selected = () => rows.filter(row => checkbox(row)?.checked);
         function updateSelection() {
@@ -142,6 +150,7 @@ function enhanceWorkspace() {
             });
             for (const row of ordered) {
                 row.hidden = !row.textContent.toLocaleLowerCase('ru').includes(query)
+                    || facets.some(field => field.value && cellValue(row, field) !== field.value)
                     || (status.value !== '' && row.dataset.status !== status.value);
                 if (row.hidden && checkbox(row)) checkbox(row).checked = false;
                 empty.before(row);
