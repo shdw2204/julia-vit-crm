@@ -7,8 +7,10 @@ $teacher = session('user_role') === 'teacher';
 $next = count($notifications) > 0 ? end($notifications)['id'] : null;
 ?>
 <section class="card">
+    <div class="module-head">
     <h2><?= $teacher ? 'Уведомления преподавателя' : 'Мои уведомления' ?></h2>
     <p><a href="<?= site_url('notifications/settings') ?>">Настройки уведомлений</a></p>
+    </div>
     <form class="progress-filters" method="get" action="<?= site_url('notifications') ?>">
         <label>Категория
             <select name="category">
@@ -33,7 +35,7 @@ $next = count($notifications) > 0 ? end($notifications)['id'] : null;
             <button type="submit">Отметить все прочитанными</button>
         </form>
     <?php endif; ?>
-    <?php if ($notifications === []): ?><p>Здесь пока нет уведомлений.</p><?php endif; ?>
+    <?php if ($notifications === []): ?><p class="module-empty">Здесь пока нет уведомлений.</p><?php endif; ?>
     <?php foreach ($notifications as $row): ?>
         <?php
         $link = NotificationStore::link($row, $teacher);

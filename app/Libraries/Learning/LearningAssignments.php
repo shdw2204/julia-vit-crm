@@ -133,8 +133,9 @@ final class LearningAssignments
                         || $row['status'] !== 'active' || $row['student_status'] !== 'active') {
                         throw new DomainException('В группе есть чужая, закрытая или несовместимая подготовка. Назначение не создано.');
                     }
-                    if ($db->table('learning_assignments')->where(['program_id'=>$program,'preparation_id'=>$row['id']])->countAllResults()) {
-                        throw new DomainException('У одного из участников уже есть назначение этой программы.');
+                    if ($db->query('SELECT a.id FROM learning_assignments a JOIN learning_programs pr ON pr.id=a.program_id
+                        WHERE a.preparation_id=? AND pr.archived_at IS NULL LIMIT 1 FOR UPDATE',[$row['id']])->getRowArray()) {
+                        throw new DomainException('У одного из участников уже есть действующий план для этой подготовки.');
                     }
                 }
                 $batch = $this->store->insert('learning_groups',['program_id'=>$program,'group_id'=>$id,'created_at'=>$this->store->now()]);

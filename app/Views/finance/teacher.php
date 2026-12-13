@@ -8,11 +8,29 @@ require __DIR__ . '/form_helpers.php';
 <link rel="stylesheet" href="<?= base_url('assets/css/finance.css') ?>">
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
+<?php if (in_array($tab,['payments','overview','journal'],true)): ?>
+    <div class="receipt-action">
+            <?php $openForm('draft', $tab); ?>
+            <div class="form-grid">
+                <label class="span-2">Ученик
+                    <select name="student_id" required><option value="">Выберите ученика</option>
+                        <?php foreach ($students as $student): ?>
+                            <option value="<?= (int) $student['id'] ?>"<?= $suggestedStudent === (int)$student['id'] ? ' selected' : '' ?>><?= esc($student['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
+                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
+            </div>
+            <button type="submit" class="button primary">Создать черновик</button></form>
+    </div>
+<?php endif; ?>
 <?= $this->include('finance/navigation') ?>
+<?php if ($tab === 'overview'): ?><?= $this->include('finance/trend') ?><?php endif; ?>
 <p class="muted">Часовой пояс дат финансового учёта <?= esc($financeZone->getName()) ?></p>
 
 <?php if ($tab === 'overview'): ?>
-    <div class="finance-grid">
+    <dl class="plan-summary" aria-label="Финансовая сводка">
         <?php foreach ([
             'Получено средств' => Money::label($totals['received']),
             'Заработано за занятия' => Money::label($totals['earned']),
@@ -21,21 +39,11 @@ require __DIR__ . '/form_helpers.php';
             'Стоимость оставшихся занятий' => Money::label($totals['remaining_cents']),
             'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
         ] as $label => $value): ?>
-            <article class="panel finance-tile"><span><?= esc($label) ?></span><strong><?= esc((string) $value) ?></strong></article>
+            <div><dt><?= esc($label) ?></dt><dd><?= esc((string) $value) ?></dd></div>
         <?php endforeach; ?>
-    </div>
-    <?php if (min($totals['received'],$totals['earned']) >= 0 && max($totals['received'],$totals['earned']) > 0): ?>
-        <section class="panel cash-chart">
-            <h2>Поступления и проведённые занятия</h2>
-            <?php foreach (['received'=>'Получено','earned'=>'Заработано'] as $key=>$label): ?>
-                <label><?= $label ?> · <?= esc(Money::label($totals[$key])) ?>
-                    <progress value="<?= (int) $totals[$key] ?>" max="<?= (int) max($totals['received'],$totals['earned']) ?>"></progress>
-                </label>
-            <?php endforeach; ?>
-        </section>
-    <?php endif; ?>
-    <section class="panel finance-panel">
-        <h2>Проверка целостности</h2>
+    </dl>
+    <details class="panel finance-panel details-panel">
+        <summary>Проверка целостности</summary>
         <?php if ($check === null): ?>
             <p>Результаты сверки пока отсутствуют.</p>
         <?php else: ?>
@@ -47,26 +55,11 @@ require __DIR__ . '/form_helpers.php';
                 <pre><?= esc(json_encode($check['issues'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) ?></pre>
             <?php endif; ?>
         <?php endif; ?>
-    </section>
+    </details>
 <?php elseif (in_array($tab, ['payments', 'unallocated'], true)): ?>
     <?php if ($tab === 'payments'): ?>
         <p class="muted">Здесь регистрируют поступления вручную. Тестовые оплаты Robokassa подтверждает платёжная система.</p>
-        <details class="panel finance-panel" open>
-            <summary>Зарегистрировать поступление</summary>
-            <?php $openForm('draft', $tab); ?>
-            <div class="form-grid">
-                <label class="span-2">Ученик
-                    <select name="student_id" required><option value="">Выберите ученика</option>
-                        <?php foreach ($students as $student): ?>
-                            <option value="<?= (int) $student['id'] ?>"><?= esc($student['full_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
-                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
-            </div>
-            <button type="submit" class="button primary">Создать черновик</button></form>
-        </details>
+
     <?php endif; ?>
     <?php $more = count($payments) > 50; if ($more) { array_pop($payments); } ?>
     <div class="table-card finance-table">

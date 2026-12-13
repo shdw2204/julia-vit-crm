@@ -3,8 +3,12 @@
 <div class="settings-layout">
     <nav class="settings-nav panel" aria-label="Подразделы настроек">
     <?php foreach ($sections as $key=>$name): ?>
+        <?php if ($key === 'profile' || $key === 'branding'): ?>
+            <strong class="rail-title"><?= $key === 'profile' ? 'Личные' : 'Установка' ?></strong>
+        <?php endif; ?>
         <a <?= $key === $section ? 'aria-current="page"' : '' ?> class="button secondary"  href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
     <?php endforeach; ?>
+    <strong class="rail-title">Предпочтения</strong>
     <a class="button secondary" href="<?= site_url('notifications/settings') ?>">Уведомления</a>
     <a class="button secondary" href="<?= site_url('profile/timezone') ?>">Часовые пояса</a>
     </nav>

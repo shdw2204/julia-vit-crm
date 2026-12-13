@@ -11,12 +11,14 @@ $students = array_column($options['preparations'], 'full_name', 'student_id');
 $percent = static fn ($value): string => number_format((float) $value, 1, ',', '') . '%';
 ?>
 <section class="panel progress-screen">
+    <div class="module-head">
     <h2><?= $teacher ? ($name === null ? 'Журнал успеваемости' : 'Успеваемость · ' . esc($name)) : 'Моя успеваемость' ?></h2>
     <?php if ($teacher): ?>
         <p><a data-drawer-link class="button primary" href="<?= esc(site_url('teacher/progress/create')
             . ($filters['preparation'] ? '?preparation=' . $filters['preparation'] : ''), 'attr') ?>">Добавить результат</a>
         <?php if ($student !== null): ?><a href="<?= site_url('teacher/progress') ?>">Общий журнал</a><?php endif; ?></p>
     <?php endif; ?>
+    </div>
     <?php if ($error !== null): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <details open class="filter-drawer"><summary>Фильтры</summary>
     <form class="progress-filters" method="get" action="<?= site_url($base) ?>">

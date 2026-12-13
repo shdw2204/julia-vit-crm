@@ -9,76 +9,185 @@ use App\Libraries\Learning\LearningAssignments;
 $path = "$role/learning/plan/" . (int) $plan['id'];
 $percent = static fn (array $n): string => $n['total'] === 0 ? 'Пока нет данных' : number_format($n['done'] * 100 / $n['total'],1,',','') . '%';
 $topicPath = static fn (array $node): string => site_url($path . '/topic/' . $node['node_key']);
-$current = $upcoming = [];
-$render = static function (string $parent = '') use (&$render,$tree,$topicPath,$service,$today,$percent,$zone,&$current,&$upcoming): void {
-    if (empty($tree[$parent])) { return; }
-    echo '<ul>';
-    foreach ($tree[$parent] as $node):
-        if (! $node['effective']) { continue; }
+$rows = $current = $upcoming = [];
+$collect = static function (string $parent = '', string $section = '') use (&$collect, &$rows, &$current, &$upcoming, $tree): void {
+    foreach ($tree[$parent] ?? [] as $node) {
+        if (! $node['effective']) {
+            continue;
+        }
         $status = $node['status'] ?? 'pending';
         if ((int) $node['depth'] > 1) {
             if ($status === 'in_progress') { $current[] = $node; }
             if ($status === 'pending') { $upcoming[] = $node; }
         }
-        ?>
-        <li>
-            <a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a> · <?= esc(LearningAssignments::STATES[$status]) ?>
-            <?php if ($node['priority'] === 'high'): ?> · Высокий приоритет<?php endif; ?>
-            <?php if ($node['due_date'] !== null): ?>
-                · срок <?= esc($node['due_date']) ?>
-                <?php if ($node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?> · Просрочено<?php endif; ?>
-            <?php endif; ?>
-            <?php if ($node['completed_at'] !== null): ?>
-                · завершено <?= esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?>
-            <?php endif; ?>
-            <?php if ((int) $node['depth'] === 1): ?>
-                · <?= esc($percent($service->analytics($tree,$today,$node['node_key'],$zone))) ?> тем завершено
-            <?php endif; ?>
-            <?php $render($node['node_key']); ?>
-        </li>
-    <?php endforeach;
-    echo '</ul>';
+        $rows[] = $node + ['section_title'=>$section];
+        $collect($node['node_key'], (int) $node['depth'] === 1 ? $node['title'] : $section);
+    }
 };
+$collect();
 ?>
-<section class="panel progress-screen">
-    <p><a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a></p>
-    <h2><?= esc($plan['title']) ?></h2>
-    <p><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>версия <?= (int) $plan['number'] ?>
-        <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
-    <p class="progress-note"><?= esc($plan['description']) ?></p>
-    <p>Начало <?= esc($plan['start_date'] ?? '—') ?> · цель <?= esc($plan['target_date'] ?? '—') ?>
-        <?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?>
-        · <?= esc($zone->getName()) ?></p>
+<?php if ($teacher):
+    $confirmed = count(array_filter($lessonRows, static fn (array $row): bool => $row['status'] === 'confirmed'));
+    $total = count($lessonRows);
+    $classShare = $total ? (int) round($confirmed * 100 / $total) : 0;
+    $groups = count(array_filter($lessonRows, static fn (array $row): bool => $row['group_id'] !== null));
+    $formatDate = static fn (?string $value, string $pattern = 'd.m.Y'): string => $value ? (new DateTimeImmutable($value))->format($pattern) : '—';
+    $slots = [];
+    foreach ($lessonRows as $lesson) {
+        if (!$lesson['starts_at']) continue;
+        $local = Schedule::fromUtc($lesson['starts_at'], $zone);
+        $slots[$local->format('H:i')][(int) $local->format('N')] = true;
+    }
+    $schedule = [];
+    $days = [1=>'Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+    foreach ($slots as $time=>$weekdays) {
+        $schedule[] = implode(', ', array_map(static fn ($day) => $day . ' ' . $time, array_intersect_key($days, $weekdays)));
+    }
+    $prepOptions = [];
+    foreach ($otherPlans as $choice) {
+        $prepOptions[(int) $choice['preparation_id']] ??= $choice;
+    }
+?>
+<section class="reference-plan-context">
+    <div class="reference-plan-selectors">
+        <a class="reference-plan-select" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $plan['student_id'] ?>">
+            <span class="initial" aria-hidden="true"><?= esc(mb_substr($plan['full_name'],0,1)) ?></span>
+            <span><strong><?= esc($plan['full_name']) ?></strong><small>Планы ученика</small></span><span aria-hidden="true">⌄</span>
+        </a>
+        <details class="reference-plan-select">
+            <summary><span><strong><?= $plan['group_name'] === null ? 'Подготовка' : esc($plan['group_name']) ?></strong><small>Экзамен <?= (int) $plan['exam_year'] ?></small></span><span aria-hidden="true">⌄</span></summary>
+            <div class="reference-selector-options">
+                <?php foreach ($prepOptions as $prepId=>$choice): ?>
+                    <a href="<?= site_url('teacher/learning/plans') ?>?preparation=<?= $prepId ?>"><?= esc($choice['group_name'] ?? $choice['title']) ?></a>
+                <?php endforeach; ?>
+                <a href="<?= site_url('teacher/preparations/' . (int) $plan['preparation_id']) ?>">Открыть подготовку</a>
+            </div>
+        </details>
+        <details class="reference-plan-select">
+            <summary><span><strong><?= esc($plan['title']) ?></strong><small><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></small></span><span aria-hidden="true">⌄</span></summary>
+            <div class="reference-selector-options">
+                <?php foreach ($otherPlans as $choice): ?>
+                    <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
+                <?php endforeach; ?>
+                <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
+                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>">Создать план</a>
+                <?php if ($plan['archived_at'] === null): ?>
+                    <a data-drawer-link href="<?= site_url($path . '/generate') ?>?mode=recalculate">Пересчитать занятия</a>
+                <?php endif; ?>
+            </div>
+        </details>
+        <?php if ($plan['archived_at'] === null): ?>
+            <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url($path . '/generate') ?>"><?= view('layouts/icon', ['symbol'=>'calendar']) ?> Сгенерировать</a>
+        <?php endif; ?>
+    </div>
+    <div class="reference-plan-overview" aria-label="Сводка плана">
+        <article class="reference-plan-period">
+            <dl>
+                <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'], 'd.m.y')) ?> — <?= esc($formatDate($plan['target_date'], 'd.m.y')) ?></dd></div>
+                <div><dt>Дни и время</dt><dd title="<?= esc(implode(' · ', $schedule) . ' ' . $zone->getName(),'attr') ?>"><?= esc($schedule[0] ?? '—') ?><?= count($schedule)>1 ? ' +' . (count($schedule)-1) : '' ?></dd></div>
+                <div><dt>Занятий в плане</dt><dd><?= $total ?></dd></div>
+                <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd></div>
+            </dl>
+        </article>
+        <article>
+            <h2>Прогресс выполнения <span><?= $classShare ?>%</span></h2>
+            <progress aria-label="Проведено занятий" value="<?= $confirmed ?>" max="<?= max(1,$total) ?>"></progress>
+            <p>Проведено <?= $confirmed ?> из <?= $total ?> · Осталось <?= $total - $confirmed ?></p>
+        </article>
+        <article>
+            <h2>Структура плана</h2>
+            <progress aria-label="Доля индивидуальных занятий" value="<?= $total - $groups ?>" max="<?= max(1,$total) ?>"></progress>
+            <p>Индивидуальные — <?= $total - $groups ?> · Групповые — <?= $groups ?></p>
+        </article>
+    </div>
     <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
     <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
-    <?php if ($teacher): ?>
-        <details><summary>Изменить даты программы</summary>
-            <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
-                <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
-                <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
-                <label>Целевая дата <input name="target_date" type="date" value="<?= esc($plan['target_date'] ?? '','attr') ?>"></label>
-                <button class="button secondary" type="submit">Сохранить сроки</button>
-            </form>
-        </details>
-        <?php if ($next !== null && $plan['archived_at'] === null && (int) $next['number'] > (int) $plan['number']): ?>
-            <details><summary>Обновить назначенный план до версии <?= (int) $next['number'] ?></summary>
-                <p>История и прохождение прежних тем сохранятся. Новые темы появятся со статусом «Не начато».</p>
-                <form data-drawer-form="Обновить версию плана" method="post" action="<?= site_url("$path/upgrade") ?>">
+</section>
+<?php else: ?>
+<section class="plan-context">
+    <div class="plan-context-header">
+        <div class="page-head">
+            <div><h2><?= esc($plan['title']) ?></h2>
+                <p class="muted"><?= $teacher ? esc($plan['full_name']) . ' · ' : '' ?>Версия <?= (int) $plan['number'] ?>
+                    <?= $plan['group_name'] === null ? '' : ' · ' . esc($plan['group_name']) ?></p>
+            </div>
+            <?php if (count($otherPlans) > 1): ?>
+                <label>Учебный план <select data-plan-switch>
+                    <?php foreach ($otherPlans as $choice): ?><option value="<?= esc(site_url("$role/learning/plan/" . (int) $choice['id']), 'attr') ?>"
+                        <?= (int) $choice['id'] === (int) $plan['id'] ? 'selected' : '' ?>><?= esc($choice['title']) ?></option><?php endforeach; ?>
+                </select></label>
+            <?php endif; ?>
+        </div>
+        <nav class="tabs" aria-label="Учебные планы">
+            <a href="<?= site_url($teacher ? 'teacher/learning/plans' : 'student/learning') ?>">К учебным планам</a>
+        </nav>
+    </div>
+    <dl class="plan-summary" aria-label="Сводка плана">
+        <div><dt>Период обучения</dt><dd><?= esc($plan['start_date'] ?? '—') ?> — <?= esc($plan['target_date'] ?? '—') ?></dd>
+            <dt>Занятий в таблице</dt><dd><?= count($lessonRows) ?></dd></div>
+        <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd>
+            <?php if ($stats['total']): ?><progress aria-label="Прогресс тем" value="<?= (int) $stats['done'] ?>" max="<?= (int) $stats['total'] ?>"></progress><?php endif; ?></div>
+        <div><dt>Остальные темы</dt>
+            <dd>В процессе <?= (int) $stats['in_progress'] ?> · С просрочкой <?= (int) $stats['overdue'] ?> · Пропущено <?= (int) $stats['skipped'] ?></dd></div>
+    </dl>
+    <p class="plan-zone muted"><?= esc($zone->getName()) ?><?= $plan['target_date'] !== null && $plan['target_date'] < $today && $stats['done'] < $stats['total'] ? ' · Отставание от плана' : '' ?></p>
+    <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
+    <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+</section>
+<?php endif; ?>
+<?= view('learning/lesson_table', compact('teacher','role','plan','path','lessonRows','rows','zone')) ?>
+<?php if ($plan['description'] !== '' || $teacher): ?>
+    <details class="plan-topics">
+        <summary>Параметры учебного плана</summary>
+        <?php if ($teacher): ?><p>Часовой пояс <?= esc($zone->getName()) ?></p><?php endif; ?>
+        <?php if ($plan['description'] !== ''): ?><p><?= esc($plan['description']) ?></p><?php endif; ?>
+        <?php if ($teacher): ?>
+            <details><summary>Изменить даты плана</summary>
+                <form data-drawer-form="Изменить сроки" method="post" class="progress-form" action="<?= site_url("$path/dates") ?>">
                     <?= csrf_field() ?><input name="assignment_revision" type="hidden" value="<?= (int) $plan['revision'] ?>">
-                    <input name="target_version" type="hidden" value="<?= (int) $next['id'] ?>">
-                    <button class="button primary" type="submit">Подтвердить обновление</button>
+                    <label>Начало <input name="start_date" type="date" value="<?= esc($plan['start_date'] ?? '','attr') ?>"></label>
+                    <label>Целевая дата <input name="target_date" type="date" value="<?= esc($plan['target_date'] ?? '','attr') ?>"></label>
+                    <button class="button secondary" type="submit">Сохранить сроки</button>
                 </form>
             </details>
         <?php endif; ?>
-    <?php endif; ?>
-</section>
-<section class="panel progress-screen">
-    <h2>Прохождение</h2>
-    <p><strong><?= esc($percent($stats)) ?></strong> · завершено <?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?>
-        · в процессе <?= (int) $stats['in_progress'] ?> · пропущено <?= (int) $stats['skipped'] ?>
-        · просрочено <?= (int) $stats['overdue'] ?> · завершено позже срока <?= (int) $stats['late_done'] ?></p>
-    <?php if ($stats['total'] === 0): ?><p>Активных тем пока нет.</p><?php endif; ?>
-    <?php $render(); ?>
+    </details>
+<?php endif; ?>
+
+<details class="plan-topics" data-plan-topics><summary>Темы плана и прохождение</summary>
+<?php if ($teacher && !$plan['archived_at']): ?>
+    <p><a class="button secondary" data-drawer-link href="<?= site_url("$path/structure") ?>">+ Раздел, тема или подтема</a></p>
+<?php endif; ?>
+    <div class="plan-tools">
+        <h2>Прохождение</h2>
+        <label>Поиск <input type="search" data-plan-search placeholder="Тема или раздел"></label>
+        <label>Статус <select data-plan-status><option value="">Все</option>
+            <?php foreach (LearningAssignments::STATES as $key=>$label): ?><option value="<?= esc($key,'attr') ?>"><?= esc($label) ?></option><?php endforeach; ?>
+        </select></label>
+        <label>Порядок <select data-plan-sort><option value="">По плану</option><option value="due">По сроку</option><option value="name">По названию</option></select></label>
+    </div>
+    <div class="plan-table-scroll">
+        <table aria-label="Темы учебного плана">
+            <thead><tr><th>Тема</th><th>Раздел</th><th>Срок</th><th>Статус</th><th>Завершено</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $node): ?>
+                <?php $status = $node['status'] ?? 'pending'; ?>
+                <tr data-topic-row data-topic-name="<?= esc($node['title'],'attr') ?>" data-topic-status="<?= esc($status,'attr') ?>" data-topic-due="<?= esc($node['due_date'] ?? '','attr') ?>">
+                    <th scope="row"><a data-drawer-link href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a>
+                        <?php if ($node['priority'] === 'high'): ?><small>Высокий приоритет</small><?php endif; ?>
+                    </th>
+                    <td><?= esc($node['section_title'] ?: '—') ?></td>
+                    <td><?= esc($node['due_date'] ?? '—') ?>
+                        <?php if ($node['due_date'] !== null && $node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?><small>· Просрочено</small><?php endif; ?>
+                    </td>
+                    <td><span class="status-pill plan-<?= esc($status,'attr') ?>"><?= esc(LearningAssignments::STATES[$status]) ?></span></td>
+                    <td><?= $node['completed_at'] === null ? '—' : esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <tr data-plan-empty <?= $rows !== [] ? 'hidden' : '' ?>><td colspan="5">Темы по выбранным условиям не найдены.</td></tr>
+            </tbody>
+        </table>
+    </div>
     <?php if ($current !== []): ?>
         <p>Текущие темы
             <?php foreach ($current as $node): ?> · <a href="<?= $topicPath($node) ?>"><?= esc($node['title']) ?></a><?php endforeach; ?>
@@ -87,7 +196,7 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
     <?php if ($upcoming !== []): ?>
         <p>Следующая тема · <a href="<?= $topicPath($upcoming[0]) ?>"><?= esc($upcoming[0]['title']) ?></a></p>
     <?php endif; ?>
-</section>
+</details>
 <section class="panel progress-screen">
     <h2>Динамика прохождения</h2>
     <?php if ($rangeError !== null): ?><p role="alert"><?= esc($rangeError) ?></p><?php endif; ?>
@@ -105,8 +214,8 @@ $render = static function (string $parent = '') use (&$render,$tree,$topicPath,$
         <?php if ($events === []): ?><p>Изменений пока нет.</p><?php endif; ?>
         <ul><?php foreach ($events as $event): ?>
             <?php $after = json_decode($event['after_state'],true);
-            $actions = ['assigned'=>'Назначена программа','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
-                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь'];
+            $actions = ['assigned'=>'Назначен учебный план','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
+                'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_move'=>'Изменён порядок занятий','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
             ?>
             <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
                 <?php if (! empty($after['title'])): ?> · <?= esc($after['title']) ?><?php endif; ?>

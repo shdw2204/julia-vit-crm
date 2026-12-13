@@ -10,10 +10,12 @@ $base = $teacher ? 'teacher/homework' : 'student/homework';
 $last = $rows === [] ? null : end($rows)['id'];
 ?>
 <section class="panel homework-screen">
+    <div class="module-head">
     <h2><?= $teacher ? 'Домашние задания' : 'Мои задания' ?></h2>
     <?php if ($teacher): ?>
-        <p><a data-drawer-link class="button" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
-        <?php if ($filterError): ?><p role="alert"><?= esc($filterError) ?></p><?php endif; ?>
+        <p><a data-drawer-link class="button primary" href="<?= site_url("$base/create") ?>">Создать задание</a></p>
+        </div>
+    <?php if ($filterError): ?><p role="alert"><?= esc($filterError) ?></p><?php endif; ?>
         <details open class="filter-drawer"><summary>Фильтры</summary>
     <form method="get" action="<?= site_url($base) ?>">
             <label>Ученик <select name="student"><option value="">Все</option>
@@ -42,7 +44,8 @@ $last = $rows === [] ? null : end($rows)['id'];
             <a href="<?= site_url($base) ?>?history=1" <?= $filters['history'] === 1 ? 'aria-current="page"' : '' ?>>История</a>
         </nav>
     <?php endif; ?>
-    <?php if ($rows === []): ?><p>Заданий пока нет.</p><?php endif; ?>
+    <?php if ($rows === []): ?><p class="module-empty">Заданий пока нет.</p><?php endif; ?>
+    <?php if ($rows): ?><div class="task-columns" aria-hidden="true"><span>Задание</span><span>Статус</span><span>Срок сдачи</span></div><?php endif; ?>
     <ul class="homework-list">
         <?php foreach ($rows as $row): ?>
             <?php $status = $teacher ? $row['status'] : HomeworkService::displayState($row['status'], $row['work_status'], $row['due_at']); ?>

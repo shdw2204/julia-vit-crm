@@ -54,6 +54,9 @@ final class Groups extends BaseController
         }
         $groups = $pager->take($query->orderBy('g.name')->orderBy('g.id')
             ->get($pager->limit(), $pager->offset())->getResultArray());
+        if ($groups && ! $this->request->getGet()) {
+            return $this->show((int) $groups[0]['id']);
+        }
         return view('groups/index', compact('groups', 'pager', 'q', 'status')
             + ['pageTitle' => 'Группы', 'states' => self::STATES]);
     }
@@ -88,7 +91,10 @@ final class Groups extends BaseController
         $targetPage = new ListPage($this->request->getGet('dest'), 20);
         $destinations = $targetPage->take($targets->orderBy('g.name')->orderBy('g.id')
             ->get($targetPage->limit(), $targetPage->offset())->getResultArray());
-        return view('groups/show', compact('group','members','pager','pick','q','candidates','destinations','targetPage')
+        $directory = $this->groups()->where('g.id !=',$id)->whereIn('g.status',['forming','active'])
+            ->orderBy('g.name')->orderBy('g.id')->get(18)->getResultArray();
+        array_unshift($directory, $group);
+        return view('groups/show', compact('group','members','pager','pick','q','candidates','destinations','targetPage','directory')
             + ['states'=>self::STATES, 'pageTitle'=>'Группы']);
     }
 

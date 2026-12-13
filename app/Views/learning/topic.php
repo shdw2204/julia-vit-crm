@@ -11,6 +11,7 @@ $base = "$role/learning/plan/" . (int) $plan['id'];
 $path = "$base/topic/" . $node['node_key'];
 $status = $node['status'] ?? 'pending';
 ?>
+<div data-drawer-preview="<?= esc($node['title'],'attr') ?>">
 <section class="panel progress-screen">
     <p><a href="<?= site_url($base) ?>">К плану «<?= esc($plan['title']) ?>»</a></p>
     <h2><?= esc($node['title']) ?></h2>
@@ -99,4 +100,5 @@ $status = $node['status'] ?? 'pending';
         </li>
     <?php endforeach; ?></ul>
 </section>
+</div>
 <?= $this->endSection() ?>

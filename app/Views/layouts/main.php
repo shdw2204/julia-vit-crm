@@ -29,6 +29,12 @@ $pageTitle ??= ($workspace + $study + $manage)[$current] ?? $branding['crm_name'
 $href = static fn ($key) => site_url(match ($key) {
     'home'=>'/', 'settings','notifications'=>$key, default=>$role . '/' . $key,
 });
+$moduleUI = in_array($current, ['home','accounts','analytics','homework','progress','preparations','notifications','settings'], true);
+$sectionUI = in_array($current, ['students','groups','finance','feedback'],true);
+$referenceShell = $teacher && ($sectionUI || $moduleUI || ($referenceShell ?? false));
+$allLinks = $workspace + $study + $manage;
+$referenceOrder = ['home','calendar','students','groups','learning','finance','feedback'];
+$referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip($referenceOrder)));
 ?>
 <head>
     <meta charset="utf-8">
@@ -45,10 +51,18 @@ $href = static fn ($key) => site_url(match ($key) {
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
     <?= $this->renderSection('styles') ?>
     <link rel="stylesheet" id="workspace-style" href="<?= base_url('assets/css/workspace.css') ?>">
+    <script src="<?= base_url('assets/js/workspace-theme.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
+    <?php if ($moduleUI): ?>
+        <link rel="stylesheet" href="<?= base_url('assets/css/modules.css') ?>">
+    <?php endif; ?>
+    <?php if ($sectionUI): ?>
+        <link rel="stylesheet" href="<?= base_url('assets/css/sections.css') ?>">
+        <script defer src="<?= base_url('assets/js/sections.js') ?>"></script>
+    <?php endif; ?>
 </head>
-<body data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
+<body<?= $referenceShell ? ' class="reference-shell"' : '' ?> data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
 <a class="skip" href="#workspace">К содержанию</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
@@ -58,6 +72,17 @@ $href = static fn ($key) => site_url(match ($key) {
             <span><strong><?= esc($branding['project_name']) ?></strong><small><?= esc($branding['crm_name']) ?></small></span>
         </a>
         <nav aria-label="Основная навигация">
+            <?php if ($referenceShell): ?>
+                <?php foreach ($referenceLinks as $key=>$label): ?>
+                    <a class="nav-link" href="<?= $href($key) ?>" <?= $current === $key ? 'aria-current="page"' : '' ?>><?= $icon($key) ?><span><?= $label ?></span></a>
+                <?php endforeach; ?>
+                <details class="reference-more" <?= $moduleUI && !isset($referenceLinks[$current]) ? 'open' : '' ?>>
+                    <summary>Ещё разделы</summary>
+                    <?php foreach (array_diff_key($allLinks,$referenceLinks) as $key=>$label): ?>
+                        <a class="nav-link" href="<?= $href($key) ?>" <?= $current === $key ? 'aria-current="page"' : '' ?>><?= $icon($key) ?><span><?= $label ?></span></a>
+                    <?php endforeach; ?>
+                </details>
+            <?php else: ?>
             <?php foreach (['Рабочее пространство'=>$workspace,'Обучение'=>$study,'Управление'=>$manage] as $section=>$links): ?>
                 <span class="nav-section"><?= $section ?></span>
                 <?php foreach ($links as $key=>$label): ?>
@@ -66,6 +91,7 @@ $href = static fn ($key) => site_url(match ($key) {
                     </a>
                 <?php endforeach; ?>
             <?php endforeach; ?>
+            <?php endif; ?>
         </nav>
         <div class="sidebar-footer">
             <?php if ($branding['contact_details'] !== ''): ?><p><?= esc($branding['contact_details']) ?></p><?php endif; ?>
@@ -81,6 +107,7 @@ $href = static fn ($key) => site_url(match ($key) {
             <h1><?= esc($pageTitle ?? $branding['crm_name']) ?></h1>
             <button type="button" class="search-open" aria-label="Поиск по разделам"><?= $icon('search') ?><span>Поиск по разделам</span><kbd>Ctrl K</kbd></button>
             <a class="icon-btn bell" href="<?= site_url('notifications') ?>" aria-label="Уведомления, непрочитанных <?= $unread ?>"><?= $icon('notifications') ?><?php if ($unread): ?><b><?= $unread ?></b><?php endif; ?></a>
+            <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Тёмная тема" aria-pressed="false" hidden>◐</button>
             <a class="profile-link" href="<?= site_url('settings/profile') ?>" aria-label="Профиль">
                 <?php if (! empty($personal['avatar'])): ?><img class="avatar" src="<?= site_url('settings/avatar') ?>" alt="">
                 <?php else: ?><span class="avatar"><?= esc(mb_strtoupper(mb_substr($name,0,1))) ?></span><?php endif; ?>

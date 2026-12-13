@@ -25,60 +25,37 @@ def send(user, path, page, fields=None, files=(), status=303):
     return post(user,path,page,fields or {},files,status=status)[1].get('Location','').removeprefix(root)
 
 
-def versions(page):
-    return {'version_id':field(page,'version_id'),'revision':field(page,'revision')}
+from plan_browser import first_plan
+import sys
 
+assert 'по выбранным условиям пока нет' in request(teacher,'teacher/learning/plans')[0]
+individual, ticket = first_plan(teacher,sys.argv[1])
+create = 'teacher/learning/plans/new'
+page = request(teacher,create)[0]
+assert send(teacher,create,page,{'request_key':ticket,'target':'preparation:13','title':'Повтор'}) == individual
+request(foreign,individual,404)
+page = request(teacher,create)[0]
+assert send(teacher,create,page,{'request_key':field(page,'request_key'),'target':'preparation:13','title':'Дубль'}) == create
+page = request(teacher,create)[0]
+assert send(teacher,create,page,{'request_key':field(page,'request_key'),'target':'group:26','title':'Отказ'}) == create
+page = request(teacher,create)[0]
+payload = {'title':'Программа подготовки по химии','request_key':field(page,'request_key'),
+    'target':'group:25','start_date':'2026-03-01','target_date':'2027-07-01'}
+created = send(teacher,create,page,payload)
+assert re.fullmatch(r'teacher/learning/plan/[0-9]+',created), created
+group = re.search(r'teacher/learning/plans[?]batch=[0-9]+',request(teacher,'teacher/learning/plans?group=25')[0])[0]
 
-data = {'title':'Программа подготовки по химии','description':'Учебный маршрут','exam_year':'2027',
-        'duration_hours':'40','difficulty':'basic','curriculum':'1:1'}
-page = request(teacher,'teacher/learning')[0]
-ticket = field(page,'request_key')
-program = send(teacher,'teacher/learning/create',page,data | {'request_key':ticket})
-assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), (program, request(teacher,'teacher/learning')[0].split('<main',1)[-1][:3000])
-page = request(teacher,'teacher/learning')[0]
-assert send(teacher,'teacher/learning/create',page,data | {'request_key':ticket}) == program
-request(foreign,program,404)
-fields = {'position':'10','description':'Практика','goal':'Понять тему','expected':'Решить пример',
-          'duration_minutes':'60','active':'1'}
-page = request(teacher,program)[0]
-send(teacher,program+'/node',page,versions(page) | fields | {'title':'Основы'})
-page = request(teacher,program)[0]
-section = field(page,'node_key')
-send(teacher,program+'/node',page,versions(page) | fields | {'title':'Растворы','parent_key':section,'position':'20'},[
-    ('private-plan.txt','text/plain',b'Synthetic private material.\n')])
-page = request(teacher,program)[0]
-topic = re.search(r'([a-f0-9]{32})">Тема «Растворы»',page)[1]
-send(teacher,program+'/node',page,versions(page) | fields | {'title':'Концентрация','parent_key':topic,'position':'10'})
-page = request(teacher,program)[0]
-send(teacher,program+'/node',page,versions(page) | fields | {'title':'Смеси','parent_key':section,'position':'30'})
-page = request(teacher,program)[0]
-mix = re.search(r'([a-f0-9]{32})">Тема «Смеси»',page)[1]
-send(teacher,program+'/node',page,versions(page) | fields | {'title':'Смеси','node_key':mix,'position':'5'})
-page = request(teacher,program)[0]
-rev = versions(page)
-send(teacher,program+'/publish',page,rev)
-page = request(teacher,program)[0]
-assert 'версия 1' in page.lower() and 'Опубликована' in page
-send(teacher,program+'/node',page,rev | fields | {'title':'Недопустимое изменение'})
-page = request(teacher,program)[0]
-assert 'неизменяема' in page and 'Недопустимое изменение' not in page
-copied = send(teacher,program+'/copy',page,{'request_key':field(page,'request_key')})
-page = request(teacher,copied)[0]
-assert 'копия' in page and 'Концентрация' in page
-send(teacher,copied+'/publish',page,versions(page))
-page = request(teacher,copied)[0]
-individual = send(teacher,copied+'/assign',page,{'target_type':'student','student_id':'10'})
-assert re.fullmatch(r'teacher/learning/plan/[0-9]+',individual), individual
-page = request(teacher,copied)[0]
-assert send(teacher,copied+'/assign',page,{'target_type':'preparation','preparation_id':'11'}) == individual
-print('OK: creation, reusable copy, three levels, order, immutable publication and idempotent individual assignment')
+def append(title,parent='',files=()):
+    path = created+'/structure'
+    page = request(teacher,path)[0]
+    assert send(teacher,path,page,{'title':title,'parent_key':parent,'duration_minutes':'60','description':'Практика',
+        'goal':'Понять тему','expected':'Решить пример','assignment_revision':field(page,'assignment_revision')},files) == created
+    return re.search(r'/topic/([a-f0-9]{32})">'+title+'</a>',request(teacher,created)[0])[1]
 
-page = request(teacher,program)[0]
-send(teacher,program+'/assign',page,{'target_type':'group','group_id':'26'})
-page = request(teacher,program)[0]
-assert 'чужая' in page
-group = send(teacher,program+'/assign',page,{'target_type':'group','group_id':'25','start_date':'2026-03-01','target_date':'2027-07-01'})
-assert re.fullmatch(r'teacher/learning/plans\?batch=[0-9]+',group), group
+section = append('Основы')
+mix = append('Смеси',section)
+topic = append('Растворы',section,[('private-plan.txt','text/plain',b'Synthetic private material.\n')])
+append('Концентрация',topic)
 dashboard = request(teacher,group)[0]
 assert 'Групповая сводка · участников 2' in dashboard and 'Анна' in dashboard and 'Ольга' in dashboard
 assert 'Анна' not in request(other,'student/learning')[0]
@@ -92,8 +69,7 @@ request(foreign,plan,404)
 request(foreign,group,404)
 form = request(teacher,'teacher/preparations/12')[0]
 send(teacher,'teacher/preparations/12/members/3/move',form,{'target_group_id':'27'})
-page = request(teacher,program)[0]
-assert send(teacher,program+'/assign',page,{'target_type':'group','group_id':'25'}) == group
+assert send(teacher,create,request(teacher,create)[0],payload) == created
 assert 'Групповая сводка · участников 2' in request(teacher,group)[0]
 assert 'Следующая тема' in request(student,student_plan)[0]
 assert request(student,student_plan)[0].index('>Смеси</a>') < request(student,student_plan)[0].index('>Растворы</a>')
@@ -168,21 +144,8 @@ status('done','Раздел практики завершён')
 status('in_progress','Тема вновь в работе')
 status('done','Повторная проверка завершена')
 assert 'Завершено → В процессе' in request(student,sp)[0]
-page = request(teacher,program)[0]
-base_version = field(page,'version_id')
-send(teacher,program+'/draft',page,{'version_id':base_version})
-page = request(teacher,program)[0]
-new = {'title':'Новая тема версии два','parent_key':section,'position':'40'}
-send(teacher,program+'/node',page,versions(page) | fields | new)
-page = request(teacher,program)[0]
-send(teacher,program+'/publish',page,versions(page))
 assert 'Новая тема версии два' not in request(student,student_plan)[0]
-page = request(teacher,plan)[0]
-upgrade = {'assignment_revision':field(page,'assignment_revision'),'target_version':field(page,'target_version')}
-send(teacher,plan+'/upgrade',page,upgrade | {'target_version':'999999'})
-assert 'Новая тема версии два' not in request(student,student_plan)[0]
-page = request(teacher,plan)[0]
-send(teacher,plan+'/upgrade',page,upgrade)
+append('Новая тема версии два',section)
 assert 'Новая тема версии два' in request(student,student_plan)[0]
 assert 'Повторная проверка завершена' in request(student,sp)[0]
 assert 'Завершено → В процессе' in request(student,sp)[0]
@@ -205,7 +168,7 @@ for zone, expected in (('Etc/GMT+12',False),('Pacific/Kiritimati',True)):
     shown = request(student,student_plan)[0]
     assert zone in shown and ('· Просрочено' in shown) == expected
 assert 'Динамика прохождения' in shown
-print('OK: skipped/reopened history, explicit version upgrade, preserved marks, closed preparation and local deadline')
+print('OK: skipped/reopened history, plan structure update, preserved marks, closed preparation and local deadline')
 
 # Completing the last real topic emits the plan completion event.
 for title in ('Смеси','Концентрация','Новая тема версии два'):
@@ -221,3 +184,62 @@ for title in ('Смеси','Концентрация','Новая тема ве�
 assert '100,0%' in request(student,student_plan)[0]
 assert 'Учебная программа завершена' in request(student,'notifications?category=results')[0]
 print('OK: last topic triggers completion, repeated no-op does not add audit entries')
+
+# Classroom slots are grouped into a plan without modifying the calendar or publishing a program version.
+add_path = plan + '/lessons/add'
+request(foreign, add_path, 404)
+request(other, student_plan, 404)
+add_page = request(teacher, add_path)[0]
+assert '<option value="100">' in add_page
+assert send(teacher, add_path, add_page, {
+    'entry_id':'100', 'node_key':mix, 'assignment_revision':field(add_page,'assignment_revision'),
+    'teacher_comment':'Internal fixture row',
+}) == plan
+sheet = request(teacher, plan)[0]
+headers = re.findall(r'<th scope="col" aria-label="([^"]+)">', sheet.split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0])
+assert headers == ['№ занятия', 'Дата', 'Время', 'Тип', 'Раздел', 'Тема', 'Комментарий', 'Статус']
+assert 'Internal fixture row' in sheet and 'Добавлено занятие' in sheet
+student_sheet = request(student, student_plan)[0].split('aria-label="Занятия учебного плана"', 1)[1].split('</table>', 1)[0]
+assert 'student/calendar/100' in student_sheet and 'Internal fixture row' not in student_sheet
+edit_page = request(teacher, plan + '/lessons/100/edit')[0]
+previous = field(edit_page, 'assignment_revision')
+assert send(teacher, plan+'/lessons/edit', edit_page, {
+    'entry_id':'100', 'node_key':mix, 'position':'1', 'assignment_revision':previous,
+    'teacher_comment':'Edited fixture row',
+}) == plan
+updated = request(teacher, plan)[0]
+assert 'Edited fixture row' in updated and 'Изменена строка занятия' in updated
+send(teacher, plan+'/lessons/remove', updated, {'lessons[]':'100', 'assignment_revision':previous})
+updated = request(teacher, plan)[0]
+assert 'Edited fixture row' in updated
+send(teacher, plan+'/lessons/remove', updated, {'lessons[]':'100', 'assignment_revision':field(updated,'assignment_revision')})
+removed = request(teacher, plan)[0]
+assert 'Занятия в план пока не добавлены.' in removed and 'Занятия исключены из плана' in removed
+request(student, 'student/calendar/100')
+print('OK: lesson sheet order and column labels, add/edit/exclude audit, stale revision, row ownership and comment privacy')
+
+# A draft row has no calendar identity. Binding reuses an eligible entry, preserving row count and label.
+page = request(teacher,add_path)[0]
+assert send(teacher,add_path,page,{'assignment_revision':field(page,'assignment_revision'),
+    'entry_id':'','node_key':mix,'teacher_comment':'Будущее занятие'}) == plan
+sheet = request(teacher,plan)[0]
+assert 'Привязать' in sheet and 'Без даты' in sheet
+pending = re.search(r'/lessons/([0-9]+)/edit">Привязать',sheet)[1]
+edit_url = plan+'/lessons/'+pending+'/edit'
+request(foreign,edit_url,404)
+page = request(teacher,edit_url)[0]
+update = {'assignment_revision':field(page,'assignment_revision'),'entry_id':pending,'position':'1',
+    'node_key':mix,'teacher_comment':'Будущее занятие'}
+send(teacher,plan+'/lessons/edit',page,update | {'calendar_id':'9999999'})
+page = request(teacher,edit_url)[0]
+assert field(page,'assignment_revision') == update['assignment_revision']
+send(teacher,plan+'/lessons/edit',page,update | {'calendar_id':'100'})
+page = request(teacher,plan)[0]
+assert page.count('data-lesson-row ') == 1 and 'Привязать' not in page
+assert 'Будущее занятие' in page and 'teacher/calendar/100' in page
+assert 'Будущее занятие' not in request(student,student_plan)[0]
+page = request(teacher,add_path)[0]
+assert '<option value="100">' not in page
+send(teacher,add_path,page,{'assignment_revision':field(page,'assignment_revision'),'entry_id':'100'})
+assert request(teacher,plan)[0].count('data-lesson-row ') == 1
+print('OK: pending row linked once to existing calendar entry, invalid and duplicate links refused')

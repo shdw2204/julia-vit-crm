@@ -135,7 +135,7 @@ final class LearningPrograms
         }
     }
 
-    private function copyVersion(array $source, int $program, int $number, string $title): void
+    public function copyVersion(array $source, int $program, int $number, string $title): void
     {
         $now = $this->store->now();
         $new = $this->store->insert('learning_versions',array_intersect_key($source,array_flip([
@@ -197,6 +197,29 @@ final class LearningPrograms
                     'goal'=>LearningStore::text($input['goal'] ?? null,1600),'expected'=>LearningStore::text($input['expected'] ?? null,1600),
                     'duration_minutes'=>LearningStore::number($input['duration_minutes'] ?? null,0,65000),
                     'material_url'=>$link === '' ? null : $link,'active'=>($input['active'] ?? null) === '1' ? 1 : 0];
+                // Reorder only peers of this node, under the existing draft lock and revision check.
+                if (isset($input['move_target'])) {
+                    $target = LearningStore::key($input['move_target']);
+                    if (!$old || $target === $key || !isset($nodes[$target]) || $nodes[$target]['parent_key'] !== $parent) {
+                        throw new DomainException('Перемещать можно только элементы одного раздела и уровня.');
+                    }
+                    $peers = array_keys(array_filter($nodes, static fn($n) => $n['parent_key'] === $parent));
+                    $from = array_search($key, $peers, true);
+                    $to = array_search($target, $peers, true);
+                    array_splice($peers, $from, 1);
+                    array_splice($peers, $to, 0, [$key]);
+                    foreach ($peers as $index => $peer) {
+                        $position = ($index + 1) * 10;
+                        if ($peer === $key) {
+                            $values['position'] = $position;
+                        } elseif ((int) $nodes[$peer]['position'] !== $position) {
+                            $where = ['version_id'=>$vid,'node_key'=>$peer];
+                            $this->store->update('learning_nodes', $where, ['position'=>$position]);
+                            $this->store->record($id, $teacher, 'structure', $nodes[$peer],
+                                array_replace($nodes[$peer], ['position'=>$position]), null, $peer);
+                        }
+                    }
+                }
                 $scope = ['version_id'=>$vid,'node_key'=>$key];
                 if ($old === null) {
                     $this->store->insert('learning_nodes',$scope + $values);

@@ -57,7 +57,7 @@ with TemporaryDirectory() as folder:
     frames = []
     for role, page in pages.items():
         page = re.sub(r'<script\b[^>]*>.*?</script>','',page,flags=re.S|re.I)
-        page = re.sub(r'<link rel="stylesheet" href="([^"]+)">',inline,page)
+        page = re.sub(r'<link\b(?=[^>]*\brel="stylesheet")[^>]*\bhref="([^"]+)"[^>]*>',inline,page)
         for width,height in sizes:
             frames.append(f'<iframe id="{role}-{width}x{height}" style="width:{width}px;height:{height}px;border:0" srcdoc="{escape(page,quote=True)}"></iframe>')
     file.write_text('<meta charset="utf-8"><pre id="result"></pre>'+''.join(frames)+'''<script>

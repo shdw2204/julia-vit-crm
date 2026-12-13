@@ -363,26 +363,19 @@ def save_to(client, path, values):
     return headers['Location'].removeprefix(root)
 
 
-program = save_to(teacher, 'teacher/learning/create', {
-    'title':'Synthetic audit program','description':'Audit syllabus','exam_year':'2027',
-    'duration_hours':'2','difficulty':'basic','curriculum':'1:1',
-    'request_key':field(request(teacher,'teacher/learning')[0], 'request_key'),
-})
-# The form key need only be unique and originate in this session.
-assert re.fullmatch(r'teacher/learning/program/[0-9]+',program), program
-page, _ = request(teacher,program)
-versions = lambda body: {name:field(body,name) for name in ('version_id','revision')}
-node = {'position':'10','description':'Topic content','goal':'Understand the topic',
-        'expected':'Complete the problem','duration_minutes':'30','active':'1'}
-post(teacher,program+'/node',page,versions(page) | node | {'title':'Audit section'})
-page, _ = request(teacher,program)
-section = field(page,'node_key')
-post(teacher,program+'/node',page,versions(page) | node | {'title':'Audit linked topic','parent_key':section})
-page, _ = request(teacher,program)
-topic = re.search(r'([a-f0-9]{32})">Тема «Audit linked topic»',page)[1]
-post(teacher,program+'/publish',page,versions(page))
-plan = save_to(teacher,program+'/assign',{'target_type':'preparation','preparation_id':preparation.rsplit('/',1)[1]})
+create = 'teacher/learning/plans/new'
+page = request(teacher,create)[0]
+_, headers = post(teacher,create,page,{'request_key':field(page,'request_key'),'title':'Synthetic audit program',
+    'target':'preparation:'+preparation.rsplit('/',1)[1]})
+plan = headers['Location'].removeprefix(root)
 assert re.fullmatch(r'teacher/learning/plan/[0-9]+',plan), plan
+parent = ''
+for title in ['Audit section','Audit linked topic']:
+    page = request(teacher,plan+'/structure')[0]
+    post(teacher,plan+'/structure',page,{'title':title,'duration_minutes':'30','parent_key':parent,
+        'assignment_revision':field(page,'assignment_revision')})
+    parent = re.search(r'/topic/([a-f0-9]{32})">'+title+'</a>',request(teacher,plan)[0])[1]
+topic = parent
 learner_plan = plan.replace('teacher/', 'student/',1)
 assert 'Audit linked topic' in request(visitor,learner_plan)[0]
 request(other,learner_plan,404)

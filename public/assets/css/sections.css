@@ -1,0 +1,144 @@
+/* Loaded only on student, group, finance and feedback routes. */
+.reference-shell .workspace { font-size:14px; }
+.reference-shell .workspace :is(.button,input,select) { font-size:13px; min-height:40px; margin:0; border-radius:10px; }
+.reference-shell .workspace :is(.button.primary,.receipt-action .drawer-trigger,.finance-nav [aria-current]) {
+    background:#b3ffb9; border:1px solid #78d985; color:#152e1e;
+}
+.reference-shell .workspace .button:hover { outline:1px solid var(--muted); }
+.reference-shell .workspace .button.secondary:not([aria-current]):not(.receipt-action *) { background:var(--surface); color:var(--text); }
+.reference-shell .workspace h2 { font-size:18px; }
+.reference-shell .workspace h3 { font-size:15px; }
+.reference-shell .reference-directory { display:grid; grid-template-columns:minmax(275px,390px) minmax(0,1fr); gap:14px; align-items:start; }
+.reference-shell .reference-directory .reference-directory-nav { padding:0; background:var(--bg); border:1px solid var(--line); border-radius:16px; overflow:hidden; min-height:calc(100dvh - 94px); }
+.roster form,.roster-filters,.roster-tabs,.record-title,.member-chips,.cash-row,.income-range,.feedback-tools,.thread-tools { display:flex; align-items:center; gap:10px; }
+.roster form { flex-wrap:wrap; padding:16px; background:var(--surface); border-bottom:1px solid var(--line); }
+.roster form input { flex:1; min-width:90px; }
+.roster-filters { width:100%; gap:5px; }
+.roster-filters select { flex:1; min-width:0; padding:6px; }
+.roster-filters button { padding:6px; }
+.roster-tabs { background:var(--surface); padding:10px; text-align:center; }
+.roster-tabs a { flex:1; color:var(--text); padding:6px; border-radius:9px; }
+.roster-tabs a:first-child { background:rgb(105 216 135 / 14%); }
+.roster ul { margin:8px 10px; }
+.roster li:not([hidden]) { display:flex; gap:10px; align-items:center; border:1px solid transparent; padding:9px; min-height:63px; border-radius:12px; }
+.roster li[aria-current] { background:rgb(111 226 153 / 14%); border-color:#75cf83; }
+.roster li a { padding:0; color:var(--text); }
+.roster .small-link { display:block; margin:14px; }
+.roster-face,.record-face { display:grid; place-items:center; border-radius:50%; border:1px solid var(--line); background:var(--subtle); width:40px; height:40px; flex:none; }
+.record-head,.course-overview,.income,.thread-paper { background:var(--surface); border:1px solid var(--line); border-radius:16px; }
+.record-head { display:flex; gap:24px; padding:18px 20px; min-height:202px; overflow-wrap:anywhere; }
+.record-face { width:128px; height:128px; font-size:38px; font-weight:600; background:var(--subtle); }
+.record-face svg { color:#8976a7; width:95px; height:95px; }
+.record-data { flex:1; min-width:0; }
+.record-title { flex-wrap:wrap; margin-bottom:13px; gap:7px; }
+.reference-shell .record-title h2 { font-size:27px; margin:0 auto 0 0; }
+.reference-shell .record-title :is(.button,input,summary) { min-height:34px; font-size:12px; padding:6px 10px; }
+.record-title input { max-width:170px; }
+.record-split { display:grid; grid-template-columns:34% 1fr; min-height:115px; font-size:13px; }
+.record-split > div { padding:6px 12px 0 0; }
+.record-split > div+div { border-left:1px solid var(--line); padding-left:18px; }
+.record-split p,.member-chips { margin:12px 0 0; }
+.member-chips { flex-wrap:wrap; }
+.member-chips a { color:var(--text); border-radius:20px; padding:8px 14px; border:1px solid var(--line); }
+.group-links .tabs { flex-wrap:wrap; }
+.course-overview > summary { background:var(--subtle); padding:20px; border-radius:16px 16px 0 0; }
+.course-grid,.lesson-dates,.income-values { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.course-grid { padding:14px; }
+.course-grid section { border:1px solid var(--line); padding:12px; border-radius:13px; min-width:0; }
+.course-grid h3 { display:flex; align-items:center; justify-content:space-between; min-height:36px; margin:0 0 10px; }
+.course-grid h3 a:not(.button) { color:var(--text); }
+.summary-tile,.score-plot { border-radius:11px; background:var(--subtle); border:1px solid var(--line); padding:12px; font-size:12px; color:var(--muted); }
+.summary-tile strong { display:block; color:var(--text); font-size:21px; margin:6px 0; }
+.summary-tile progress { width:100%; height:9px; display:block; margin:7px 0; accent-color:#74da84; }
+.score-plot { height:180px; display:grid; place-items:center; }
+.score-plot svg { width:100%; height:100%; border-left:1px solid var(--muted); border-bottom:1px solid var(--muted); }
+.lesson-dates { font-size:11px; margin-top:10px; }
+.lesson-dates .summary-tile { margin-top:6px; min-height:66px; }
+.course-cash { grid-column:1/-1; }
+.cash-row { align-items:stretch; }
+.cash-row > div { flex:1; }
+.cash-row > div:first-child { flex:2; }
+.receipt-action { display:flex; justify-content:flex-end; margin-bottom:16px; }
+.reference-shell .finance-nav { display:flex; flex-wrap:wrap; gap:7px; margin:0 0 10px; }
+.reference-shell .finance-nav a:nth-child(n+3) { border:0; color:var(--muted); }
+.income { padding:20px; margin-bottom:18px; }
+.income-range { flex-wrap:wrap; gap:6px; }
+.income-range h2 { margin:0 auto 0 0; align-self:flex-start; }
+.income-range label { font-size:12px; color:var(--muted); display:grid; gap:5px; }
+.income-range input { max-width:160px; }
+.income-values { margin:18px 0; gap:16px; }
+.income-values .summary-tile { padding:20px; min-height:133px; font-size:13px; }
+.income-values strong { font-size:30px; }
+.trend-key { font-size:12px; margin:16px 0; }
+.income svg { width:100%; display:block; fill:var(--text); font-size:12px; }
+.feedback-tools,.thread-tools { flex-wrap:wrap; gap:12px; }
+.feedback-tools { margin-bottom:12px; }
+.thread-tools { flex:1; }
+.thread-tools label { max-width:100%; }
+.thread-tools > label select { width:min(280px,100%); }
+.feedback-tools > select { width:auto; }
+.thread-extra[open] { flex-basis:100%; }
+.thread-list table { width:100%; }
+.thread-list :is(td,th) { padding:12px 14px; overflow-wrap:anywhere; }
+.thread-list th { background:var(--subtle); font-size:10px; text-transform:uppercase; }
+.thread-list td { height:59px; font-size:12px; }
+.thread-list td small { display:block; }
+.thread-list td details { display:inline-block; margin-right:12px; }
+.thread-list .tabs { margin-top:18px; }
+.thread-paper { max-width:920px; margin:16px auto; padding:20px; }
+.thread-paper .panel { box-shadow:none; }
+.drawer.workspace-editor[open] { width:min(570px,100%); }
+.workspace-editor fieldset,.workspace-editor .form-grid { background:var(--subtle); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; }
+@media(max-width:1450px) {
+    .reference-shell .reference-directory { grid-template-columns:310px minmax(0,1fr); }
+    .record-face { width:80px; height:80px; font-size:24px; }
+    .record-face svg { width:60px; height:60px; }
+    .cash-row { flex-wrap:wrap; }
+}
+@media(max-width:1150px) {
+    .reference-shell .reference-directory { grid-template-columns:minmax(0,1fr); }
+    .reference-shell .reference-directory .reference-directory-nav { min-height:0; position:static; }
+    .reference-directory-nav .roster { display:block; }
+    .reference-directory-nav .roster ul { display:none; }
+}
+@media(max-width:760px) {
+    .record-head,.record-title,.cash-row,.feedback-tools,.thread-tools { display:flex; flex-direction:column; align-items:stretch; }
+    .record-split,.course-grid,.lesson-dates,.income-values { grid-template-columns:minmax(0,1fr); }
+    .record-split > div+div { border:0; padding:8px 0; }
+    .income,.thread-paper,.record-head { padding:12px; }
+    .income-range h2 { flex-basis:100%; }
+    .thread-tools > label select,.feedback-tools > select { width:100%; }
+    .course-grid h3 { flex-wrap:wrap; }
+    .thread-list td details { margin:0; }
+}
+@media(min-width:1151px) {
+    .reference-shell .workspace .record-title input[type=search] { width:170px; max-width:170px; }
+    .reference-shell .workspace .feedback-tools > select { width:158px; }
+    .reference-shell .workspace .thread-tools > label select { width:280px; min-height:46px; }
+    .reference-shell .workspace .thread-tools > label:nth-child(2) select { width:330px; }
+    .reference-shell .workspace .feedback-tools { flex-wrap:nowrap; align-items:flex-start; }
+    .thread-tools { min-width:0; }
+    .reference-shell .workspace .feedback-tools > a { min-height:40px; }
+    .reference-shell .workspace .income-range input { max-width:155px; }
+    .reference-shell .workspace .income-range select { max-width:122px; }
+    .reference-shell .workspace .income-range button { min-height:34px; padding:6px 10px; }
+    .reference-shell .income svg { height:180px; }
+}
+.reference-shell .record-title .action-menu > summary { font-size:0; }
+.reference-shell .record-title .action-menu > summary::before { content:'⋯'; font-size:20px; }
+.reference-shell .member-chips a { display:inline-flex; align-items:center; gap:7px; }
+.reference-shell .member-chips a::before { content:''; width:24px; height:24px; border-radius:50%; background:var(--accent-soft); }
+.reference-shell .record-title .record-edit { width:34px; padding:4px; }
+.reference-shell .record-title .record-edit svg { width:16px; }
+.reference-shell .finance-nav details { margin-left:auto; }
+.reference-shell .finance-nav details summary { padding:9px; }
+.reference-shell .finance-nav details[open] { flex-basis:100%; }
+.reference-shell .workspace .income-range { margin:0; }
+.reference-shell .workspace .income { margin-top:10px; margin-bottom:18px; }
+.reference-shell .group-management { margin-top:14px; }
+.group-management > summary { padding:12px; }
+.reference-shell .workspace .thread-list td details { max-width:100%; overflow-wrap:anywhere; }
+@media(max-width:760px) {
+    .reference-shell .workspace .thread-tools,.reference-shell .workspace .feedback-tools { align-items:stretch; }
+    .reference-shell .workspace .thread-tools > label select { max-width:100%; }
+}

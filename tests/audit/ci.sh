@@ -64,7 +64,7 @@ PY
 trap cleanup EXIT
 sql "CREATE USER '$prefix'@'%' IDENTIFIED BY '$CRM_CI_TEST_PASSWORD'" >> "$raw" 2>&1
 user_created=1
-for suffix in bootstrap calendar finance http notifications homework ownership final; do
+for suffix in planupgrade bootstrap calendar finance http notifications homework ownership final; do
     schema="${prefix}_$suffix"
     sql "CREATE DATABASE \`$schema\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" >> "$raw" 2>&1
     schemas+=("$schema")
@@ -115,6 +115,28 @@ find app public tests scripts -name '*.php' -print0 | xargs -0 -n1 "$php_bin" -l
 "$php_bin" -l spark >> "$scratch/lint"
 echo "PHP lint passed for $(wc -l < "$scratch/lint") files." >> "$raw"
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_TEST_PASSWORD"
+
+# Exercise 034 with a previously populated plan, before any application code uses row_id.
+env_for planupgrade
+undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
+mv "$undated" "$scratch/034.php"
+migrate
+mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
+sql "INSERT INTO learning_programs(id,teacher_id,request_key,created_at,updated_at)
+    VALUES(1,1,REPEAT('b',32),UTC_TIMESTAMP(),UTC_TIMESTAMP());
+    INSERT INTO learning_versions(id,program_id,number,title,description,subject_id,direction_id,exam_year,duration_hours,difficulty,published_at,created_at,updated_at)
+    VALUES(1,1,1,'Существующий план','',1,1,2027,40,'basic',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP());
+    INSERT INTO learning_assignments(id,program_id,version_id,preparation_id,student_id,created_at)
+    VALUES(1,1,1,11,10,UTC_TIMESTAMP());
+    INSERT INTO learning_plan_lessons(assignment_id,entry_id,position,node_key,teacher_comment,automatically_planned,topic_minutes)
+    VALUES(1,100,1,REPEAT('a',32),'Материал',1,JSON_ARRAY(JSON_OBJECT('node',REPEAT('a',32),'minutes',45)));" "$db_name" >> "$raw" 2>&1
+snapshot_plan='SELECT assignment_id,entry_id,position,node_key,teacher_comment,automatically_planned,topic_minutes FROM learning_plan_lessons;
+    CHECKSUM TABLE learning_programs,learning_versions,learning_assignments,learning_history,calendar_entries;'
+prior_plan=$(sql "$snapshot_plan" -BN "$db_name")
+mv "$scratch/034.php" "$undated"
+migrate
+[[ "$(sql "$snapshot_plan" -BN "$db_name")" == "$prior_plan" ]]
+echo 'OK: migration 034 preserved prior plan, calendar link, topic minutes and comment.' >> "$raw"
 
 env_for bootstrap
 migrate
@@ -246,7 +268,29 @@ CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" 
     python3 tests/http/student_contacts_history.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
 CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/groups.py "$db_name" "${mysql_admin_command[@]}" >> "$raw" 2>&1
-python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 >> "$raw" 2>&1
+# Calendar slots for the invited learner's spreadsheet, isolated to the visual fixture database.
+sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_at,ends_at,status)
+    SELECT p.created_by,'lesson',CONCAT('Gallery plan slot ',d.day_offset),p.id,
+        UTC_DATE()+INTERVAL d.day_offset DAY+INTERVAL 12 HOUR,
+        UTC_DATE()+INTERVAL d.day_offset DAY+INTERVAL 13 HOUR,'scheduled'
+    FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
+    JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
+    CROSS JOIN (SELECT 2 AS day_offset UNION ALL SELECT 3) d
+    WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO calendar_entries (teacher_id,type,title,preparation_id,starts_at,ends_at,status)
+    SELECT p.created_by,'lesson',CONCAT('Контрольный слот ',d.day_offset),p.id,
+        '2030-01-09 13:00:00'+INTERVAL d.day_offset DAY,
+        '2030-01-09 14:30:00'+INTERVAL d.day_offset DAY,'scheduled'
+    FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
+    JOIN students s ON s.id=p.student_id JOIN users u ON u.id=s.user_id
+    CROSS JOIN (SELECT 0 AS day_offset UNION ALL SELECT 5 UNION ALL SELECT 7 UNION ALL SELECT 12) d
+    WHERE u.email='new-invite@example.test';" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,active,timezone)
+    VALUES (1,1,'09:00','19:00',1,'Europe/Moscow'),(1,2,'09:00','19:00',1,'Europe/Moscow'),
+        (1,3,'11:00','19:00',1,'Europe/Moscow'),(1,4,'09:00','19:00',1,'Europe/Moscow'),
+        (1,5,'09:00','19:00',1,'Europe/Moscow');" "$db_name" >> "$raw" 2>&1
+mysql_admin "$db_name" < tests/http/reference_fixture.sql >> "$raw" 2>&1
+python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 Pillow==11.3.0 >> "$raw" 2>&1
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1
 kill -- "-$http_pid"
@@ -256,8 +300,14 @@ http_group=0
 
 # Upgrade an existing 019 schema with fixture records before serving homework.
 env_for homework 'App\Database\MySQLi'
+plan_rows_migration=app/Database/Migrations/2026-01-01-000032_CreateLearningPlanLessons.php
+undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
+generation_migration=app/Database/Migrations/2026-01-01-000033_AddLearningPlanGeneration.php
 link_migration=app/Database/Migrations/2026-01-01-000031_AddHomeworkMaterialUrl.php
 mv "$link_migration" "$scratch/031.php"
+mv "$undated" "$scratch/034.php"
+mv "$generation_migration" "$scratch/033.php"
+mv "$plan_rows_migration" "$scratch/032.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
 mv "$homework_migration" "$scratch/020.php"
 progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
@@ -362,6 +412,9 @@ sql "INSERT INTO student_groups (id,subject_id,direction_id,exam_year,name,statu
 snapshot_sql='CHECKSUM TABLE students,student_notes,preparations,student_groups,group_memberships,calendar_entries,calendar_participants,finance_ledger,homework_attempts,progress_results,progress_history,notification_inbox,feedback_threads,feedback_messages,feedback_history'
 before_learning=$(sql "$snapshot_sql" -BN "$db_name")
 mv "$scratch/023.php" "$learning_migration"
+mv "$scratch/032.php" "$plan_rows_migration"
+mv "$scratch/033.php" "$generation_migration"
+mv "$scratch/034.php" "$undated"
 mv "$scratch/028.php" "$paged_migration"
 migrate
 [[ "$(sql "$snapshot_sql" -BN "$db_name")" == "$before_learning" ]]
@@ -372,7 +425,9 @@ for trial in {1..30}; do
     if curl --noproxy '*' -fsS "http://127.0.0.1:$port/auth/login" >/dev/null 2>&1; then break; fi
     sleep .2
 done
-CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" python3 tests/http/learning.py >> "$raw" 2>&1
+before_plan_lessons=$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")
+CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" PYTHONPATH="$scratch/visual" python3 tests/http/learning.py "$report/gallery" >> "$raw" 2>&1
+[[ "$(sql 'CHECKSUM TABLE calendar_entries,calendar_participants,finance_ledger' -BN "$db_name")" == "$before_plan_lessons" ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_programs' -BN "$db_name")" == 2 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_assignments' -BN "$db_name")" == 3 ]]
 [[ "$(sql 'SELECT COUNT(*) FROM learning_links' -BN "$db_name")" == 4 ]]
@@ -468,6 +523,9 @@ echo 'Upgrade/restore from v0.8/v0.9 and restricted trigger grants: run tests/au
 
 # Independent populated 023 to 024 upgrade.
 mv "$link_migration" "$scratch/031.php"
+mv "$undated" "$scratch/034.php"
+mv "$generation_migration" "$scratch/033.php"
+mv "$plan_rows_migration" "$scratch/032.php"
 env_for ownership 'App\Database\MySQLi'
 system_migration=app/Database/Migrations/2026-01-01-000025_CreateSystemModule.php
 mv "$system_migration" "$scratch/025.php"
@@ -559,6 +617,9 @@ echo 'OK: migrations 029–030 preserve populated finance and calendar history a
 sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
     VALUES (1,'Legacy 030','Preserve description','',JSON_ARRAY(),JSON_ARRAY(),'draft','2090-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
 mv "$scratch/031.php" "$link_migration"
+mv "$scratch/032.php" "$plan_rows_migration"
+mv "$scratch/033.php" "$generation_migration"
+mv "$scratch/034.php" "$undated"
 migrate
 [[ "$(sql "SELECT COUNT(*) FROM homework_assignments WHERE title='Legacy 030' AND description='Preserve description' AND material_url IS NULL" -BN "$db_name")" == 1 ]]
 echo 'OK: migration 031 preserves existing homework with a NULL material URL.' >> "$raw"

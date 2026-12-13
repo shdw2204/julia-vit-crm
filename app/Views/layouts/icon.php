@@ -18,6 +18,13 @@ $paths = [
     'menu'=>'M3 6h18M3 12h18M3 18h18',
     'logout'=>'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
     'close'=>'M5 5l14 14M5 19 19 5',
+    'edit'=>'M13 6l5 5M4 20l5-1L21 7l-4-4L5 15z',
+    'download'=>'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+    'filter'=>'M4 5h16l-6 7v7l-4-2v-5z',
+    'sort'=>'M8 3v17m-4-4 4 4 4-4M16 21V4m-4 4 4-4 4 4',
+    'clock'=>'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Zm0-15v5l3 2',
+    'chevron'=>'m6 9 6 6 6-6',
+    'grip'=>'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
 ];
 ?>
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<?= $paths[$symbol] ?>"/></svg>

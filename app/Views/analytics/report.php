@@ -14,6 +14,7 @@ $href = static fn (string $path,array $query = []): string => esc(site_url($path
 $current = static fn (string $path,array $extra = []): string => $href($path,$extra + $params);
 ?>
 <section class="panel progress-screen">
+    <div class="module-head">
     <h2><?= esc($heading) ?></h2>
     <nav class="analytics-links" aria-label="Отчёты">
         <a href="<?= $current('teacher/analytics') ?>">Общая панель</a>
@@ -21,6 +22,7 @@ $current = static fn (string $path,array $extra = []): string => $href($path,$ex
         <a href="<?= $current('teacher/analytics/progress') ?>">Успеваемость</a>
         <a href="<?= $current($exportPath) ?>">Скачать CSV</a>
     </nav>
+    </div>
     <p class="report-period">Период <?= esc($params['from']) ?> — <?= esc($params['through']) ?> · <?= esc($scope->zone->getName()) ?></p>
     <details class="filter-drawer"><summary>Изменить фильтры</summary>
     <form method="get" action="<?= site_url($path) ?>" class="progress-filters">

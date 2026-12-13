@@ -1,5 +1,6 @@
 """Capture actual authenticated pages without exporting cookies, HTML forms or traces."""
 from html import escape
+import json
 from pathlib import Path
 import re
 import shutil
@@ -18,6 +19,16 @@ learner = anonymous()
 post(learner, 'auth/login', request(learner, 'auth/login')[0],
      dict(email='new-invite@example.test', password='synthetic-invitation-2027'))
 plan = re.search(r'student/learning/plan/\d+', request(learner, 'student/learning')[0])[0]
+teacher_plan = plan.replace('student/', 'teacher/', 1)
+add_lesson = teacher_plan + '/lessons/add'
+fixture_lessons = []
+for _ in range(2):
+    form = request(teacher, add_lesson)[0]
+    entry = re.search(r'<option value="(\d+)">[^<]+Gallery plan slot', form)[1]
+    revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
+    post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision,
+                                     'teacher_comment':f'План · пример {len(fixture_lessons) + 1}'})
+    fixture_lessons.append(entry)
 work = re.search(r'student/homework/\d+', request(learner, 'student/homework?history=1')[0])[0]
 material = 'https://materials.example.test/lesson?unit=3&part=2'
 group = re.search(r'teacher/groups/\d+', request(teacher, 'teacher/groups?q=' + quote('Бета'))[0])[0]
@@ -28,15 +39,47 @@ routes = [
         'calendar', 'calendar/create', 'calendar/create?type=block', 'calendar/settings',
         'students', 'students/10', 'students/10/edit', 'students/create',
         'preparations', 'preparations/create', 'preparations/11', 'groups', 'groups/create', 'groups?q=NoSuchGroup',
-        'learning', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
+        'learning/plans?student=10', 'learning/plans', 'finance', 'finance/payments', 'finance/packages', 'finance/journal',
         'finance/tariffs', 'finance/corrections', 'homework', 'homework/create',
         'progress', 'progress/create', 'feedback', 'feedback/create', 'analytics', 'accounts'
-    )] + [group, group+'/edit']),
+    )] + [group, group+'/edit', plan.replace('student/', 'teacher/', 1),
+           'teacher/calendar?view=day', 'teacher/calendar?view=month']),
     ('learner', learner, ['student/learning', plan, 'student/progress', 'student/homework', work]),
     ('student', student, shared + ['student/'+part for part in (
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
     )]),
 ]
+# Synthetic result for detail, revision and student read-only screens.
+from datetime import datetime, timedelta, timezone
+form = request(teacher, 'teacher/progress/create')[0]
+_, created = post(teacher, 'teacher/progress/create', form, {
+    'request_key': re.search(r'name="request_key" value="([a-f0-9]{32})"', form)[1],
+    'version': '0', 'title': 'Самостоятельная работа', 'preparation_id': '11',
+    'assessed_at': (datetime.now(timezone.utc) - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'),
+    'lesson_id': '', 'scale': 'points', 'score': '20', 'max_score': '25',
+    'comment': 'Уверенное решение задач', 'strengths': 'Расчёты', 'focus': 'Графики',
+})
+result = created['Location'].removeprefix(root)
+assert re.fullmatch(r'teacher/progress/result/\d+', result), result
+routes[3][2].append(result.replace('teacher/', 'student/', 1))
+# Append only, keeping baseline screenshot numbers stable.
+extra = routes[1][2]
+extra.extend([result, result + '/edit'])
+extra.extend('settings/' + key for key in ('branding','registration','security','display','mail','integrations','files','backups'))
+extra.extend(['teacher/analytics/finance','teacher/analytics/progress','teacher/analytics/preparation/11',
+              'teacher/progress/student/10','teacher/homework?status=draft','notifications?filter=hidden'])
+for source, pattern in [
+        ('teacher/accounts', r'teacher/accounts/\d+/sessions'),
+        ('teacher/homework', r'teacher/homework/\d+'),
+
+        ('teacher/analytics', r'teacher/analytics/student/\d+'),
+        ('teacher/analytics', r'teacher/analytics/group/\d+')]:
+    match = re.search(pattern, request(teacher, source)[0])
+    if match:
+        extra.append(match[0])
+        for child in re.findall(pattern + r'/(?:edit|assign|work/\d+)', request(teacher, match[0])[0]):
+            if child not in extra:
+                extra.append(child)
 sizes = [(360,800), (390,844), (768,1024), (1280,800), (1920,1080)]
 index = ['<!doctype html><meta charset="utf-8"><title>Julia Vit · CRM</title>',
          '<style>body{background:#f9f8ff;color:#27232f;font:16px system-ui;margin:3%}'
@@ -135,9 +178,19 @@ def verify_drawers(page, context):
     panel.locator('[name=to]').fill('11:00')
     panel.locator('.drawer-footer button[type=submit]').click()
     panel.wait_for(state='hidden')
-    calendar = root + 'teacher/calendar?week=2030-01-07'
+    calendar = root + 'teacher/calendar?week=2030-01-07&view=week'
     page.goto(calendar)
+    slot = page.locator('[data-calendar-start="2030-01-09T08:30"]')
+    slot.click()
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value() == '2030-01-09T08:30'
+    assert panel.locator('[name=ends_at]').input_value() == '2030-01-09T09:00'
+    assert page.url == calendar
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    page.locator('.schedule-options summary').click()
     page.locator('[data-mode=agenda]').click()
+    page.locator('.schedule-options summary').click()
     page.get_by_role('link', name='+ Занятие', exact=True).click()
     panel.locator('select[name=target]').wait_for()
     targets = panel.locator('select[name=target] option[value^="preparation:"]')
@@ -151,6 +204,50 @@ def verify_drawers(page, context):
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
     page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
     assert page.url == calendar
+    page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
+    panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    assert page.url == calendar
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    page.goto(root + 'teacher/calendar?week=2030-01-09&view=day')
+    assert page.locator('.schedule-day').count() == 1
+    with page.expect_navigation() as month_response:
+        page.get_by_role('link', name='Месяц', exact=True).click()
+    assert month_response.value.ok and 'view=month' in page.url
+    page.locator('.schedule-month section').first.wait_for()
+    assert page.locator('.schedule-month section').count() >= 28
+    day = page.locator('[data-month-date="2030-01-09"]')
+    day.get_by_role('link', name='Добавить занятие 09.01.2030').click()
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value().startswith('2030-01-09T')
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    day.locator('.schedule-event', has_text='Синтетическое занятие Drawer').click()
+    panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    page.screenshot(path=out / 'month-event-drawer.jpg', quality=82, animations='disabled')
+    page.keyboard.press('Escape')
+    panel.wait_for(state='hidden')
+    event = day.locator('.schedule-event', has_text='Синтетическое занятие Drawer')
+    target = page.locator('[data-month-date="2030-01-10"] h3')
+    transfer = page.evaluate_handle('new DataTransfer()')
+    event.dispatch_event('dragstart', {'dataTransfer': transfer})
+    target.dispatch_event('dragover', {'dataTransfer': transfer})
+    target.dispatch_event('drop', {'dataTransfer': transfer})
+    panel.locator('[name=starts_at]').wait_for()
+    assert panel.locator('[name=starts_at]').input_value() == '2030-01-10T03:00'
+    assert panel.locator('[name=ends_at]').input_value() == '2030-01-10T03:30'
+    assert event.count() == 1
+    panel.locator('form[action$="/move"] input[name=reason]').fill('Проверка месячного переноса')
+    panel.get_by_role('button', name='Сохранить изменение', exact=True).click()
+    confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
+    page.locator('[data-month-date="2030-01-10"] .schedule-event', has_text='Синтетическое занятие Drawer').wait_for()
+    assert event.count() == 0
+    print('OK: month calendar navigation, dated creation, drawer preview and confirmed calendar move')
+    page.get_by_role('link', name='Следующий период').click()
+    page.get_by_role('heading', name='Февраль 2030').wait_for()
+    page.get_by_role('link', name='Предыдущий период').click()
+    page.get_by_role('heading', name='Январь 2030').wait_for()
+
 
     list_url = root + 'teacher/homework?status=draft'
     page.goto(list_url)
@@ -219,6 +316,9 @@ with sync_playwright() as pw:
             assert response.status == (404 if path == 'missing-page' else 200) and page.url == root + path, (role, path, response.status)
             if client:
                 assert page.locator('html.enhanced').count()
+                assert not page.locator('a[href*="/learning/program/"],form[action*="/learning/program/"],form[action$="/learning/create"],form[action$="/upgrade"],[data-program-desk]').count(), path
+                if '/learning' in path:
+                    assert not page.get_by_text(re.compile('Библиотека программ|Программы и шаблоны|Назначить эту программу|Учебные программы|Создать программу')).count(), path
             if not path:
                 contrast = page.evaluate("""() => {
                     function luminance(color) {
@@ -239,6 +339,15 @@ with sync_playwright() as pw:
                 page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
+                modular = page.locator('link[href$="/modules.css"]').count()
+                protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
+                if protected or path == 'student/learning':
+                    assert not modular, path
+                else:
+                    assert modular or path == 'missing-page', path
+                    page.evaluate("document.documentElement.dataset.theme = 'dark'")
+                    capture('dark')
+                    page.evaluate("delete document.documentElement.dataset.theme")
                 if client and not path:
                     if width < 881:
                         page.locator('.menu-open').click()
@@ -253,7 +362,29 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('#finder', state='hidden')
                     page.wait_for_selector('.search-open:focus')
-                if path.endswith('/calendar'):
+                if path in ('teacher/calendar', 'student/calendar', plan, teacher_plan, 'teacher/students',
+                            'teacher/groups', 'teacher/finance', 'student/finance', 'teacher/feedback', 'student/feedback'):
+                    theme = page.get_by_role('button', name='Тёмная тема')
+                    theme.click()
+                    assert page.locator('html[data-theme=dark]').count() == 1
+                    if path == 'teacher/calendar':
+                        assert page.locator('[data-month-date]').count() in (28, 35, 42)
+                        assert page.get_by_role('link', name='Месяц', exact=True).get_attribute('aria-current') == 'page'
+                        assert page.locator('.month-grid').evaluate(
+                            "(grid) => getComputedStyle(grid).backgroundColor === getComputedStyle(grid.parentElement).backgroundColor"
+                        )
+                    assert page.locator('.sidebar .nav-link[aria-current]').evaluate("""link => {
+                        const lightness = color => color.match(/[0-9]+/g).slice(0, 3).map(Number)
+                            .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+                            .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+                        const css = getComputedStyle(link);
+                        const a = lightness(css.color), b = lightness(css.backgroundColor);
+                        return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5;
+                    }""")
+                    capture('dark')
+                    theme.click()
+                    assert page.locator('html[data-theme=dark]').count() == 0
+                if path == 'student/calendar':
                     page.locator('[data-mode=agenda]').click()
                     assert page.locator('.calendar-week.agenda-mode').count()
                     capture('agenda')
@@ -272,6 +403,10 @@ with sync_playwright() as pw:
                     footer = editor.locator('.drawer-footer').bounding_box()
                     assert footer and footer['y'] + footer['height'] <= height + 1
                     capture('drawer')
+                    if modular:
+                        page.evaluate("document.documentElement.dataset.theme = 'dark'")
+                        capture('editorDark')
+                        page.evaluate("delete document.documentElement.dataset.theme")
                     if opened_here:
                         page.keyboard.press('Escape')
                         editor.wait_for(state='hidden')
@@ -303,6 +438,21 @@ with sync_playwright() as pw:
                 editor.locator('.drawer-server-error:visible').wait_for()
                 assert editor.locator('input[name=title]').input_value() == 'Проверка серверной валидации'
                 assert editor.locator('input[name=material_url]').input_value().startswith('ftp:')
+            if role == 'learner' and path == plan:
+                page.locator('details[data-plan-topics] > summary').click()
+                table = page.get_by_role('table', name='Темы учебного плана')
+                assert table.locator('[data-topic-row]').count() > 0
+                page.locator('[data-plan-search]').fill('NoSuchTopicFixture')
+                assert table.locator('[data-topic-row]:visible').count() == 0
+                table.locator('[data-plan-empty]').wait_for()
+                page.locator('[data-plan-search]').fill('')
+                assert table.locator('[data-topic-row]:visible').count() > 0
+                page.locator('[data-plan-sort]').select_option('name')
+                table.get_by_role('link').first.click()
+                page.locator('dialog.workspace-editor[open] [data-drawer-preview]').wait_for()
+                assert page.url == root + plan
+                page.keyboard.press('Escape')
+                page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
             if role == 'learner' and path == work:
                 link = page.get_by_role('link', name=re.compile('Открыть материал'))
                 assert link.get_attribute('href') == material
@@ -316,11 +466,21 @@ with sync_playwright() as pw:
                 tab.close()
                 print('OK: published homework material opened in a separate isolated Chromium tab')
             index.append(f'<h2>{role} · {escape(path or "Обзор")}</h2>')
-            for label in ('page','navigation','agenda','drawer','validation','confirmation'):
+            for label in ('page','navigation','agenda','drawer','editorDark','validation','confirmation','dark'):
                 photos = [n for n in captures[start:] if '-'+label+'-' in n]
                 if photos:
                     index.append('<p>'+label+'</p>'+''.join(f'<a href="{n}"><img loading="lazy" alt="{n}" src="{n}"></a>' for n in photos))
         if role == 'teacher':
+            page.set_viewport_size(dict(width=1920,height=917))
+            page.goto(root+'teacher/calendar')
+            page.locator('.sidebar a[href$="/teacher/learning"]').click()
+            page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
+            assert page.locator('.lesson-sheet-scroll').is_visible()
+            assert not page.locator('a[href*="/learning/program/"],form[action$="/upgrade"]').count()
+            page.screenshot(path=out/'plan-menu.png',animations='disabled')
+            for removed in ['teacher/learning/program/1','teacher/learning/program/1/assign','teacher/fixtures','teacher/learning/create']:
+                assert context.request.get(root+removed, max_redirects=0).status == 404, removed
+            print('OK: menu opened lesson table, no program links or retired pages',flush=True)
             page.goto(root+'teacher/students/10')
             note = page.get_by_role('button', name='Добавить заметку', exact=True)
             note.click()
@@ -338,7 +498,156 @@ with sync_playwright() as pw:
             page.get_by_role('heading', name='Синтетическая заметка из Drawer').wait_for()
             assert page.url == root + 'teacher/students/10'
             assert page.get_by_role('heading', name='Синтетическая заметка из Drawer').count() == 1
+            page.set_viewport_size(dict(width=1920, height=917))
+            page.goto(root + 'teacher/calendar')
+            assert page.evaluate('() => [innerWidth, innerHeight]') == [1920, 917]
+            month = page.get_by_role('link', name='Месяц', exact=True)
+            assert month.get_attribute('aria-current') == 'page'
+            assert page.locator('[data-month-date]').count() in (28, 35, 42)
+            assert page.locator('.schedule-day').count() == 0
+            page.evaluate('document.fonts.ready')
+            screenshot = page.screenshot(animations='disabled')
+            with page.expect_navigation() as week_response:
+                page.get_by_role('link', name='Неделя', exact=True).click()
+            assert week_response.value.ok and 'view=week' in page.url
+            assert page.get_by_role('link', name='Неделя', exact=True).get_attribute('aria-current') == 'page'
+            assert page.locator('.schedule-day').count() == 7
+            assert page.locator('[data-month-date]').count() == 0
+            (out.parent / 'teacher-calendar-month.png').write_bytes(screenshot)
+            print('OK: Chromium 1920 × 917 opens teacher calendar in month view and switches to the seven-day grid')
+            page.set_viewport_size(dict(width=1920, height=1080))
             verify_drawers(page, context)
+            page.goto(root + teacher_plan)
+            page.evaluate('window.sheetPageIdentity = true')
+            sheet = page.locator('[data-lesson-sheet]')
+            sheet.locator('[data-lesson-search]').fill('NoSuchLessonFixture')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 0
+            sheet.locator('[data-lesson-search]').fill('')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2
+            sheet.locator('[data-lesson-select-all]').check()
+            assert sheet.locator('[data-lesson-row] input:checked').count() == 2
+            assert sheet.locator('[data-edit-selected]').is_disabled()
+            sheet.locator('[data-sheet-column="3"]').select_option(label='Индивидуальное')
+            sheet.locator('[data-sheet-column="4"]').select_option(label='Без раздела')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2
+            sheet.locator('[data-lesson-filter]').select_option('scheduled')
+            sheet.locator('[data-lesson-row]').first.get_by_role('checkbox').uncheck()
+            sheet.locator('[data-edit-selected]').click()
+            editor.locator('input[name=position]').fill('1')
+            editor.locator('textarea[name=teacher_comment]').fill('Пример изменения порядка')
+            editor.get_by_role('button', name='Сохранить', exact=True).click()
+            sheet.locator('[data-lesson-row]').first.locator('.sheet-comment summary', has_text='Пример изменения порядка').wait_for()
+            assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
+            assert sheet.locator('[data-lesson-filter]').input_value() == 'scheduled'
+            assert sheet.locator('[data-sheet-column="4"]').input_value() == 'Без раздела'
+            sheet.locator('[data-lesson-select-all]').check()
+            sheet.get_by_role('button', name='Исключить выбранные занятия', exact=True).click()
+            editor.get_by_role('button', name='Исключить', exact=True).click()
+            sheet.get_by_text('Занятия в план пока не добавлены.').wait_for()
+            for entry in fixture_lessons:
+                sheet.get_by_role('link', name='+ Занятие', exact=True).click()
+                editor.locator('select[name=entry_id]').select_option(entry)
+                editor.get_by_role('button', name='Сохранить', exact=True).click()
+                editor.wait_for(state='hidden')
+            assert sheet.locator('[data-lesson-row]:visible').count() == 2 and page.evaluate('window.sheetPageIdentity')
+            print('OK: spreadsheet add, search, multiple selection, bulk exclude, editing and persisted order in Chromium')
+            sheet.locator('.sheet-comment summary').first.click()
+            inline = sheet.locator('.sheet-comment[open] form')
+            inline.locator('textarea').fill('Комментарий изменён в ячейке')
+            inline.get_by_role('button', name='Сохранить', exact=True).click()
+            sheet.locator('.sheet-comment summary', has_text='Комментарий изменён в ячейке').wait_for()
+            assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
+
+            page.goto(root + 'teacher/calendar?week=2030-01-09')
+            filter_target = page.locator('[name=target]')
+            sample = filter_target.locator('optgroup[label="Ученики"] option').first.get_attribute('value')
+            with page.expect_navigation():
+                filter_target.select_option(sample)
+            assert filter_target.input_value() == sample
+            with page.expect_navigation():
+                page.get_by_role('link', name='Следующий период').click()
+            assert filter_target.input_value() == sample
+            print('OK: inline comment persisted, calendar filter survives week navigation')
+
+            # Match the number of visible rows in the input reference using only synthetic schedules.
+            for _ in range(4):
+                form = request(teacher, add_lesson)[0]
+                entry = re.search(r'<option value="(\d+)">[^<]+Контрольный слот', form)[1]
+                revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
+                post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision})
+
+            measurements = {}
+            references = [
+                ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
+                    'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
+                    'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2030-01-07T08:00"]',
+                    'lesson':'.schedule-event[aria-label="Контрольный слот 0"]'
+                }),
+                ('plan', teacher_plan, 1919, 917, {
+                    'navigation':'.sidebar', 'header':'.topbar', 'selectors':'.reference-plan-selectors',
+                    'overview':'.reference-plan-overview', 'toolbar':'.lesson-sheet-tools', 'table':'.lesson-sheet-scroll',
+                    'table_header':'.lesson-sheet-scroll thead', 'first_row':'[data-lesson-row]'
+                }),
+            ]
+            for name, route, width, height, selectors in references:
+                page.set_viewport_size(dict(width=width, height=height))
+                page.goto(root + route)
+                page.reload()
+                page.locator(selectors['toolbar']).wait_for()
+                page.evaluate('document.fonts.ready')
+                page.mouse.move(0,0)
+                measurements[name] = {key:page.locator(selector).first.bounding_box()
+                                      for key, selector in selectors.items()}
+                measurements[name]['viewport'] = [width,height]
+                page.screenshot(path=out / f'reference-{name}.png', animations='disabled')
+            (out / 'reference-geometry.json').write_text(json.dumps(measurements, indent=2))
+
+            page.goto(root + teacher_plan)
+            page.get_by_role('link', name='Сгенерировать', exact=True).click()
+            generator = page.locator('dialog.workspace-editor[open]')
+            generator.locator('[name=from]').fill('2031-02-03')
+            generator.locator('[name=through]').fill('2031-02-03')
+            generator.get_by_text('Дополнительные занятия', exact=True).click()
+            generator.locator('[name=add_to_calendar]').check()
+            generator.get_by_role('button', name='Предварительный просмотр', exact=True).click()
+            preview = page.locator('dialog.workspace-editor[open]').filter(has_text='Проверить изменения учебного плана')
+            preview.get_by_text('Новое занятие в календаре', exact=False).wait_for()
+            ticket = preview.locator('[name=preview_ticket]').get_attribute('value')
+            calendar_path = 'teacher/calendar?week=2031-02-03&view=week'
+            assert 'Audit linked topic' not in request(teacher, calendar_path)[0]
+            page.screenshot(path=out / 'reference-plan-preview.png', animations='disabled')
+            preview.get_by_role('button', name='Подтвердить', exact=True).click()
+            page.locator('[data-lesson-row] .sheet-topic', has_text='Audit linked topic · 30 мин').wait_for()
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            plan_html = request(teacher, teacher_plan)[0]
+            post(teacher, teacher_plan+'/generate/apply', plan_html, {'preview_ticket':ticket})
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+
+            form_url = teacher_plan + '/generate'
+            edit_form = request(teacher, form_url)[0]
+            key = re.search(r'name="topics\[([a-f0-9]{32})\]\[minimum\]"', edit_form)[1]
+            recalc_body, _ = post(teacher, form_url+'/preview', edit_form, {
+                'mode':'recalculate','from':'2031-02-03','through':'2031-02-03','reserve':'10','split':'1',
+                f'topics[{key}][minimum]':'45',f'topics[{key}][desired]':'45',
+            }, status=200)
+            assert 'Audit linked topic · 45 мин' in ' '.join(recalc_body.split())
+            new_ticket = re.search(r'name="preview_ticket" value="([^"]+)"', recalc_body)[1]
+            post(teacher, form_url+'/apply', recalc_body, {'preview_ticket':new_ticket})
+            assert '45 мин' in request(teacher, teacher_plan)[0]
+            page.goto(root + teacher_plan)
+            page.locator('[data-lesson-row] .sheet-topic',has_text='45 мин').wait_for()
+            page.screenshot(path=out / 'direct-08-calendar.png',animations='disabled')
+            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            export, headers = request(teacher, teacher_plan + '/export')
+            assert headers['Content-Type'].startswith('text/csv')
+            assert 'Дата;Время;Тип;Раздел;Тема;Комментарий;Статус' in export
+            assert 'Audit linked topic' in export
+            request(learner, teacher_plan + '/export', 302)
+            request(learner, form_url, 302)
+            print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
+
+
+
         if role == 'student':
             page.goto(root+'student/homework')
             page.get_by_role('link', name='Drawer проверка вложения', exact=True).click()
@@ -363,6 +672,8 @@ with sync_playwright() as pw:
             assert 'downloaded' not in request(teacher, audit)[0]
             request(teacher, 'settings/avatar', 404)
         context.close()
+    from reference_capture import capture_references
+    capture_references(browser, out.parent / "controls")
     browser.close()
 (out / 'index.html').write_text('\n'.join(index))
 assert not issues, issues[:20]
@@ -381,12 +692,13 @@ picks = [
     ('teacher', 'teacher/groups?q=NoSuchGroup', 'page', 390, 'Пустой результат поиска'),
     ('teacher', 'teacher/preparations', 'drawer', 390, 'Подготовка с поиском ученика'),
     ('teacher', 'teacher/calendar', 'page', 1920, 'Календарь на широком экране'),
-    ('teacher', 'teacher/calendar', 'agenda', 768, 'Календарь в режиме списка'),
+    ('teacher', 'teacher/calendar?view=day', 'page', 390, 'Дневное расписание на телефоне'),
+    ('teacher', 'teacher/calendar?view=month', 'page', 1280, 'Календарь на месяц'),
+    ('teacher', 'teacher/calendar', 'dark', 1280, 'Календарь в тёмной теме'),
     ('teacher', 'teacher/calendar', 'drawer', 390, 'Создание занятия'),
     ('teacher', 'teacher/homework', 'drawer', 1280, 'Новое домашнее задание поверх списка'),
     ('teacher', 'teacher/homework/create', 'validation', 390, 'Ошибка валидации'),
     ('teacher', 'teacher/homework/create', 'confirmation', 768, 'Подтверждение закрытия без сохранения'),
-    ('teacher', 'teacher/learning', 'drawer', 1280, 'Новая программа'),
     ('teacher', 'teacher/finance/payments', 'drawer', 390, 'Ручное поступление'),
     ('teacher', 'teacher/finance/packages', 'drawer', 1280, 'Продажа пакета'),
     ('teacher', 'teacher/analytics', 'page', 1280, 'Аналитика'),
@@ -394,6 +706,8 @@ picks = [
     ('student', 'student/calendar', 'page', 390, 'Календарь ученика на телефоне'),
     ('student', 'student/finance/checkout', 'page', 390, 'Предложения и тестовая оплата'),
     ('student', 'notifications/settings', 'drawer', 390, 'Уведомления ученика'),
+    ('teacher', plan.replace('student/', 'teacher/', 1), 'page', 1280, 'Таблица учебного плана преподавателя'),
+    ('learner', plan, 'dark', 1280, 'Учебный план в тёмной теме'),
     ('learner', plan, 'page', 768, 'Учебный план ученика'),
     ('learner', work, 'page', 390, 'Проверенная работа и ссылка на материал'),
 ]

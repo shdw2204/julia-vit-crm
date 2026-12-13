@@ -49,8 +49,8 @@
     <p class="muted">Зона ввода <?= esc($zone->getName()) ?>
         <?php if ($type === 'block'): ?> · Отпуска и праздники на весь день задаются по <?= esc(\App\Libraries\UserTimeZone::legacy()->getName()) ?><?php endif; ?></p>
     <div class="form-grid">
-        <label>Начало <input type="datetime-local" name="starts_at" required value="<?= esc(old('starts_at', '', false), 'attr') ?>"></label>
-        <label>Окончание <input type="datetime-local" name="ends_at" required value="<?= esc(old('ends_at', '', false), 'attr') ?>"></label>
+        <label>Начало <input type="datetime-local" name="starts_at" required value="<?= esc(old('starts_at', $prefill['starts_at'] ?? '', false), 'attr') ?>"></label>
+        <label>Окончание <input type="datetime-local" name="ends_at" required value="<?= esc(old('ends_at', $prefill['ends_at'] ?? '', false), 'attr') ?>"></label>
     </div>
     <?php if ($type === 'lesson'): ?>
         <div class="form-grid">

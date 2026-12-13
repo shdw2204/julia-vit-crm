@@ -68,6 +68,8 @@
         for (const link of page.querySelectorAll('link[rel=stylesheet]')) {
             const url = sameOrigin(link.getAttribute('href'), response.url);
             if (!url || installed.has(url.href)) continue;
+            // The page theme belongs to the host, never to an editor loaded from another module.
+            if (url.pathname.endsWith('/assets/css/modules.css')) continue;
             const style = document.createElement('link');
             style.rel = 'stylesheet';
             style.href = url.href;
@@ -103,6 +105,9 @@
         return section.querySelector(':scope > summary')?.textContent.trim() || '';
     }
 
+    const sheetFilters = '[data-lesson-search], [data-lesson-filter], [data-lesson-sort], [data-sheet-column]';
+    const scrollAreas = '.table-card, .settings-nav, .calendar-scroll, .calendar-week, .month-viewport, .plan-table-scroll';
+
     function rememberPage() {
         const forms = [...workspace.querySelectorAll('form[method=get]:not(dialog form)')];
         return {
@@ -115,7 +120,8 @@
                 return state;
             }, new Map()),
             filters: forms.map(form => [...new FormData(form)]),
-            scroll: [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')]
+            sheet: [...workspace.querySelectorAll(sheetFilters)].map(field => field.value),
+            scroll: [...workspace.querySelectorAll(scrollAreas)]
                 .map(element => [element.scrollLeft, element.scrollTop]),
         };
     }
@@ -141,6 +147,11 @@
                 else if (own.length && (field.tagName !== 'SELECT' || [...field.options].some(option => option.value === own[0]))) field.value = own[0];
             }
         });
+        [...result.main.querySelectorAll(sheetFilters)].forEach((field, index) => {
+            if (state.sheet[index] === undefined) return;
+            if (field.hasAttribute('data-sheet-column')) field.dataset.restore = state.sheet[index];
+            else field.value = state.sheet[index];
+        });
         beforeReplace();
         workspace.replaceChildren(...result.main.childNodes);
         for (const selector of ['.profile-link', '.bell', '.brand', '.sidebar-footer']) {
@@ -155,7 +166,7 @@
             if (open !== undefined) section.open = open;
         }
         if (state.agenda) workspace.querySelector('[data-mode=agenda]')?.click();
-        [...workspace.querySelectorAll('.table-card, .settings-nav, .calendar-week')].forEach((element, index) => {
+        [...workspace.querySelectorAll(scrollAreas)].forEach((element, index) => {
             if (state.scroll[index]) element.scrollTo(...state.scroll[index]);
         });
         const focus = [...workspace.querySelectorAll('.drawer-trigger, [data-drawer-link]')]
@@ -405,7 +416,7 @@
                 await onSaved(message, resultUrl);
                 return;
             }
-            if (back) {
+            if (back || content.hasAttribute('data-open-created-plan')) {
                 location.assign(resultUrl);
                 return;
             }
@@ -604,14 +615,56 @@
         for (const link of workspace.querySelectorAll('[data-drawer-link]')) link.setAttribute('aria-haspopup', 'dialog');
     }
 
+    workspace.addEventListener('submit', async event => {
+        const form = event.target;
+        if (!form.matches('form[data-plan-inline]') || event.defaultPrevented) return;
+        event.preventDefault();
+        if (form.dataset.pending) return;
+        const origin = location.href;
+        const action = sameOrigin(form.getAttribute('action'));
+        if (!action) return;
+        const state = rememberPage();
+        const error = form.querySelector('[role=alert]');
+        const submit = event.submitter || form.querySelector('button[type=submit]');
+        const body = new URLSearchParams(new FormData(form));
+        form.dataset.pending = 'true';
+        submit.disabled = true;
+        error.hidden = true;
+        try {
+            const result = await readPage(action, {method:'POST', body});
+            updateCsrf(result);
+            const serverError = result.page?.querySelector('meta[name=crm-error]')?.content;
+            const success = result.page?.querySelector('meta[name=crm-success]')?.content;
+            if (serverError || !result.main || !result.response.redirected || !success) {
+                if (result.response.status === 403) updateCsrf(await readPage(origin));
+                throw new Error(serverError || 'Сервер отклонил изменение. Проверьте права и актуальность плана.');
+            }
+            try {
+                await refreshWorkspace(origin, state, null, () => {});
+                feedback(success);
+            } catch {
+                feedback(success + ' Обновите страницу для проверки.', false);
+            }
+        } catch (failure) {
+            error.textContent = failure instanceof TypeError
+                ? 'Не удалось получить ответ сервера. Введённый комментарий сохранён в поле.'
+                : failure.message;
+            error.hidden = false;
+        } finally {
+            delete form.dataset.pending;
+            submit.disabled = false;
+        }
+    });
+
     let opening = false;
     workspace.addEventListener('click', async event => {
         const anchor = event.target.closest('a[data-drawer-link]');
         if (!anchor || !plainClick(event) || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
         const url = sameOrigin(anchor.href);
         if (!url) return;
+        if (workspace.querySelector('dialog.workspace-editor[open]')) return;
         event.preventDefault();
-        if (opening || workspace.querySelector('dialog.workspace-editor[open]')) return;
+        if (opening) return;
         opening = true;
         anchor.setAttribute('aria-busy', 'true');
         const status = document.createElement('span');
@@ -623,10 +676,10 @@
         try {
             const result = await readPage(url);
             updateCsrf(result);
-            const editor = result.main?.querySelector('[data-drawer-page]');
+            const editor = result.main?.querySelector('[data-drawer-page], [data-drawer-preview]');
             if (!result.response.ok || !editor) throw new Error('Editor unavailable');
             const cleanup = moveEditor(result, editor);
-            createDrawer(editor, editor.dataset.drawerPage, anchor, {remote: true, cleanup, source: result.response.url});
+            createDrawer(editor, editor.dataset.drawerPage || editor.dataset.drawerPreview, anchor, {remote: true, cleanup, source: result.response.url});
         } catch {
             feedback('Не удалось открыть форму. Проверьте соединение и права доступа или откройте форму по прямой ссылке.', true, url.href);
         } finally {

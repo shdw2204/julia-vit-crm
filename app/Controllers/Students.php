@@ -27,9 +27,13 @@ class Students extends BaseController
                 ->orLike('s.phone', $query)->orLike('u.email', $query)->groupEnd();
         }
 
+        $students = $pager->take($builder->get($pager->limit(), $pager->offset())->getResultArray());
+        if ($students && ! $this->request->getGet()) {
+            return $this->show((int) $students[0]['id']);
+        }
         return view('students/index', [
             'pageTitle' => 'Ученики',
-            'students' => $pager->take($builder->get($pager->limit(), $pager->offset())->getResultArray()),
+            'students' => $students,
             'pager' => $pager,
             'query' => $query,
             'status' => $status,
@@ -122,9 +126,34 @@ class Students extends BaseController
             ->where('h.student_id', $id)->orderBy('h.created_at', 'DESC')->orderBy('h.id', 'DESC')
             ->get($historyPage->limit(), $historyPage->offset())->getResultArray();
 
+        $directory = $db->table('students')->select('id, full_name AS name, status')
+            ->where('created_by', (int) session('user_id'))->where('status','active')->where('id !=',$id)
+            ->orderBy('full_name')->orderBy('id')->get(18)->getResultArray();
+        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status']]);
+
+        $owner = (int) session('user_id');
+        $pairs = [];
+        foreach ($db->table('preparations p')->select('p.student_id,sub.name AS subject,d.name AS direction')
+            ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
+            ->where('p.created_by',$owner)->whereIn('p.student_id',array_column($directory,'id'))
+            ->distinct()->orderBy('subject')->get()->getResultArray() as $pair) {
+            $pairs[$pair['student_id']][] = [$pair['subject'],$pair['direction']];
+        }
+        foreach ($directory as $i=>$item) {
+            $directory[$i]['pairs'] = $pairs[$item['id']] ?? [];
+        }
+        $summary = [];
+        if ($preparations) {
+            $summary = $this->summary($owner, $id, (int) $preparations[0]['id']);
+        }
         return view('students/show', [
-            'pageTitle' => $student['full_name'],
-            'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
+            'summary'=>$summary,
+            'studentGroups'=>$db->table('group_memberships m')->select('g.id,g.name')
+                ->join('student_groups g','g.id=m.group_id')
+                ->where(['m.student_id'=>$id,'m.status'=>'active'])->where($groupScope,null,false)
+                ->distinct()->orderBy('g.name')->orderBy('g.id')->get(25)->getResultArray(),
+            'pageTitle' => 'Ученики',
+            'directory' => $directory, 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
             'notePage' => $notePage, 'prepPage' => $prepPage,
             'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
             'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],
@@ -407,5 +436,35 @@ class Students extends BaseController
             'new_values' => json_encode($new, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'change_reason' => $reason,
         ]);
+    }
+
+    private function summary(int $teacher, int $student, int $prep): array
+    {
+        $db = db_connect();
+        $store = \App\Libraries\Finance\FinanceStore::connect($db);
+        $balances = (new \App\Libraries\Finance\FinanceRead($store,$teacher))->studentBalances($student);
+        $ledger = \App\Libraries\Finance\FinanceOwnership::ledger('l',$teacher);
+        $earned = \App\Libraries\Finance\FinanceRead::netSql('lesson');
+        $income = $db->query("SELECT $earned AS total,
+            COALESCE(SUM(CASE WHEN l.kind IN ('debit','return') AND l.effective_on BETWEEN ? AND ? THEN l.amount_cents END),0) AS month_sum
+            FROM finance_ledger l WHERE l.preparation_id=? AND ($ledger)",
+            [substr($store->today,0,7).'-01',$store->today,$prep])->getRowArray();
+        $scores = $db->table('progress_results')->select('score,max_score')
+            ->where(['teacher_id'=>$teacher,'student_id'=>$student,'preparation_id'=>$prep])
+            ->where('max_score >',0)->orderBy('assessed_at','DESC')->orderBy('id','DESC')->get(30)->getResultArray();
+        $plan = null;
+        if ($db->tableExists('learning_plan_lessons') && $db->tableExists('learning_assignments')
+            && $db->tableExists('learning_programs')) {
+            $scope = \App\Libraries\Ownership::lesson('e',$teacher);
+            $plan = $db->query("SELECT a.id,COUNT(e.id) AS total,COALESCE(SUM(e.status='confirmed'),0) AS done,
+                MAX(IF(e.status='confirmed',e.starts_at,NULL)) AS last_at,
+                MIN(IF(e.status='scheduled' AND e.starts_at>=UTC_TIMESTAMP(),e.starts_at,NULL)) AS next_at
+                FROM learning_assignments a JOIN learning_programs p ON p.id=a.program_id
+                LEFT JOIN learning_plan_lessons r ON r.assignment_id=a.id
+                LEFT JOIN calendar_entries e ON e.id=r.entry_id AND ($scope)
+                WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
+                GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
+        }
+        return ['available'=>$balances[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
     }
 }

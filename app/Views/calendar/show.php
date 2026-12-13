@@ -24,6 +24,7 @@ $type = $entry['type'] === 'lesson'
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
+<div class="calendar-event-preview" data-drawer-preview="<?= esc($entry['title'], 'attr') ?>">
 <div class="panel calendar-panel">
     <div class="calendar-toolbar">
         <div>
@@ -55,7 +56,7 @@ $type = $entry['type'] === 'lesson'
 
 <?php if ($open): ?>
     <div class="calendar-two">
-        <details class="panel calendar-panel">
+        <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>
             <summary><?= $series === null ? 'Изменить событие' : 'Редактировать только это занятие' ?></summary>
             <form data-drawer-form="Перенести событие" class="student-form" method="post" action="<?= site_url($path . '/move') ?>">
                 <?= csrf_field() ?>
@@ -70,8 +71,8 @@ $type = $entry['type'] === 'lesson'
                 <?php endif; ?>
                 <p class="muted">Зона ввода <?= esc($editZone->getName()) ?></p>
                 <div class="form-grid">
-                    <label>Новое начало <input type="datetime-local" name="starts_at" required value="<?= esc(old('starts_at', $editStart->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
-                    <label>Новое окончание <input type="datetime-local" name="ends_at" required value="<?= esc(old('ends_at', $endDisplay->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
+                    <label>Новое начало <input type="datetime-local" name="starts_at" required value="<?= esc(old('starts_at', $prefill['starts_at'] ?? $editStart->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
+                    <label>Новое окончание <input type="datetime-local" name="ends_at" required value="<?= esc(old('ends_at', $prefill['ends_at'] ?? $endDisplay->format('Y-m-d\TH:i'), false), 'attr') ?>"></label>
                 </div>
                 <label>Причина изменения <input name="reason" maxlength="255" required></label>
                 <button class="button primary" type="submit">Сохранить изменение</button>
@@ -153,4 +154,5 @@ $type = $entry['type'] === 'lesson'
         <?= view('layouts/list_page', ['pager' => $pager, 'path' => $path]) ?>
     </section>
 <?php endif; ?>
+</div>
 <?= $this->endSection() ?>

@@ -64,14 +64,7 @@ final class CalendarService
                 'informational' => (int) ($type === 'personal' && ($input['personal_mode'] ?? '') === 'informational'),
             ];
             if ($type === 'lesson') {
-                $target = $input['target'] ?? '';
-                if (! preg_match('/^(preparation|group):([1-9][0-9]{0,18})$/D', $target, $matches)) {
-                    throw new DomainException('Выберите подготовку или группу.');
-                }
-                $entry[$matches[1] . '_id'] = $matches[2];
-                if (! $this->targetAvailable($entry)) {
-                    throw new DomainException('Подготовка или группа недоступна для планирования.');
-                }
+                $entry = $this->lessonTarget($entry, $input['target'] ?? '');
             }
 
             if ($type === 'vacation') {
@@ -93,6 +86,40 @@ final class CalendarService
             $this->extendSeries($series, $actor);
             return null;
         });
+    }
+
+    /**
+     * Check a single proposed lesson without writing to the calendar.
+     */
+    public function previewLesson(string $target, string $start, string $end, int $actor): void
+    {
+        [$from, $to] = $this->interval(['starts_at'=>$start, 'ends_at'=>$end], false);
+        if ($from < $this->now) {
+            throw new DomainException('Начало нового занятия должно быть в будущем.');
+        }
+        $entry = $this->lessonTarget([
+            'type'=>'lesson', 'teacher_id'=>$actor, 'group_id'=>null, 'preparation_id'=>null,
+            'starts_at'=>Schedule::utc($from), 'ends_at'=>Schedule::utc($to), 'informational'=>0,
+        ], $target);
+        $this->assertAvailable($entry, []);
+    }
+
+    public function withScheduleWrite(callable $change): mixed
+    {
+        return $this->write($change);
+    }
+
+    private function lessonTarget(array $entry, string $target): array
+    {
+        if (! preg_match('/^(preparation|group):([1-9][0-9]{0,18})$/D', $target, $matches)) {
+            throw new DomainException('Выберите подготовку или группу.');
+        }
+        $entry[$matches[1] . '_id'] = $matches[2];
+        if (! $this->targetAvailable($entry)) {
+            throw new DomainException('Подготовка или группа недоступна для планирования.');
+        }
+
+        return $entry;
     }
 
     private function seriesRule(array $entry, DateTimeImmutable $start, DateTimeImmutable $end, array $input, DateTimeZone $zone): array
