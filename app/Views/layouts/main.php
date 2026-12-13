@@ -36,7 +36,7 @@ if ($moduleUI && $current === 'learning') {
     $pageTitle = 'Учебные программы';
 }
 $sectionUI = in_array($current, ['students','groups','finance','feedback'],true);
-$referenceShell = $teacher && ($sectionUI || ($referenceShell ?? false));
+$referenceShell = $teacher && ($sectionUI || $moduleUI || ($referenceShell ?? false));
 $allLinks = $workspace + $study + $manage;
 $referenceOrder = ['home','calendar','students','groups','learning','finance','feedback'];
 $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip($referenceOrder)));
@@ -62,6 +62,9 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
     <?php if ($moduleUI): ?>
         <link rel="stylesheet" href="<?= base_url('assets/css/modules.css') ?>">
     <?php endif; ?>
+    <?php if ($moduleUI && $current === 'learning' && ($segments[2] ?? '') === 'program'): ?>
+        <script defer src="<?= base_url('assets/js/program-sheet.js') ?>"></script>
+    <?php endif; ?>
     <?php if ($sectionUI): ?>
         <link rel="stylesheet" href="<?= base_url('assets/css/sections.css') ?>">
         <script defer src="<?= base_url('assets/js/sections.js') ?>"></script>
@@ -81,10 +84,10 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
                 <?php foreach ($referenceLinks as $key=>$label): ?>
                     <a class="nav-link" href="<?= $href($key) ?>" <?= $current === $key ? 'aria-current="page"' : '' ?>><?= $icon($key) ?><span><?= $label ?></span></a>
                 <?php endforeach; ?>
-                <details class="reference-more">
+                <details class="reference-more" <?= $moduleUI && !isset($referenceLinks[$current]) ? 'open' : '' ?>>
                     <summary>Ещё разделы</summary>
                     <?php foreach (array_diff_key($allLinks,$referenceLinks) as $key=>$label): ?>
-                        <a class="nav-link" href="<?= $href($key) ?>"><?= $icon($key) ?><span><?= $label ?></span></a>
+                        <a class="nav-link" href="<?= $href($key) ?>" <?= $current === $key ? 'aria-current="page"' : '' ?>><?= $icon($key) ?><span><?= $label ?></span></a>
                     <?php endforeach; ?>
                 </details>
             <?php else: ?>

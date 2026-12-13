@@ -15,15 +15,38 @@ $revisionFields = static function () use ($version): void { ?>
     <input type="hidden" name="revision" value="<?= (int) $version['revision'] ?>">
 <?php };
 ?>
-<section class="panel progress-screen">
-    <p><a href="<?= site_url('teacher/learning') ?>">Библиотека</a> ·
-        <a href="<?= site_url('teacher/learning/plans') ?>?program=<?= (int) $program['id'] ?>">Назначения этой программы</a></p>
-    <h2><?= esc($version['title']) ?></h2>
-    <p>Версия <?= (int) $version['number'] ?> · <?= $editable ? 'Черновик' : ($program['archived_at'] !== null ? 'Архив' : 'Опубликована') ?>
-        · <?= esc(LearningPrograms::LEVELS[$version['difficulty']]) ?> · <?= (int) $version['duration_hours'] ?> ч.</p>
-    <p class="progress-note"><?= esc($version['description']) ?></p>
-    <?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
-    <?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+<?php
+// The service returns siblings in saved order. Keep children alongside their parent.
+$children = [];
+foreach ($nodes as $item) {
+    $children[$item['parent_key'] ?? ''][] = $item;
+}
+$tree = [];
+foreach ($children[''] ?? [] as $section) {
+    $tree[] = [$section, $section['node_key']];
+    foreach ($children[$section['node_key']] ?? [] as $topic) {
+        $tree[] = [$topic, $section['node_key']];
+        foreach ($children[$topic['node_key']] ?? [] as $subtopic) {
+            $tree[] = [$subtopic, $section['node_key']];
+        }
+    }
+}
+?>
+<div class="program-path">
+    <a href="<?= site_url('teacher/learning') ?>">← Библиотека</a>
+    <a href="<?= site_url('teacher/learning/plans') ?>?program=<?= (int) $program['id'] ?>">Назначения этой программы ↗</a>
+</div>
+<div class="program-summary">
+    <div><h2><?= esc($version['title']) ?></h2>
+        <small>Версия <?= (int) $version['number'] ?> · <?= $editable ? 'Черновик' : ($program['archived_at'] !== null ? 'Архив' : 'Опубликована') ?></small>
+    </div>
+    <div><strong><?= esc(LearningPrograms::LEVELS[$version['difficulty']]) ?></strong><small>Сложность · <?= (int) $version['duration_hours'] ?> ч.</small></div>
+    <div><strong>Структура программы</strong><small>Разделов · <?= count($children[''] ?? []) ?>　 Тем · <?= count(array_filter($nodes,static fn($n)=>(int)$n['depth']===2)) ?>　 Подтем · <?= count(array_filter($nodes,static fn($n)=>(int)$n['depth']===3)) ?></small></div>
+</div>
+<?php if ($version['description'] !== ''): ?><p class="progress-note"><?= esc($version['description']) ?></p><?php endif; ?>
+<?php if ($success = session()->getFlashdata('success')): ?><p role="status"><?= esc($success) ?></p><?php endif; ?>
+<?php if ($error = session()->getFlashdata('error')): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
+<div class="program-actions">
     <?php if ($editable): ?>
         <details><summary>Редактировать программу</summary>
             <form data-drawer-form="Редактировать программу" method="post" class="progress-form" action="<?= site_url("$path/metadata") ?>">
@@ -53,33 +76,20 @@ $revisionFields = static function () use ($version): void { ?>
             </form>
         </details>
     <?php endif; ?>
-</section>
-<section class="panel progress-screen">
-    <h2>Структура программы</h2>
-    <?php if ($nodes === []): ?><p>Разделов и тем пока нет.</p><?php endif; ?>
-    <?php foreach ($nodes as $node): ?>
-        <article class="card syllabus-node" data-depth="<?= (int) $node['depth'] ?>">
-            <h3><?= esc($labels[(int) $node['depth']] . ' · ' . $node['title']) ?></h3>
-            <p>Порядок <?= (int) $node['position'] ?><?= $node['parent_key'] === null ? '' : ' · ' . esc($names[$node['parent_key']]) ?>
-                <?= $node['active'] ? '' : ' · Неактивен' ?></p>
-            <?php foreach ($files[$node['node_key']] ?? [] as $file): ?>
-                <p><a href="<?= site_url("$path/file/" . (int) $file['id']) ?>"><?= esc($file['display_name']) ?></a></p>
-            <?php endforeach; ?>
+</div>
+<div class="program-desk" data-program-desk>
+    <nav class="program-index" aria-label="Разделы программы">
+        <h3>Разделы программы</h3>
+        <button type="button" data-part="" aria-pressed="true">Все разделы <small><?= count($nodes) ?></small></button>
+        <?php foreach ($children[''] ?? [] as $section): ?>
+            <button type="button" data-part="<?= esc($section['node_key'],'attr') ?>" aria-pressed="false"><?= esc($section['title']) ?><small><?= count($children[$section['node_key']] ?? []) ?></small></button>
+        <?php endforeach; ?>
+    </nav>
+    <div>
+        <div class="program-tools">
             <?php if ($editable): ?>
-                <details><summary>Редактировать элемент</summary>
-                    <form data-drawer-form="Редактировать раздел" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
-                        <?= csrf_field() ?><?php $revisionFields(); ?>
-                        <input type="hidden" name="node_key" value="<?= esc($node['node_key'],'attr') ?>">
-                        <?= view('learning/node_fields',['node'=>$node]) ?>
-                        <button class="button secondary" type="submit">Сохранить элемент</button>
-                    </form>
-                </details>
-            <?php endif; ?>
-        </article>
-    <?php endforeach; ?>
-    <?php if ($editable): ?>
-        <h3>Добавить раздел, тему или подтему</h3>
-        <form data-drawer-form="Добавить раздел" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
+            <div data-add-node>
+        <form data-drawer-form="Добавить элемент" data-drawer-trigger="+ Добавить" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
             <?= csrf_field() ?><?php $revisionFields(); ?>
             <label>Место в программе <select name="parent_key">
                 <option value="">Новый раздел</option>
@@ -92,20 +102,75 @@ $revisionFields = static function () use ($version): void { ?>
             <?= view('learning/node_fields',['node'=>[]]) ?>
             <button class="button primary" type="submit">Добавить элемент</button>
         </form>
-    <?php endif; ?>
-</section>
+
+            </div>
+            <?php endif; ?>
+            <button type="button" data-fold>Свернуть темы</button>
+            <input type="search" data-find-node aria-label="Поиск по структуре" placeholder="Поиск по таблице">
+            <select data-activity aria-label="Активность"><option value="">Все статусы</option><option value="1">Активные</option><option value="0">Неактивные</option></select>
+            <button type="button" data-export>Экспорт CSV</button>
+        </div>
+        <div class="program-scroll">
+            <table aria-label="Структура программы">
+            <thead><tr><th><input type="checkbox" data-mark-all aria-label="Выбрать видимые строки"></th>
+            <th><button type="button" data-sort="position" title="Порядок внутри раздела">№ ↕</button></th>
+            <th><button type="button" data-sort="title">Тема / подтема ↕</button></th>
+            <th>Учебная цель</th><th>Мин.</th><th>Материалы</th><th>Статус</th><th>Действия</th></tr></thead>
+            <tbody>
+            <?php foreach ($tree as [$node,$rootKey]): ?>
+            <?php $key = $node['node_key']; $level = (int) $node['depth']; ?>
+            <tr data-node="<?= esc($key,'attr') ?>" data-level="<?= $level ?>" data-parent="<?= esc($node['parent_key'] ?? '','attr') ?>"
+                data-root="<?= esc($rootKey,'attr') ?>" data-active="<?= (int) $node['active'] ?>">
+                <td><input type="checkbox" data-mark aria-label="Выбрать <?= esc($node['title'],'attr') ?>"></td>
+                <td><span data-value="position"><?= (int) $node['position'] ?></span></td>
+                <td><div class="node-name">
+                    <?php if (!empty($children[$key])): ?><button type="button" data-toggle-node aria-expanded="true" aria-label="Вложенные темы">▾</button><?php endif; ?>
+                    <span data-value="title"><?= esc($node['title']) ?></span>
+                </div></td>
+                <td><span data-value="goal"><?= esc($node['goal']) ?></span></td>
+                <td><span data-value="duration_minutes"><?= (int) $node['duration_minutes'] ?></span></td>
+                <td>
+                    <?php if ($node['material_url']): ?><a href="<?= esc($node['material_url'],'attr') ?>" target="_blank" rel="noopener noreferrer">Ссылка ↗</a><?php endif; ?>
+                    <?php foreach ($files[$key] ?? [] as $file): ?>
+                        <a href="<?= site_url("$path/file/" . (int) $file['id']) ?>"><?= esc($file['display_name']) ?></a>
+                    <?php endforeach; ?>
+                    <?php if (!$node['material_url'] && empty($files[$key])): ?>—<?php endif; ?>
+                </td>
+                <td><span class="node-status"><?= $node['active'] ? 'Активен' : 'Неактивен' ?></span></td>
+                <td>
+                <?php if ($node['description'] || $node['expected']): ?>
+                    <details><summary>Содержание</summary><p><?= esc($node['description']) ?></p><p><?= esc($node['expected']) ?></p></details>
+                <?php endif; ?>
+                <?php if ($editable): ?>
+                    <button type="button" data-grip draggable="true" title="Перетащите в пределах одного уровня" aria-label="Переместить строку">⠿</button>
+                <details><summary>Редактировать элемент</summary>
+                    <form data-drawer-form="Редактировать элемент" data-drawer-trigger="Изменить" method="post" class="progress-form" enctype="multipart/form-data" action="<?= site_url("$path/node") ?>">
+                        <?= csrf_field() ?><?php $revisionFields(); ?>
+                        <input type="hidden" name="node_key" value="<?= esc($node['node_key'],'attr') ?>">
+                        <?= view('learning/node_fields',['node'=>$node]) ?>
+                        <button class="button secondary" type="submit">Сохранить элемент</button>
+                    </form>
+                </details>
+            <?php endif; ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        </div>
+        <p class="module-empty" data-no-nodes <?= $nodes ? 'hidden' : '' ?>>Разделов и тем пока нет.</p>
+    </div>
+</div>
 <?php if ($published !== null && $program['archived_at'] === null): ?>
-    <section class="panel progress-screen">
-        <h2>Назначить опубликованную версию <?= (int) $published['number'] ?></h2>
+    <details class="panel program-more">
+        <summary>Назначить опубликованную версию <?= (int) $published['number'] ?></summary>
         <?= view('learning/assignment_fields', compact('targets','path')) ?>
-    </section>
+    </details>
 <?php endif; ?>
-<section class="panel progress-screen">
-    <h2>История программы</h2>
+<details class="panel program-more"><summary>История программы</summary>
     <?php $actions = ['created'=>'Создана','copied'=>'Создана копия','archived'=>'Архивирована','new_version'=>'Создан новый черновик',
         'published'=>'Опубликована','metadata'=>'Обновлены данные программы','structure'=>'Изменена структура']; ?>
     <ul><?php foreach ($history as $event): ?>
         <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?></li>
     <?php endforeach; ?></ul>
-</section>
+</details>
 <?= $this->endSection() ?>
