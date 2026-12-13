@@ -34,12 +34,12 @@ class Finance extends BaseController
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
+                'trend'=>$this->trend($store),
                 'check' => $reader->latestCheck(),
             ],
             'payments', 'unallocated' => [
                 'payments' => $reader->payments($tab === 'unallocated', $before),
-                'students' => $tab === 'payments'
-                    ? $store->db->table('students')->select('id, full_name')->where('created_by', (int) session('user_id'))->orderBy('full_name')->get()->getResultArray() : [],
+                'students' => $tab === 'payments' ? $this->paymentStudents($store) : [],
             ],
             'packages', 'expired' => [
                 'packages' => $reader->packages(page: $pager, expired: $tab === 'expired'),
@@ -51,9 +51,69 @@ class Finance extends BaseController
             'corrections' => ['waiting' => $reader->waiting($after), 'events' => $reader->journal($before)],
             'tariffs' => ['tariffs' => $pager->take($reader->tariffs($pager)), 'currentTariffs' => $reader->tariffs(currentOnly: true)],
         };
+        if (in_array($tab,['overview','journal'],true)) {
+            $data['students'] = $this->paymentStudents($store);
+        }
         return $this->financeView('teacher', $store, $data + [
-            'pageTitle' => 'Финансы · ' . self::TABS[$tab], 'tabs' => self::TABS, 'tab' => $tab, 'pager' => $pager,
+            'suggestedStudent'=>$this->cursor('student'),
+            'pageTitle' => 'Финансы', 'tabs' => self::TABS, 'tab' => $tab, 'pager' => $pager,
         ]);
+    }
+
+    private function paymentStudents(FinanceStore $store): array
+    {
+        return $store->db->table('students')->select('id, full_name')
+            ->where('created_by',(int)session('user_id'))->orderBy('full_name')->orderBy('id')->get()->getResultArray();
+    }
+
+    private function trend(FinanceStore $store): array
+    {
+        $end = new \DateTimeImmutable($store->today, $store->zone);
+        $start = $end->modify('-29 days');
+        $period = $this->request->getGet('period');
+        $days = ['week'=>7,'month'=>30,'quarter'=>90,'year'=>365];
+        if (is_string($period) && isset($days[$period])) {
+            $start = $end->modify('-' . ($days[$period]-1) . ' days');
+        } elseif ($period === 'all') {
+            $start = null;
+        } else {
+            foreach (['from','through'] as $name) {
+                $value = $this->request->getGet($name);
+                if (!is_string($value) || !preg_match('/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$/D',$value)) continue;
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d',$value,$store->zone);
+                if ($date && $date->format('Y-m-d') === $value) {
+                    if ($name === 'from') $start = $date;
+                    else $end = $date;
+                }
+            }
+        }
+        if ($start && $start > $end) [$start,$end] = [$end,$start];
+        $bucket = $this->request->getGet('bucket');
+        if (!in_array($bucket,['day','week','month'],true)) $bucket = 'day';
+        if (!$start || $start->diff($end)->days > 730) $bucket = 'month';
+        $format = ['day'=>'Y-m-d','week'=>'o-W','month'=>'Y-m'][$bucket];
+        $scope = FinanceOwnership::ledger('l',(int)session('user_id'));
+        $cash = FinanceRead::netSql('receipt');
+        $earned = FinanceRead::netSql('lesson');
+        $key = $bucket === 'month' ? "DATE_FORMAT(l.effective_on,'%Y-%m-01')" : 'l.effective_on';
+        $rows = $store->db->query("SELECT $key AS day_key, $cash AS received, $earned AS earned
+            FROM finance_ledger l WHERE l.effective_on BETWEEN ? AND ? AND ($scope)
+            GROUP BY day_key ORDER BY day_key",[$start?->format('Y-m-d') ?? '1000-01-01',$end->format('Y-m-d')])->getResultArray();
+        $points = [];
+        $empty = ['received'=>0,'earned'=>0];
+        if ($start) {
+            for ($day=$start; $day <= $end; $day=$day->modify('+1 day')) {
+                $points[$day->format($format)] = $empty;
+                if ($bucket === 'month') $day = $day->modify('last day of this month');
+            }
+        }
+        foreach ($rows as $row) {
+            $label = (new \DateTimeImmutable($row['day_key'],$store->zone))->format($format);
+            $points[$label] ??= $empty;
+            foreach ($empty as $field=>$_) $points[$label][$field] += (int)$row[$field];
+        }
+        return ['from'=>$start?->format('Y-m-d') ?? '', 'through'=>$end->format('Y-m-d'),
+            'bucket'=>$bucket, 'points'=>$points,'period'=>is_string($period) ? $period : ($this->request->getGet('from') ? '' : 'month')];
     }
 
     public function payment(int $id): string

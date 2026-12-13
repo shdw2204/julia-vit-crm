@@ -9,13 +9,30 @@
             'label'=>'Ученики','path'=>'teacher/students']) ?>
     </aside>
     <div class="reference-directory-content">
-<div class="page-head panel identity"><div>
-<span class="avatar monogram" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,1))) ?></span><a class="small-link" href="<?= site_url('teacher/students') ?>">← Все ученики</a><h2><?= esc($student['full_name']) ?></h2><p class="muted">Карточка ученика #<?= (int)$student['id'] ?></p></div><div class="head-actions"><?php if($student['status']==='active'): ?><a data-drawer-link class="button secondary" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>">Редактировать</a>
+<section class="record-head">
+    <div class="record-face"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,2))) ?></div>
+    <div class="record-data">
+        <div class="record-title"><h2><?= esc($student['full_name']) ?></h2>
+        <?php if ($student['status']==='active'): ?>
+            <a data-drawer-link class="button primary" href="<?= site_url('teacher/preparations/create') ?>?student_id=<?= (int)$student['id'] ?>">＋ Добавить подготовку</a>
+        <?php endif; ?>
+        <div class="head-actions"><?php if ($student['status']==='active'): ?><a data-drawer-link class="button secondary" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>">Редактировать</a>
 <details class="action-menu"><summary>Действия с карточкой</summary><div class="action-menu-items"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>
 <form data-drawer-form="Архивировать ученика" method="post" action="<?= site_url('teacher/students/'.$student['id'].'/archive') ?>" class="inline-form" onsubmit="return confirm('Архивировать ученика?')"><?= csrf_field() ?><input name="reason" required placeholder="Причина архивации" aria-label="Причина архивации"><button class="button danger">Архивировать</button></form></div></details>
 <?php else: ?><details class="action-menu"><summary>Действия с карточкой</summary><div class="action-menu-items"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>
 <form method="post" action="<?= site_url('teacher/students/'.$student['id'].'/restore') ?>"><?= csrf_field() ?><button class="button primary">Восстановить карточку</button></form></div></details><?php endif; ?>
 </div></div>
+        <div class="record-split">
+            <div><b>Контакты</b><p><?= esc($student['email'] ?? 'Нет аккаунта') ?></p><?= esc($student['phone'] ?? '') ?></div>
+            <div><b>Группы ученика</b>
+                <?php foreach ($studentGroups as $group): ?><a href="<?= site_url('teacher/groups/'.(int)$group['id']) ?>"><?= esc($group['name']) ?></a><?php endforeach; ?>
+                <?php if (!$studentGroups): ?><p>Ученик не состоит в группах</p><?php endif; ?>
+            </div>
+        </div>
+    </div>
+</section>
+<?php if ($summary): ?><?= $this->include('students/overview') ?><?php endif; ?>
+<a href="<?= site_url('teacher/students') ?>?list=1">← Все ученики</a>
 <?= $this->include('students/invitation') ?>
 <div class="profile-grid"><section class="panel"><div class="panel-head"><h3>Основная информация</h3><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></div>
 <dl class="details-grid"><div><dt>ФИО</dt><dd><?= esc($student['full_name']) ?></dd></div><div><dt>Дата рождения</dt><dd><?= esc($student['birth_date']??'—') ?></dd></div><div><dt>Телефон</dt><dd><?= esc($student['phone']??'—') ?></dd></div><div><dt>Email аккаунта</dt><dd><?= esc($student['email']??'Не создан') ?></dd></div><div><dt>Статус аккаунта</dt><dd><?= esc($student['account_status']??'—') ?></dd></div><div><dt>Создана карточка</dt><dd><?= esc($student['created_at']) ?></dd></div></dl></section>

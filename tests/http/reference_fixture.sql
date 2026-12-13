@@ -43,4 +43,18 @@ INSERT INTO calendar_participants (entry_id,preparation_id,student_id,attendance
 INSERT INTO learning_plan_lessons (assignment_id,entry_id,position,teacher_comment)
     SELECT @reference_assignment,id,ROW_NUMBER() OVER (ORDER BY starts_at),''
     FROM calendar_entries WHERE teacher_id=@reference_teacher;
+INSERT INTO feedback_threads (teacher_id,student_id,preparation_id,category,origin,waiting_for,created_at,updated_at)
+    VALUES (@reference_teacher,@reference_student,@reference_prep,'recommendation','teacher','student','2026-12-09 13:00:00','2026-12-09 13:00:00');
+INSERT INTO feedback_messages (thread_id,author_id,author_role,body,created_at)
+    VALUES (LAST_INSERT_ID(),@reference_teacher,'teacher','Итоги обучения','2026-12-09 13:00:00');
+INSERT INTO student_groups (teacher_id,subject_id,direction_id,exam_year,name,status)
+    VALUES (@reference_teacher,1,1,2027,'sdasdas','active');
+SET @reference_group = LAST_INSERT_ID();
+INSERT INTO students (created_by,full_name) VALUES (@reference_teacher,'Иван'),(@reference_teacher,'Мария');
+INSERT INTO preparations (student_id,subject_id,direction_id,exam_year,format,created_by)
+    SELECT id,1,1,2027,'group',@reference_teacher FROM students
+    WHERE created_by=@reference_teacher AND id<>@reference_student;
+INSERT INTO group_memberships (group_id,preparation_id,student_id,created_by)
+    SELECT @reference_group,id,student_id,@reference_teacher FROM preparations
+    WHERE created_by=@reference_teacher AND format='group';
 COMMIT;

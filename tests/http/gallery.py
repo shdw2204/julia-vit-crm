@@ -319,7 +319,8 @@ with sync_playwright() as pw:
                     page.keyboard.press('Escape')
                     page.wait_for_selector('#finder', state='hidden')
                     page.wait_for_selector('.search-open:focus')
-                if path in ('teacher/calendar', 'student/calendar', plan, teacher_plan):
+                if path in ('teacher/calendar', 'student/calendar', plan, teacher_plan, 'teacher/students',
+                            'teacher/groups', 'teacher/finance', 'student/finance', 'teacher/feedback', 'student/feedback'):
                     theme = page.get_by_role('button', name='Тёмная тема')
                     theme.click()
                     assert page.locator('html[data-theme=dark]').count() == 1

@@ -8,7 +8,7 @@ $open = in_array($group['status'], ['forming','active'], true);
 $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_members'];
 ?>
 <?= $this->include('groups/messages') ?>
-<a class="small-link" href="<?= site_url('teacher/groups') ?>">← Все группы</a>
+
 
 <div class="reference-directory">
     <aside class="card reference-directory-nav">
@@ -16,22 +16,34 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             'label'=>'Группы','path'=>'teacher/groups']) ?>
     </aside>
     <div class="reference-directory-content">
-<section class="panel identity">
-    <div class="page-head">
-        <div>
-            <span class="status-pill"><?= $states[$group['status']] ?></span>
+<section class="record-head">
+    <div><div class="record-face"><?= view('layouts/icon',['symbol'=>'groups']) ?></div>
+        <small>Участников · <?= (int)$group['enrolled'] ?></small></div>
+    <div class="record-data">
+        <div class="record-title">
             <h2><?= esc($group['name']) ?></h2>
-            <p><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int) $group['exam_year'] ?></p>
-            <small>Преподаватель · <?= esc($group['teacher']) ?></small>
+            <input type="search" data-find-member placeholder="Поиск по ученикам" aria-label="Поиск в составе на странице">
+            <a class="button primary" data-drawer-link href="<?= site_url('teacher/preparations/create') ?>">＋ Добавить подготовку</a>
+            <a data-drawer-link class="button secondary" href="<?= site_url($path.'/edit') ?>">Редактировать</a>
         </div>
-        <a data-drawer-link class="button secondary" href="<?= site_url($path . '/edit') ?>">Редактировать</a>
+        <div class="record-split">
+            <div><b><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int)$group['exam_year'] ?></b>
+                <p><?= esc($states[$group['status']]) ?></p><small>Преподаватель · <?= esc($group['teacher']) ?></small></div>
+            <div><b>Ученики</b><div class="member-chips">
+                <?php foreach ($members as $member): if ($member['status'] !== 'active') continue; ?>
+                    <a href="<?= site_url('teacher/students/'.(int)$member['student_id']) ?>"><?= esc($member['full_name']) ?></a>
+                <?php endforeach; ?>
+            </div></div>
+        </div>
     </div>
+</section>
+<div class="group-links">
     <nav class="tabs" aria-label="Связанные разделы">
         <a href="<?= site_url('teacher/analytics/group/' . $group['id']) ?>">Аналитика</a>
         <a href="<?= site_url('teacher/calendar') ?>?group=<?= (int) $group['id'] ?>">Расписание</a>
         <a href="<?= site_url('teacher/learning/plans') ?>?group=<?= (int) $group['id'] ?>">Учебные планы</a>
     </nav>
-</section>
+</div>
 <div class="group-detail">
 <section class="panel">
     <h2>Состав · <?= (int) $group['enrolled'] ?><?= $group['max_members'] ? ' из ' . (int) $group['max_members'] : '' ?></h2>

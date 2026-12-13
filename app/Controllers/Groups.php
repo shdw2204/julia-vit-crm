@@ -54,6 +54,9 @@ final class Groups extends BaseController
         }
         $groups = $pager->take($query->orderBy('g.name')->orderBy('g.id')
             ->get($pager->limit(), $pager->offset())->getResultArray());
+        if ($groups && ! $this->request->getGet()) {
+            return $this->show((int) $groups[0]['id']);
+        }
         return view('groups/index', compact('groups', 'pager', 'q', 'status')
             + ['pageTitle' => 'Группы', 'states' => self::STATES]);
     }

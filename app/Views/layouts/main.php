@@ -29,7 +29,8 @@ $pageTitle ??= ($workspace + $study + $manage)[$current] ?? $branding['crm_name'
 $href = static fn ($key) => site_url(match ($key) {
     'home'=>'/', 'settings','notifications'=>$key, default=>$role . '/' . $key,
 });
-$referenceShell = $teacher && ($referenceShell ?? false);
+$sectionUI = in_array($current, ['students','groups','finance','feedback'],true);
+$referenceShell = $teacher && ($sectionUI || ($referenceShell ?? false));
 $allLinks = $workspace + $study + $manage;
 $referenceOrder = ['home','calendar','students','groups','learning','finance','feedback'];
 $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip($referenceOrder)));
@@ -52,6 +53,10 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
     <script src="<?= base_url('assets/js/workspace-theme.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
+    <?php if ($sectionUI): ?>
+        <link rel="stylesheet" href="<?= base_url('assets/css/sections.css') ?>">
+        <script defer src="<?= base_url('assets/js/sections.js') ?>"></script>
+    <?php endif; ?>
 </head>
 <body<?= $referenceShell ? ' class="reference-shell"' : '' ?> data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
 <a class="skip" href="#workspace">К содержанию</a>

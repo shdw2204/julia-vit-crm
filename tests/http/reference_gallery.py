@@ -13,7 +13,8 @@ def gallery(folder):
     env = json.loads((folder / 'reference-geometry.json').read_text(encoding='utf-8'))
     sha = os.environ.get('REVIEW_SHA', 'local')
     sections = []
-    for name, title in [('plan', 'Учебный план'), ('calendar', 'Календарь · неделя')]:
+    for name, title in [('plan', 'Учебный план'), ('calendar', 'Календарь · неделя'),
+                        ('students','Ученики'),('groups','Группы'),('finance','Финансы'),('feedback','Обратная связь')]:
         stem = 'reference-' + name
         original = Path(__file__).with_name('references') / (name + '.webp')
         actual = folder / (stem + '.png')

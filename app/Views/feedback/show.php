@@ -12,6 +12,7 @@ $base = "$role/feedback";
 $url = "$base/" . (int) $thread['id'];
 $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->format('d.m.Y H:i:s');
 ?>
+<div class="thread-paper">
 <section class="panel progress-screen">
     <p><a href="<?= site_url($base) ?>">К обратной связи</a></p>
     <h2><?= esc(FeedbackRead::CATEGORIES[$thread['category']]) ?></h2>
@@ -81,4 +82,5 @@ $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->for
         <button class="button primary" type="submit">Ответить</button>
     </form>
 </section>
+</div>
 <?= $this->endSection() ?>

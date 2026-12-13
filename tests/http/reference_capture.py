@@ -37,8 +37,21 @@ def capture_references(browser, out):
                 'table_header': '.lesson-sheet-scroll thead', 'first_row': '[data-lesson-row]',
             }),
         ]
+        if role == 'teacher':
+            screens.extend([
+                ('students','teacher/students',1920,{'directory':'.roster','header':'.record-head','course':'.course-grid'}),
+                ('groups','teacher/groups',1920,{'directory':'.roster','header':'.record-head','members':'.member-chips'}),
+                ('feedback','teacher/feedback',1920,{'toolbar':'.feedback-tools','table':'.thread-list table'}),
+                ('finance','teacher/finance',1920,{'toolbar':'.finance-nav','summary':'.income-values','graph':'.income svg'}),
+            ])
         for name, path, width, selectors in screens:
-            page.set_viewport_size(dict(width=width, height=917))
+            height = {'students':913,'groups':921,'finance':914}.get(name,917)
+            if name == 'finance':
+                finance = login('teacher@example.test', True)
+                jar = next(h.cookiejar for h in finance.handlers if isinstance(h, HTTPCookieProcessor))
+                context.clear_cookies()
+                context.add_cookies([dict(name=c.name, value=c.value, url=root) for c in jar])
+            page.set_viewport_size(dict(width=width, height=height))
             response = page.goto(root + path)
             assert response.ok, (role, path, response.status)
             page.evaluate('document.fonts.ready')
@@ -63,7 +76,7 @@ def capture_references(browser, out):
                 browser: navigator.userAgent,
                 font: getComputedStyle(document.body).fontFamily,
             })""")
-            assert env['viewport'] == [width, 917] and env['dpr'] == env['pageScale'] == 1
+            assert env['viewport'] == [width, height] and env['dpr'] == env['pageScale'] == 1
             stem = f'reference-{name}' if role == 'teacher' else f'reference-student-{name}'
             env['browserVersion'] = browser.version
             env['headless'] = True
@@ -79,6 +92,22 @@ def capture_references(browser, out):
                     )
             captures[stem] = env
             page.screenshot(path=out / f'{stem}.png', animations='disabled')
+            if name == 'students':
+                assert page.locator('.course-grid').count() == 1
+                page.locator('[data-facet="subject"]').select_option(index=1)
+                assert page.locator('.roster li:visible').count() == 1
+            if name == 'groups':
+                assert page.locator('.member-chips a').count() == 2
+                page.locator('[data-find-member]').fill('Мария')
+                assert page.locator('.member-chips a:visible').count() == 1
+            if name == 'feedback':
+                assert page.locator('[data-threads] tr[data-name]').count() == 1
+                page.locator('[data-order-threads]').select_option('az')
+            if name == 'finance':
+                assert page.locator('.income svg circle').count() == 60
+                with page.expect_navigation():
+                    page.locator('button[value=week]').click()
+                assert page.locator('.income svg circle').count() == 14
         context.close()
     (out / 'reference-geometry.json').write_text(json.dumps(captures, indent=2), encoding='utf-8')
     from reference_gallery import gallery
@@ -86,13 +115,13 @@ def capture_references(browser, out):
     review = browser.new_page()
     review.goto((out / 'index.html').resolve().as_uri())
     sections = review.locator('section')
-    assert sections.count() == 2
-    for section, width in zip(sections.all(), [1919, 1920]):
+    assert sections.count() == 6
+    for section, size in zip(sections.all(), [[1919,917],[1920,917],[1920,913],[1920,921],[1920,914],[1920,917]]):
         buttons = section.locator('button')
         assert buttons.count() == 4
         for button in buttons.all():
             button.click()
             assert section.locator('img:visible').evaluate(
                 '(im) => [im.naturalWidth, im.naturalHeight]'
-            ) == [width, 917]
+            ) == size
     review.close()
