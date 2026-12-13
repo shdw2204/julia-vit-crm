@@ -49,6 +49,24 @@ routes = [
         'calendar', 'learning', 'finance', 'finance/checkout', 'homework', 'progress', 'feedback'
     )]),
 ]
+# Append only, keeping baseline screenshot numbers stable.
+extra = routes[1][2]
+extra.extend('settings/' + key for key in ('branding','registration','security','display','mail','integrations','files','backups'))
+extra.extend(['teacher/analytics/finance','teacher/analytics/progress','teacher/analytics/preparation/11',
+              'teacher/progress/student/10','teacher/homework?status=draft','notifications?filter=hidden'])
+for source, pattern in [
+        ('teacher/learning', r'teacher/learning/program/\d+'),
+        ('teacher/accounts', r'teacher/accounts/\d+/sessions'),
+        ('teacher/homework', r'teacher/homework/\d+'),
+        ('teacher/progress', r'teacher/progress/result/\d+'),
+        ('teacher/analytics', r'teacher/analytics/student/\d+'),
+        ('teacher/analytics', r'teacher/analytics/group/\d+')]:
+    match = re.search(pattern, request(teacher, source)[0])
+    if match:
+        extra.append(match[0])
+        for child in re.findall(pattern + r'/(?:edit|assign|work/\d+)', request(teacher, match[0])[0]):
+            if child not in extra:
+                extra.append(child)
 sizes = [(360,800), (390,844), (768,1024), (1280,800), (1920,1080)]
 index = ['<!doctype html><meta charset="utf-8"><title>Julia Vit · CRM</title>',
          '<style>body{background:#f9f8ff;color:#27232f;font:16px system-ui;margin:3%}'
@@ -305,6 +323,15 @@ with sync_playwright() as pw:
                 page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
+                modular = page.locator('link[href$="/modules.css"]').count()
+                protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
+                if protected:
+                    assert not modular, path
+                elif path != 'missing-page':
+                    assert modular, path
+                    page.evaluate("document.documentElement.dataset.theme = 'dark'")
+                    capture('dark')
+                    page.evaluate("delete document.documentElement.dataset.theme")
                 if client and not path:
                     if width < 881:
                         page.locator('.menu-open').click()

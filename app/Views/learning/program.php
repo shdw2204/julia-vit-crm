@@ -58,7 +58,7 @@ $revisionFields = static function () use ($version): void { ?>
     <h2>Структура программы</h2>
     <?php if ($nodes === []): ?><p>Разделов и тем пока нет.</p><?php endif; ?>
     <?php foreach ($nodes as $node): ?>
-        <article class="card">
+        <article class="card syllabus-node" data-depth="<?= (int) $node['depth'] ?>">
             <h3><?= esc($labels[(int) $node['depth']] . ' · ' . $node['title']) ?></h3>
             <p>Порядок <?= (int) $node['position'] ?><?= $node['parent_key'] === null ? '' : ' · ' . esc($names[$node['parent_key']]) ?>
                 <?= $node['active'] ? '' : ' · Неактивен' ?></p>

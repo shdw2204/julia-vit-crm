@@ -29,6 +29,9 @@ $pageTitle ??= ($workspace + $study + $manage)[$current] ?? $branding['crm_name'
 $href = static fn ($key) => site_url(match ($key) {
     'home'=>'/', 'settings','notifications'=>$key, default=>$role . '/' . $key,
 });
+// Программы и назначения используют один контроллер с принятыми планами.
+$moduleUI = in_array($current, ['home','accounts','analytics','homework','progress','preparations','notifications','settings'], true)
+    || ($teacher && $current === 'learning' && (!isset($segments[2]) || $segments[2] === 'program'));
 $sectionUI = in_array($current, ['students','groups','finance','feedback'],true);
 $referenceShell = $teacher && ($sectionUI || ($referenceShell ?? false));
 $allLinks = $workspace + $study + $manage;
@@ -53,6 +56,9 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
     <script src="<?= base_url('assets/js/workspace-theme.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace.js') ?>"></script>
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
+    <?php if ($moduleUI): ?>
+        <link rel="stylesheet" href="<?= base_url('assets/css/modules.css') ?>">
+    <?php endif; ?>
     <?php if ($sectionUI): ?>
         <link rel="stylesheet" href="<?= base_url('assets/css/sections.css') ?>">
         <script defer src="<?= base_url('assets/js/sections.js') ?>"></script>
