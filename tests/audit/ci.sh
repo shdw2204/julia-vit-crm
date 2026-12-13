@@ -81,14 +81,19 @@ cp -R "$root"/{app,public,tests,resources,scripts,vendor,spark,composer.json,com
 cd "$app_dir"
 # Exercise legacy service workflows only on the synthetic copy. Never ship
 # their HTTP fixtures or use them during the product screenshot pass.
+# Register the fixture loader once before starting workers. Do not edit a
+# running worker's cached Routes.php when switching between test suites.
+cp tests/http/legacy-learning/LearningFixtures.php app/Controllers/
+cp tests/http/legacy-learning/views/*.php app/Views/learning/
+cat >> app/Config/Routes.php <<'PHP'
+if (is_file(WRITEPATH . 'legacy-learning-test')) {
+    require ROOTPATH . 'tests/http/legacy-learning/routes.php';
+}
+PHP
 legacy_learning_test() (
     [[ "$PWD" == "$scratch/app" && "$PWD" != "$root" ]]
-    local fixture=tests/http/legacy-learning
-    cp app/Config/Routes.php "$scratch/routes.original"
-    trap 'cp "$scratch/routes.original" app/Config/Routes.php; rm -f app/Controllers/LearningFixtures.php; for f in tests/http/legacy-learning/views/*.php; do rm -f "app/Views/learning/${f##*/}"; done' EXIT
-    cp "$fixture"/LearningFixtures.php app/Controllers/
-    cp "$fixture"/views/*.php app/Views/learning/
-    echo "require ROOTPATH . 'tests/http/legacy-learning/routes.php';" >> app/Config/Routes.php
+    trap 'rm -f writable/legacy-learning-test' EXIT
+    touch writable/legacy-learning-test
     python3 "$@"
 )
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
