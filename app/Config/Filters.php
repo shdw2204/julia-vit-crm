@@ -16,6 +16,7 @@ use App\Filters\WriteGateFilter;
 class Filters extends BaseFilters
 {
     public array $aliases = [
+        'assets' => \App\Filters\AssetVersion::class,
         'csrf'          => CSRF::class,
         'toolbar'       => DebugToolbar::class,
         'forcehttps'    => ForceHTTPS::class,
@@ -35,6 +36,7 @@ class Filters extends BaseFilters
             'csrf' => ['except' => ['payments/robokassa/result']],
         ],
         'after' => [
+            'assets',
             'toolbar',
         ],
     ];
