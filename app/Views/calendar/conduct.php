@@ -19,15 +19,17 @@ $conduct = $canConfirm || $entry['status']==='confirmed';
                 <option value="<?= $k ?>" <?= ($card['attendance'] ?? '')===$k?'selected':'' ?>><?= $label ?></option>
                 <?php endforeach; ?>
             </select></label>
-            <label>Оплата занятия<select data-charge data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
+            <label>Оплата занятия<select data-charge data-half="<?= Teaching::rubles(intdiv((int)$card['amount']+1,2)) ?>" data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
                 <option value="">Выберите</option>
-                <?php foreach (['charge'=>'Списать 100%','pending'=>'Решение отложено','no_charge'=>'Не списывать оплату'] as $k=>$label): ?>
-                <option value="<?= $k ?>" <?= ($card['charge_decision'] ?? '')===$k?'selected':'' ?> <?= $k==='charge' && $card['amount']===null?'disabled':'' ?>><?= $label ?></option>
+                <?php foreach (['charge'=>'Списать 100%','half'=>'Списать 50%','unpaid'=>'Не оплачено','no_charge'=>'Не списывать оплату'] as $k=>$label): ?>
+                <option value="<?= $k ?>" <?= ($card['charge_decision'] ?? '')===$k?'selected':'' ?> <?= in_array($k,['charge','half'],true) && $card['amount']===null?'disabled':'' ?>><?= $label ?></option>
                 <?php endforeach; ?>
             </select></label>
         </div>
-        <p>Из пакета · <output><?= ($card['charge_decision'] ?? '')==='charge' ? Teaching::rubles($card['amount']).' ₽':'0 ₽' ?></output>
-        <?= $card['amount']===null?' · Нет доступных занятий':' · По условиям покупки' ?></p>
+        <p>Из пакета · <output><?= Teaching::rubles(match($card['charge_decision'] ?? '') {
+            'charge'=>(int)$card['amount'],'half'=>intdiv((int)$card['amount']+1,2),default=>0
+        }) ?> ₽</output>
+        <?= $card['amount']===null?' · Нет доступных занятий':' · Одно занятие при 50% или 100%' ?></p>
         <?php endif; ?>
         <label>Тема<input name="<?= $prefix ?>[topic]" maxlength="150" placeholder="<?= esc($entry['title'],'attr') ?>" value="<?= esc($card['note']['topic'],'attr') ?>"></label>
         <label>Комментарий преподавателя<textarea name="<?= $prefix ?>[private_note]" rows="2" maxlength="500"><?= esc($card['note']['private_note']) ?></textarea></label>

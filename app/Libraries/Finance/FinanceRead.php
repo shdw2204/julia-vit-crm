@@ -277,7 +277,7 @@ SQL)->getResultArray();
             ->select('cp.id, cp.entry_id, cp.preparation_id, cp.attendance, ce.title, ce.starts_at, s.full_name')
             ->join('calendar_entries ce', 'ce.id=cp.entry_id')->join('students s', 's.id=cp.student_id')
             ->join('finance_slots x', 'x.active_participant_id=cp.id', 'left')->where('x.package_id', null)
-            ->where('cp.charge_decision', 'charge')->whereIn('ce.status', ['confirmed', 'cancelled'])
+            ->whereIn('cp.charge_decision', ['charge','half'])->whereIn('ce.status', ['confirmed', 'cancelled'])
             ->where('cp.id >', $after)->orderBy('cp.id');
         if ($this->teacher !== null) {
             $query->where(Ownership::lesson('ce', $this->teacher), null, false);

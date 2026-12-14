@@ -70,7 +70,7 @@
         if (f.matches('.calendar-form')) lesson(f,e.target);
         if (e.target.matches('[data-charge]')) {
             e.target.closest('fieldset').querySelector('output').textContent =
-                e.target.value === 'charge' ? e.target.dataset.amount+' ₽' : '0 ₽';
+                e.target.value === 'charge' ? e.target.dataset.amount+' ₽' : e.target.value === 'half' ? e.target.dataset.half+' ₽' : '0.00 ₽';
         }
     });
     document.addEventListener('click',e=>{

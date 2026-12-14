@@ -18,7 +18,12 @@ if ($more) {
                 <td><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format('d.m.Y H:i')) ?>
                     <br><small>Дата учёта <?= esc($event['effective_on']) ?></small>
                 </td>
-                <td><?= esc(Money::label($event['amount_cents'])) ?><br><?= (int) $event['lesson_count'] ?> зан.</td>
+                <td><?= esc(Money::label($event['amount_cents'])) ?><br><?= (int) $event['lesson_count'] ?> зан.
+                    <?php $rateInfo = json_decode($event['details'] ?? '{}',true); ?>
+                    <?php if (($rateInfo['rate'] ?? 100) === 50): ?>
+                        <br><small>50% от <?= esc(Money::label($rateInfo['slot_cents'])) ?> · <?= $event['kind']==='return'?'Отмена скидки':'Скидка' ?> <?= esc(Money::label(abs($rateInfo['waived_cents']))) ?></small>
+                    <?php endif; ?>
+                </td>
                 <td>
                     <?php if ($event['preparation_id'] !== null): ?>Подготовка №<?= (int) $event['preparation_id'] ?><br><?php endif; ?>
                     <?php if ($event['package_id'] !== null): ?>Пакет №<?= (int) $event['package_id'] ?><br><?php endif; ?>

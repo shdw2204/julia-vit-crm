@@ -55,7 +55,7 @@ final class LearningAssignments
             }
         }
         $where = implode(' AND ',$scope);
-        return $this->store->db->query("SELECT a.*,v.title,v.number,s.full_name,g.group_id,sg.name AS group_name
+        return $this->store->db->query("SELECT a.*,pr.archived_at,v.title,v.number,s.full_name,g.group_id,sg.name AS group_name
             FROM learning_assignments a JOIN preparations p ON p.id=a.preparation_id
             JOIN students s ON s.id=a.student_id JOIN learning_versions v ON v.id=a.version_id
             JOIN learning_programs pr ON pr.id=a.program_id LEFT JOIN learning_groups g ON g.id=a.group_assignment_id

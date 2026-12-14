@@ -645,6 +645,8 @@ with sync_playwright() as pw:
             request(learner, teacher_plan + '/export', 302)
             request(learner, form_url, 302)
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
+            from daily import daily
+            daily(page,out)
 
 
 

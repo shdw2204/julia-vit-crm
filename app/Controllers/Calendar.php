@@ -397,7 +397,7 @@ class Calendar extends BaseController
                     if (!$row) throw new DomainException('Состав занятия изменился.');
                     $decision = $v['decision'] ?? '';
                     $attendance = $v['attendance'] ?? '';
-                    if (!in_array($decision,['charge','no_charge','pending'],true) || !in_array($attendance,['present','absent','excused'],true)) {
+                    if (!in_array($decision,['charge','half','no_charge','unpaid'],true) || !in_array($attendance,['present','absent','excused'],true)) {
                         throw new DomainException('Выберите посещаемость и решение об оплате.');
                     }
                     $reason = $entry['status']==='confirmed' ? ($input['reason'] ?? '') : 'Проведение занятия';
@@ -405,7 +405,7 @@ class Calendar extends BaseController
                         $this->calendar->record($id,(int)$row['id'],'charge_decision',[
                             'value'=>$decision,'previous'=>$row['charge_decision'],'reason'=>$reason],$teacher);
                     }
-                    if ($decision==='charge') {
+                    if (in_array($decision,['charge','half'],true)) {
                         $debit = $this->db->table('finance_slots')->where('active_participant_id',$row['id'])->get()->getRowArray();
                         if (!$debit || (int)$debit['amount_cents'] !== (int)$card['amount']) {
                             throw new DomainException('Нет доступного занятия в пакете или сумма изменилась. Списание отменено.');

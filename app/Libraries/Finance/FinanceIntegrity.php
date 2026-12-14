@@ -73,11 +73,14 @@ LEFT JOIN finance_slots s ON s.package_id=l.package_id AND s.slot_no=l.slot_no
 LEFT JOIN finance_ledger r ON r.reverses_id=l.id
 JOIN calendar_participants cp ON cp.id=l.participant_id
 JOIN finance_packages k ON k.id=l.package_id JOIN calendar_entries ce ON ce.id=l.entry_id
-WHERE l.kind='debit' AND (s.package_id IS NULL OR s.amount_cents<>l.amount_cents
+WHERE l.kind='debit' AND (s.package_id IS NULL OR l.amount_cents<>IF(l.details->>'$.rate'='50',(s.amount_cents+1) DIV 2,s.amount_cents)
+ OR COALESCE(l.details->>'$.rate','100') NOT IN ('50','100')
+ OR COALESCE(l.details->>'$.slot_cents',s.amount_cents)<>s.amount_cents
+ OR COALESCE(l.details->>'$.waived_cents',0)<>s.amount_cents-l.amount_cents
  OR cp.preparation_id<>l.preparation_id OR cp.entry_id<>l.entry_id OR ce.type<>'lesson'
  OR ce.status NOT IN ('confirmed','cancelled') OR (r.id IS NULL AND
     (NOT (s.active_debit_id <=> l.id) OR NOT (s.active_participant_id <=> l.participant_id)
-     OR cp.charge_decision<>'charge' OR k.voided_at IS NOT NULL))
+     OR cp.charge_decision<>IF(l.details->>'$.rate'='50','half','charge') OR k.voided_at IS NOT NULL))
  OR (r.id IS NOT NULL AND s.active_debit_id <=> l.id))
 SQL,
             'slot_links' => <<<'SQL'
@@ -88,6 +91,7 @@ SQL,
             'reversals' => <<<'SQL'
 SELECT r.id FROM finance_ledger r LEFT JOIN finance_ledger l ON l.id=r.reverses_id
 WHERE r.kind IN ('return','allocation_reversed','package_voided') AND (l.id IS NULL
+ OR (r.kind='return' AND COALESCE(r.details->>'$.waived_cents',0) <> -COALESCE(l.details->>'$.waived_cents',0))
  OR r.amount_cents <> -l.amount_cents OR r.lesson_count <> -l.lesson_count
  OR NOT (r.package_id <=> l.package_id) OR NOT (r.payment_id <=> l.payment_id)
  OR NOT (r.allocation_id <=> l.allocation_id) OR NOT (r.preparation_id <=> l.preparation_id)

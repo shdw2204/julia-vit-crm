@@ -25,7 +25,7 @@ final class CalendarService
         'pending' => 'Не отмечено', 'present' => 'Присутствовал', 'absent' => 'Отсутствовал',
         'excused' => 'Уважительная причина',
     ];
-    public const CHARGE = ['pending' => 'Решение не принято', 'charge' => 'Списать', 'no_charge' => 'Не списывать'];
+    public const CHARGE = ['pending' => 'Решение не принято', 'charge'=>'Списать 100%', 'half'=>'Списать 50%', 'unpaid'=>'Не оплачено', 'no_charge'=>'Не списывать оплату'];
 
     public function __construct(
         private BaseConnection $db,
