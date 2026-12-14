@@ -113,6 +113,10 @@ def daily(page, out):
     live.locator('textarea').fill('Актуальный комментарий')
     live.locator('[type=submit]').click()
     live.locator('summary',has_text='Актуальный комментарий').wait_for()
+    # Session CSRF rotates on any successful POST. Refresh only that token,
+    # leaving the second tab's older editor revision and text untouched.
+    token = page.locator('meta[name=crm-csrf]').get_attribute('content')
+    stale.locator('[name=crm_csrf]').evaluate('(e, token) => e.value = token', token)
     stale.locator('[type=submit]').click()
     stale.locator('[role=alert]').wait_for()
     assert 'Обновите страницу.' in stale.locator('[role=alert]').inner_text()

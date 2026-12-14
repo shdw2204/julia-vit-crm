@@ -47,7 +47,7 @@
         const now = Date.now();
         const day = new Date(get('week_from').value+'T12:00Z');
         const last = new Date(get('week_until').value+'T12:00Z');
-        const invalidPeriod = last-day > 730*86400000;
+        const invalidPeriod = last-day > 730*86400000 || day>last;
         const resolve = wall => {
             const civil = Date.parse(wall.replace(' ','T')+'Z');
             // Candidate offsets on either side of a clock change, then exact round-trip.
@@ -59,7 +59,8 @@
         };
         let invalid = !get('minutes').value || !get('minutes').validity.valid;
         let count = 0;
-        if (!invalid) {
+        if (invalidPeriod) dates.push('Проверьте период расписания (до двух лет).');
+        if (!invalid && !invalidPeriod) {
             for (let n=0;day<=last && n<=730;n++,day.setUTCDate(day.getUTCDate()+1)) {
                 const i = day.getUTCDay() || 7;
                 if (!days[i]) continue;
@@ -79,6 +80,7 @@
                 dates.push(dateLabel+' · '+time+' – '+end.slice(11)+(end.slice(0,10)!==date ? ' +1' : ''));
             }
         }
+        if (count > 200) dates.unshift('Сократите период: не более 200 будущих занятий.');
         get('confirm_week').disabled = invalid || count === 0 || count > 200 || invalidPeriod;
         box.querySelector('[data-dates]').textContent = [count+' зан.',...dates].join('\n');
     }
