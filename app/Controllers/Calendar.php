@@ -133,6 +133,14 @@ class Calendar extends BaseController
                 ->select('g.id, g.name, g.exam_year, sub.name AS subject, d.name AS direction')
                 ->join('subjects sub', 'sub.id = g.subject_id')->join('directions d', 'd.id = g.direction_id')
                 ->where(Ownership::group('g', $this->teacher()), null, false)->whereIn('g.status', ['forming', 'active'])->orderBy('g.name')->get()->getResultArray();
+            $weeks = $this->db->table('teaching_weeks')->select('target, settings')
+                ->where('teacher_id', $this->teacher())->like('target', 'group:', 'after')->get()->getResultArray();
+            $weeks = array_column($weeks, 'settings', 'target');
+            foreach ($groups as &$group) {
+                $week = json_decode($weeks['group:'.$group['id']] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+                $group['minutes'] = $week['minutes'] ?? 90;
+            }
+            unset($group);
         }
 
         return $this->render('create', $type === 'lesson' ? 'Новое занятие' : 'Новое событие',
@@ -416,7 +424,7 @@ class Calendar extends BaseController
                 }
             });
             return (string)$id;
-        });
+        }, true);
     }
 
     public function confirm(int $id)
@@ -465,7 +473,7 @@ class Calendar extends BaseController
         return view('calendar/' . $view, $data + ['pageTitle' => $pageTitle, 'zone' => $this->zone, 'now' => $this->now]);
     }
 
-    private function change(string $back, string $message, callable $action): ResponseInterface
+    private function change(string $back, string $message, callable $action, bool $preserveNestedInput = false): ResponseInterface
     {
         try {
             $destination = $action((int) session('user_id'));
@@ -483,7 +491,7 @@ class Calendar extends BaseController
             $message = 'Не удалось сохранить изменение календаря.';
         }
         $redirect = redirect()->to(site_url('teacher/calendar/' . $back))->with('error', $message);
-        if (count($this->input()) === count($this->request->getPost())) {
+        if ($preserveNestedInput || count($this->input()) === count($this->request->getPost())) {
             $redirect->withInput();
         }
         return $redirect;

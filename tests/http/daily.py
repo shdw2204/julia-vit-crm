@@ -143,7 +143,40 @@ def daily(page, out):
     page.goto(root+'teacher/calendar?week=2036-03-03')
     shot('07-calendar')
     print('OK: terms, custom package, weekly preview, links, auto time, inline edits and repeated schedule',flush=True)
+    page.goto(root+'teacher/preparations/11/terms')
+    panel.locator('[name=minutes]').fill('65')
+    panel.locator('[name=apply_week]').check()
+    panel.locator('[name=week_from]').fill('2038-01-04')
+    panel.locator('[name=week_until]').fill('2038-01-04')
+    panel.locator('[name=day1]').check()
+    panel.locator('[name=time1]').fill('11:30')
+    assert '12:35' in panel.locator('[data-dates]').inner_text()
+    panel.locator('[name=outside]').check()
+    panel.locator('[name=confirm_week]').check()
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    page.wait_for_url(root+'teacher/preparations/11')
+    page.goto(root+'teacher/calendar/create')
+    panel.locator('[name=target]').select_option('group:25')
+    panel.locator('[name=starts_at]').fill('2038-01-05T11:30')
+    assert panel.locator('[name=minutes]').input_value() == '65'
+    assert panel.locator('[name=ends_at]').input_value() == '2038-01-05T12:35'
+    assert panel.locator('[name=lesson_price]').input_value() == ''
+    shot('08-group-duration')
     page.goto(root+'teacher/calendar/100')
+    result.locator('[name="people[11][attendance]"]').select_option('present')
+    result.locator('[name="people[12][attendance]"]').select_option('excused')
+    for select in result.locator('select[data-charge]').all():
+        select.select_option('no_charge')
+    result.locator('[name="people[11][price]"]').fill('не цена')
+    result.locator('[name="people[11][private_note]"]').fill('Не потерять этот комментарий')
+    with page.expect_navigation():
+        result.locator('button').click()
+    assert 'Укажите стоимость' in page.locator('meta[name=crm-error]').get_attribute('content')
+    assert result.locator('[name="people[11][price]"]').input_value() == 'не цена'
+    assert result.locator('[name="people[11][private_note]"]').input_value() == 'Не потерять этот комментарий'
+    assert result.locator('[name="people[12][attendance]"]').input_value() == 'excused'
+    result.locator('[name="people[11][price]"]').fill('3.34')
+    print('OK: group lesson uses shared duration; per-participant inputs survive rejection', flush=True)
     for decision in ['charge','half','half','unpaid','no_charge']:
         for select in result.locator('select[name$="[attendance]"]').all():
             select.select_option('present')

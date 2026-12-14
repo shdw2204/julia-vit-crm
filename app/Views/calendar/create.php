@@ -22,7 +22,7 @@
                 </optgroup>
                 <optgroup label="Группы">
                     <?php foreach ($groups as $g): ?>
-                        <option value="group:<?= (int) $g['id'] ?>" <?= old('target', '', false) === 'group:' . $g['id'] ? 'selected' : '' ?>>
+                        <option data-minutes="<?= (int) $g['minutes'] ?>" value="group:<?= (int) $g['id'] ?>" <?= old('target', '', false) === 'group:' . $g['id'] ? 'selected' : '' ?>>
                             <?= esc(implode(' · ', [$g['name'], $g['subject'], $g['direction'], $g['exam_year']])) ?>
                         </option>
                     <?php endforeach; ?>
