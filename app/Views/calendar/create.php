@@ -47,11 +47,11 @@
     <?php endif; ?>
     <?php if ($type === 'lesson'): ?>
     <div class="form-grid">
-        <label>Длительность, мин<input name="minutes" type="number" min="1" max="1440" value="90"></label>
-        <label>Стоимость, ₽<input name="lesson_price" inputmode="decimal"></label>
+        <label>Длительность, мин<input name="minutes" type="number" min="1" max="1440" value="<?= esc(old('minutes', '90', false), 'attr') ?>"></label>
+        <label>Стоимость, ₽<input name="lesson_price" inputmode="decimal" value="<?= esc(old('lesson_price', '', false), 'attr') ?>"></label>
     </div>
     <a hidden data-week-link>Дни недели и постоянное расписание</a>
-    <label>Комментарий преподавателя<textarea name="private_note" maxlength="500" rows="2"></textarea></label>
+    <label>Комментарий преподавателя<textarea name="private_note" maxlength="500" rows="2"><?= esc(old('private_note', '', false)) ?></textarea></label>
     <?php endif; ?>
     <label><?= $type==='lesson' ? 'Тема занятия' : 'Название' ?> <input type="text" name="title" maxlength="150" required value="<?= esc(old('title', '', false), 'attr') ?>"></label>
     <p class="muted">Зона ввода <?= esc($zone->getName()) ?>

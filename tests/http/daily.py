@@ -14,8 +14,34 @@ def daily(page, out):
         error = page.locator('meta[name=crm-error]')
         assert not error.count(), error.first.get_attribute('content')
         assert page.locator('meta[name=crm-success]').count(), page.url
-    page.goto(root+'teacher/preparations/create?student_id=10')
-    assert re.search(r'\.js\?v=[0-9a-f]{16}$',page.locator('script[src*="teaching.js"]').get_attribute('src'))
+    create_url = root+'teacher/preparations/create?student_id=10'
+    page.goto(create_url)
+    js = page.locator('script[src*="teaching.js"]')
+    css = page.locator('link[href*="teaching.css"]')
+    def asset_urls():
+        return js.get_attribute('src'), css.get_attribute('href')
+    previous = asset_urls()
+    assert all(re.search(r'\?v=[0-9a-f]{16}$', url) for url in previous)
+    # This suite runs only inside the disposable CI app copy.
+    assets = Path(__file__).resolve().parents[2] / 'public' / 'assets'
+    js_path, css_path = assets / 'js' / 'teaching.js', assets / 'css' / 'teaching.css'
+    originals = {path: path.read_bytes() for path in (js_path, css_path)}
+    try:
+        js_path.write_bytes(originals[js_path] + b'\ndocument.documentElement.dataset.assetVersionProbe = "updated";\n')
+        css_path.write_bytes(originals[css_path] + b'\n:root { --asset-version-probe: updated }\n')
+        # Navigate normally in the same browser context, without clearing the cache.
+        page.goto(root+'teacher/calendar')
+        page.goto(create_url)
+        assert all(old != new for old, new in zip(previous, asset_urls()))
+        assert page.locator('html').get_attribute('data-asset-version-probe') == 'updated'
+        assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--asset-version-probe').trim()") == 'updated'
+    finally:
+        for path, content in originals.items():
+            path.write_bytes(content)
+    page.goto(root+'teacher/calendar')
+    page.goto(create_url)
+    assert asset_urls() == previous
+    print('OK: updated CSS and JS load on normal navigation in an existing browser context', flush=True)
     panel = page.locator('dialog.workspace-editor[open]')
     panel.locator('[name=student_id]').select_option('10')
     panel.locator('[name=exam_year]').fill('2037')
@@ -65,9 +91,25 @@ def daily(page, out):
         cell.locator('summary',has_text=value).wait_for()
         assert page.url==plan and not panel.count()
     shot('06-saved')
+    page.set_viewport_size(dict(width=390, height=844))
+    topic_cell = rows.first.locator('.topic-cell')
+    edit_topic = topic_cell.locator('textarea')
+    assert not edit_topic.is_visible()
+    assert edit_topic.evaluate('e => e.getBoundingClientRect().width') == 0
+    topic_cell.locator('summary').click()
+    edit_topic.fill('Не сохранять эту тему')
+    topic_cell.get_by_role('button', name='Отмена', exact=True).click()
+    assert not edit_topic.is_visible()
+    assert 'Химические связи' in topic_cell.locator('summary').inner_text()
+    topic_cell.locator('summary').click()
+    edit_topic.fill('Химические связи — практика')
+    topic_cell.get_by_role('button', name='Сохранить', exact=True).click()
+    rows.first.locator('.topic-cell summary', has_text='Химические связи — практика').wait_for()
+    assert page.url == plan and not panel.count()
+    page.set_viewport_size(dict(width=1500, height=950))
     page.goto(root+'teacher/calendar/'+ids[0])
     result = page.locator('form[action$="/complete"]')
-    assert result.locator('[name$="[topic]"]').input_value()=='Химические связи'
+    assert result.locator('[name$="[topic]"]').input_value()=='Химические связи — практика'
     assert result.locator('textarea').input_value()=='Разобрать примеры'
     result.locator('textarea').fill('Вернуться к заданиям')
     with page.expect_navigation():
