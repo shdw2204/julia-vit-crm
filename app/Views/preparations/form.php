@@ -19,5 +19,6 @@
 <label>Год экзамена *<input type="number" name="exam_year" min="2000" max="2200" required value="<?= esc(old('exam_year',date('Y')+1)) ?>"></label>
 <label>Формат *<select name="format" required><option value="individual" <?= old('format')==='individual'?'selected':'' ?>>Индивидуальный</option><option value="group" <?= old('format')==='group'?'selected':'' ?>>Групповой</option></select></label>
 <label>Дата начала<input type="date" name="started_at" value="<?= esc(old('started_at')) ?>"></label></div>
+<?= view('preparations/terms',['terms'=>[],'settings'=>[]]) ?>
 <div class="form-actions"><a class="button secondary" href="<?= site_url('teacher/preparations') ?>">Отмена</a><button class="button primary">Создать подготовку</button></div></form></div>
 <?= $this->endSection() ?>

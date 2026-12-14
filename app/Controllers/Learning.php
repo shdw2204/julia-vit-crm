@@ -200,7 +200,7 @@ final class Learning extends BaseController
             $titles = array_map(static fn ($part) => $topics[$part['node']]['title'] ?? '',$allocation);
             $rows[] = [$entry['position'],$start?->format('d.m.Y') ?? '',$start ? $start->format('H:i') . '–' . $end->format('H:i') : '',
                 $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое',$sections[$node['section'] ?? ''] ?? '',
-                $allocation === [] ? ($node['title'] ?? $entry['title']) : implode(' / ',array_filter($titles)),
+                $entry['free_topic'] ?: ($allocation === [] ? ($node['title'] ?? $entry['title']) : implode(' / ',array_filter($titles))),
                 $entry['teacher_comment'],CalendarService::STATUSES[$entry['status']] ?? 'Без даты'];
         }
         return $this->response->setContentType('text/csv','UTF-8')

@@ -339,7 +339,7 @@ with sync_playwright() as pw:
                 page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
-                modular = page.locator('link[href$="/modules.css"]').count()
+                modular = page.locator('link[href*="/modules.css?v="]').count()
                 protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
                 if protected or path == 'student/learning':
                     assert not modular, path

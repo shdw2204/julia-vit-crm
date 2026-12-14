@@ -1,0 +1,38 @@
+<?php
+use App\Libraries\Teaching;
+$conduct = $canConfirm || $entry['status']==='confirmed';
+?>
+<form class="panel student-form" action="<?= site_url($path.'/complete') ?>" method="post">
+    <?= csrf_field() ?>
+    <h3><?= $conduct ? 'Проведение занятия' : 'Тема и комментарий' ?> · <?= (int)(($displayEnd->getTimestamp()-$displayStart->getTimestamp())/60) ?> мин</h3>
+    <input type="hidden" name="conduct" value="<?= (int)$conduct ?>">
+    <?php foreach ($cards as $pid=>$card): $prefix = 'people['.(int)$pid.']'; ?>
+    <fieldset>
+        <legend><?= esc($card['full_name']) ?> · Подготовка №<?= (int)$pid ?></legend>
+        <input type="hidden" name="<?= $prefix ?>[check]" value="<?= esc($card['check']) ?>">
+        <label>Стоимость занятия, ₽<input name="<?= $prefix ?>[price]" inputmode="decimal" value="<?= Teaching::rubles($card['price']) ?>"></label>
+        <?php if ($conduct): ?>
+        <div class="form-grid">
+            <label>Посещаемость<select name="<?= $prefix ?>[attendance]" required>
+                <option value="">Выберите</option>
+                <?php foreach (['present'=>'Присутствовал','absent'=>'Отсутствовал','excused'=>'Уважительная причина'] as $k=>$label): ?>
+                <option value="<?= $k ?>" <?= ($card['attendance'] ?? '')===$k?'selected':'' ?>><?= $label ?></option>
+                <?php endforeach; ?>
+            </select></label>
+            <label>Оплата занятия<select data-charge data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
+                <option value="">Выберите</option>
+                <?php foreach (['charge'=>'Списать 100%','pending'=>'Решение отложено','no_charge'=>'Не списывать оплату'] as $k=>$label): ?>
+                <option value="<?= $k ?>" <?= ($card['charge_decision'] ?? '')===$k?'selected':'' ?> <?= $k==='charge' && $card['amount']===null?'disabled':'' ?>><?= $label ?></option>
+                <?php endforeach; ?>
+            </select></label>
+        </div>
+        <p>Из пакета · <output><?= ($card['charge_decision'] ?? '')==='charge' ? Teaching::rubles($card['amount']).' ₽':'0 ₽' ?></output>
+        <?= $card['amount']===null?' · Нет доступных занятий':' · По условиям покупки' ?></p>
+        <?php endif; ?>
+        <label>Тема<input name="<?= $prefix ?>[topic]" maxlength="150" placeholder="<?= esc($entry['title'],'attr') ?>" value="<?= esc($card['note']['topic'],'attr') ?>"></label>
+        <label>Комментарий преподавателя<textarea name="<?= $prefix ?>[private_note]" rows="2" maxlength="500"><?= esc($card['note']['private_note']) ?></textarea></label>
+    </fieldset>
+    <?php endforeach; ?>
+    <?php if ($entry['status']==='confirmed'): ?><label>Причина исправления посещаемости или оплаты<input name="reason" maxlength="255"></label><?php endif; ?>
+    <button class="button primary" type="submit"><?= $canConfirm?'Провести занятие':'Сохранить результат' ?></button>
+</form>

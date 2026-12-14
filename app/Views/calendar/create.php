@@ -15,7 +15,7 @@
                 <option value="">Выберите</option>
                 <optgroup label="Индивидуальные подготовки">
                     <?php foreach ($individuals as $p): ?>
-                        <option value="preparation:<?= (int) $p['id'] ?>" <?= old('target', '', false) === 'preparation:' . $p['id'] ? 'selected' : '' ?>>
+                        <option data-minutes="<?= (int)($p['minutes'] ?? 90) ?>" data-price="<?= \App\Libraries\Teaching::rubles($p['unit_cents'] ?? null) ?>" data-terms="<?= site_url('teacher/preparations/'.$p['id'].'/terms') ?>" value="preparation:<?= (int) $p['id'] ?>" <?= old('target', '', false) === 'preparation:' . $p['id'] ? 'selected' : '' ?>>
                             <?= esc(implode(' · ', [$p['full_name'], $p['subject'], $p['direction'], $p['exam_year']])) ?>
                         </option>
                     <?php endforeach; ?>
@@ -45,7 +45,15 @@
         </label>
         <p class="muted">Для отпуска сначала откроется список конфликтующих занятий.</p>
     <?php endif; ?>
-    <label>Название <input type="text" name="title" maxlength="150" required value="<?= esc(old('title', '', false), 'attr') ?>"></label>
+    <?php if ($type === 'lesson'): ?>
+    <div class="form-grid">
+        <label>Длительность, мин<input name="minutes" type="number" min="1" max="1440" value="90"></label>
+        <label>Стоимость, ₽<input name="lesson_price" inputmode="decimal"></label>
+    </div>
+    <a hidden data-week-link>Дни недели и постоянное расписание</a>
+    <label>Комментарий преподавателя<textarea name="private_note" maxlength="500" rows="2"></textarea></label>
+    <?php endif; ?>
+    <label><?= $type==='lesson' ? 'Тема занятия' : 'Название' ?> <input type="text" name="title" maxlength="150" required value="<?= esc(old('title', '', false), 'attr') ?>"></label>
     <p class="muted">Зона ввода <?= esc($zone->getName()) ?>
         <?php if ($type === 'block'): ?> · Отпуска и праздники на весь день задаются по <?= esc(\App\Libraries\UserTimeZone::legacy()->getName()) ?><?php endif; ?></p>
     <div class="form-grid">

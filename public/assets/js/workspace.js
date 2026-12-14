@@ -151,7 +151,7 @@ function enhanceWorkspace() {
             const form = document.createElement('form');
             form.method = 'post';
             form.action = sheet.querySelector('[data-row-edit]').href.replace(/\/\d+\/edit$/, '/move');
-            for (const field of dragged.querySelectorAll('form[data-plan-inline] input[type=hidden]')) {
+            for (const field of dragged.querySelectorAll('.sheet-comment form[data-plan-inline] input[type=hidden]')) {
                 const input = field.cloneNode();
                 if (field.name === 'position') input.value = target.dataset.position;
                 form.append(input);

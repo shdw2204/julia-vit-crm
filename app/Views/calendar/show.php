@@ -54,6 +54,7 @@ $type = $entry['type'] === 'lesson'
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>
 
+<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
 <?php if ($open): ?>
     <div class="calendar-two">
         <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>

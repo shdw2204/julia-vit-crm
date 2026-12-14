@@ -84,7 +84,7 @@ $collect();
         <article class="reference-plan-period">
             <dl>
                 <div><dt>Период обучения</dt><dd><?= esc($formatDate($plan['start_date'], 'd.m.y')) ?> — <?= esc($formatDate($plan['target_date'], 'd.m.y')) ?></dd></div>
-                <div><dt>Дни и время</dt><dd title="<?= esc(implode(' · ', $schedule) . ' ' . $zone->getName(),'attr') ?>"><?= esc($schedule[0] ?? '—') ?><?= count($schedule)>1 ? ' +' . (count($schedule)-1) : '' ?></dd></div>
+                <div><dt><a data-drawer-link href="<?= site_url('teacher/preparations/'.$plan['preparation_id'].'/terms') ?>">Дни и время</a></dt><dd title="<?= esc(implode(' · ', $schedule) . ' ' . $zone->getName(),'attr') ?>"><?= esc($schedule[0] ?? '—') ?><?= count($schedule)>1 ? ' +' . (count($schedule)-1) : '' ?></dd></div>
                 <div><dt>Занятий в плане</dt><dd><?= $total ?></dd></div>
                 <div><dt>Темы завершены</dt><dd><?= (int) $stats['done'] ?> из <?= (int) $stats['total'] ?> · <?= esc($percent($stats)) ?></dd></div>
             </dl>
