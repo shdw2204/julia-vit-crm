@@ -490,7 +490,9 @@ class Calendar extends BaseController
     {
         try {
             $destination = $action((int) session('user_id'));
-            return redirect()->to(site_url('teacher/calendar/' . ($destination ?? $back)))->with('success', $message);
+            $next = $destination ?? $back;
+            $url = str_starts_with($next, '?') ? site_url('teacher/calendar').$next : site_url('teacher/calendar/'.$next);
+            return redirect()->to($url)->with('success', $message);
         } catch (CalendarConfirmation $confirmation) {
             $input = $this->input();
             unset($input[csrf_token()], $input['vacation_token'], $input['accept_outside_hours']);

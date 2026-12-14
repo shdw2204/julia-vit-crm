@@ -220,8 +220,10 @@ final class Teaching
         foreach ($unused as $item) $calendar->cancel((int)$item['id'],['reason'=>$reason],$this->teacher);
         $data = ['from'=>$from->format('Y-m-d'),'until'=>$until->format('Y-m-d'),'zone'=>$zone->getName(),
             'days'=>$days,'entries'=>$entries + $exceptions,'minutes'=>$minutes];
-        $this->save('teaching_weeks',['teacher_id'=>$this->teacher,'target'=>$target],
-            ['settings'=>json_encode($data,JSON_THROW_ON_ERROR)],$revision);
+        if ($data !== $previous) {
+            $this->save('teaching_weeks',['teacher_id'=>$this->teacher,'target'=>$target],
+                ['settings'=>json_encode($data,JSON_THROW_ON_ERROR)],$revision);
+        }
         $this->link($target,$entries);
         if ($comment !== '' || $cost !== null) {
             foreach ($created as $id) {

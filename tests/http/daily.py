@@ -122,7 +122,9 @@ def daily(page, out):
     assert 'Обновите страницу.' in stale.locator('[role=alert]').inner_text()
     assert stale.locator('textarea').input_value() == 'Черновик во второй вкладке'
     other.close()
-    live.locator('summary').click()
+    # The rejected mutation also rotated the session token in the other tab.
+    page.reload()
+    live.locator('summary',has_text='Актуальный комментарий').click()
     live.locator('textarea').fill('Разобрать примеры')
     live.locator('[type=submit]').click()
     live.locator('summary',has_text='Разобрать примеры').wait_for()
