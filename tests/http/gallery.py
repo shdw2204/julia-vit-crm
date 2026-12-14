@@ -339,7 +339,7 @@ with sync_playwright() as pw:
                 page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
-                modular = page.locator('link[href$="/modules.css"]').count()
+                modular = page.locator('link[href*="/modules.css?v="]').count()
                 protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
                 if protected or path == 'student/learning':
                     assert not modular, path
@@ -645,6 +645,8 @@ with sync_playwright() as pw:
             request(learner, teacher_plan + '/export', 302)
             request(learner, form_url, 302)
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
+            from daily import daily
+            daily(page,out)
 
 
 

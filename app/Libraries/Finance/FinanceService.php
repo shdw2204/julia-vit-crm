@@ -48,7 +48,7 @@ final class FinanceService
     {
         $row = $this->store->row('calendar_participants', $participant);
         (new Ownership($this->store->db))->requireLesson((int) $row['entry_id'], $actor);
-        if ($row['charge_decision'] !== 'charge') {
+        if (!in_array($row['charge_decision'],['charge','half'],true)) {
             throw new DomainException('В календаре нет действующего решения о списании.');
         }
         $debit = $this->syncLocked($participant, $actor);
@@ -70,15 +70,20 @@ final class FinanceService
         if ($occupied !== null) {
             $access->require('finance_ledger', (int) $occupied['active_debit_id'], FinanceOwnership::ledger('owned', $actor));
         }
-        if ($row['charge_decision'] !== 'charge') {
+        if (!in_array($row['charge_decision'],['charge','half'],true)) {
             if ($occupied !== null) {
                 $debit = $this->store->row('finance_ledger', (int) $occupied['active_debit_id']);
                 $this->reverseDebit($debit, $occupied, $actor, 'Решение календаря изменено.');
             }
             return null;
         }
+        $rate = $row['charge_decision']==='half' ? 50 : 100;
         if ($occupied !== null) {
-            return (int) $occupied['active_debit_id'];
+            $debit = $this->store->row('finance_ledger',(int)$occupied['active_debit_id']);
+            $prior = json_decode($debit['details'] ?? '{}',true,512,JSON_THROW_ON_ERROR);
+            if ((int)($prior['rate'] ?? 100) === $rate) return (int)$debit['id'];
+            // A correction changes only the money, never the purchased slot or its FIFO position.
+            $this->reverseDebit($debit,$occupied,$actor,'Исправление процента списания.');
         }
 
         $entry = $this->store->row('calendar_entries', (int) $row['entry_id']);
@@ -88,10 +93,14 @@ final class FinanceService
         $preparation = (int) $row['preparation_id'];
         $this->packages->maintain($preparation, $actor);
         $available = $this->packages->debitCandidates($preparation, $actor);
-        if ($available === []) {
+        if ($occupied !== null) {
+            $slot = $occupied + $this->store->row('finance_packages',(int)$occupied['package_id']);
+        } elseif ($available === []) {
+            if ($rate === 50) throw new DomainException('Нет доступного занятия в пакете.');
             return null;
+        } else {
+            $slot = $available[0];
         }
-        $slot = $available[0];
         $package = (int) $slot['package_id'];
         if ($slot['activated_on'] === null) {
             $expiry = $this->store->addDays($this->store->today, (int) $slot['validity_days'] + (int) $slot['added_validity_days']);
@@ -104,18 +113,20 @@ SELECT id, reason FROM calendar_history WHERE entity_type='entry' AND entity_id=
 AND action IN ('charge_decision','charge_default') AND CAST(after_state->>'$.id' AS UNSIGNED)=?
 ORDER BY id DESC LIMIT 1
 SQL, [$entry['id'], $participant])->getRowArray();
+        $face = (int)$slot['amount_cents'];
+        $amount = $rate === 50 ? intdiv($face+1,2) : $face;
         $id = $this->store->event('debit', $actor, $decision['reason'] ?? 'Решение о списании из календаря.', [
-            'amount_cents' => $slot['amount_cents'], 'lesson_count' => 1,
+            'amount_cents' => $amount, 'lesson_count' => 1,
             'package_id' => $package, 'preparation_id' => $preparation, 'slot_no' => $slot['slot_no'],
             'participant_id' => $participant, 'entry_id' => $entry['id'],
-            'details' => ['attendance' => $row['attendance'], 'source' => $row['charge_source'],
+            'details' => ['rate'=>$rate,'slot_cents'=>$face,'waived_cents'=>$face-$amount,'attendance' => $row['attendance'], 'source' => $row['charge_source'],
                 'decision_history_id' => $decision['id'] ?? null, 'lesson_starts_at' => $entry['starts_at']],
         ]);
         $this->store->update('finance_slots', ['package_id' => $package, 'slot_no' => $slot['slot_no']], [
             'active_participant_id' => $participant, 'active_debit_id' => $id,
         ]);
         $remaining = count($available) - 1;
-        if ($remaining <= 2) {
+        if ($occupied === null && $remaining <= 2) {
             $this->store->notice($preparation, $id, 'remaining', $remaining);
         }
         return $id;
@@ -158,8 +169,11 @@ SQL, [$entry['id'], $participant])->getRowArray();
         }
         $this->packages->maintain((int) $debit['preparation_id'], $actor);
         $context = array_intersect_key($debit, array_flip(['package_id', 'preparation_id', 'participant_id', 'slot_no', 'entry_id']));
+        $details = json_decode($debit['details'] ?? '{}',true,512,JSON_THROW_ON_ERROR);
         $event = $this->store->event('return', $actor, $reason, $context + [
             'amount_cents' => -(int) $debit['amount_cents'], 'lesson_count' => -1, 'reverses_id' => $debit['id'],
+            'details'=>['rate'=>$details['rate'] ?? 100,'slot_cents'=>(int)$slot['amount_cents'],
+                'waived_cents'=>-(int)($details['waived_cents'] ?? 0)],
         ]);
         $this->store->update('finance_slots', ['package_id' => $debit['package_id'], 'slot_no' => $debit['slot_no']], [
             'active_debit_id' => null, 'active_participant_id' => null,

@@ -135,6 +135,8 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('groups/(:num)/members', 'Preparations::enroll/$1');
     $routes->post('groups/(:num)/members/(:num)/(move|end)', 'Preparations::changeMember/$1/$2/$3');
     $routes->get('preparations', 'Preparations::index');
+    $routes->get('preparations/(:num)/terms', 'Preparations::terms/$1');
+    $routes->post('preparations/(:num)/terms', 'Preparations::terms/$1');
     $routes->get('preparations/create', 'Preparations::create');
     $routes->post('preparations/create', 'Preparations::create');
     $routes->get('preparations/(:num)', 'Preparations::show/$1');
@@ -156,6 +158,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('calendar/(:num)', 'Calendar::show/$1');
     $routes->post('calendar/(:num)/move', 'Calendar::move/$1');
     $routes->post('calendar/(:num)/cancel', 'Calendar::cancel/$1');
+    $routes->post('calendar/(:num)/complete', 'Calendar::completeLesson/$1');
     $routes->post('calendar/(:num)/confirm', 'Calendar::confirm/$1');
     $routes->post('calendar/(:num)/participants/(:num)/attendance', 'Calendar::record/$1/$2/attendance');
     $routes->post('calendar/(:num)/participants/(:num)/charge', 'Calendar::record/$1/$2/charge');

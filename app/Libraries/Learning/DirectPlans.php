@@ -63,6 +63,9 @@ final class DirectPlans
             $programs->change($teacher,$program,'publish',['version_id'=>$version['id'],'revision'=>$version['revision']]);
             $result = $plans->assign($teacher,$program,['target_type'=>$type,$type.'_id'=>$id,
                 'start_date'=>$input['start_date'] ?? '', 'target_date'=>$input['target_date'] ?? '']);
+            $teaching = new \App\Libraries\Teaching($db,$teacher);
+            $week = $db->table('teaching_weeks')->where(['teacher_id'=>$teacher,'target'=>$target])->get()->getRowArray();
+            if ($week) $teaching->link($target,json_decode($week['settings'],true,512,JSON_THROW_ON_ERROR)['entries']);
             return (int) ($result['id'] ?? $db->table('learning_assignments')->where('group_assignment_id',$result['batch'])
                 ->orderBy('id')->get(1)->getRowArray()['id']);
         });

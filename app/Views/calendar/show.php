@@ -54,6 +54,7 @@ $type = $entry['type'] === 'lesson'
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>
 
+<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
 <?php if ($open): ?>
     <div class="calendar-two">
         <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>
@@ -109,7 +110,7 @@ $type = $entry['type'] === 'lesson'
                         'lesson' => (int) $entry['id'], 'preparation' => (int) $participant['preparation_id'],
                     ]), 'attr') ?>">Добавить результат занятия</a></p>
                 <?php endif; ?>
-                <?php if (! $open && $participant['charge_decision'] === 'charge'): ?>
+                <?php if (! $open && in_array($participant['charge_decision'],['charge','half'],true)): ?>
                     <?php if ($participant['active_debit_id'] !== null): ?>
                         <p class="muted">Списание проведено · операция №<?= (int) $participant['active_debit_id'] ?></p>
                     <?php else: ?>

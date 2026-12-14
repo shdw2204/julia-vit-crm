@@ -108,6 +108,23 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                         <?= esc(($topic['section_title'] ?? '') ?: 'Без раздела') ?>
                         <?php if ($editable): ?><?= view('layouts/icon', ['symbol'=>'chevron']) ?></a><?php endif; ?></td>
                     <td>
+                        <?php if ($editable): ?>
+                            <details class="topic-cell">
+                                <summary aria-label="Редактировать тему занятия <?= (int)$entry['position'] ?>"><?= esc($entry['free_topic'] ?: (!$allocated && !$topic ? ($entry['title'] ?: 'Без темы') : 'Изменить тему')) ?></summary>
+                                <form data-plan-inline method="post" action="<?= site_url($path.'/lessons/edit') ?>">
+                                    <?= csrf_field() ?>
+                                    <?php foreach (['entry_id'=>$entry['id'],'assignment_revision'=>$plan['revision'],'note_revision'=>$entry['note_revision'],
+                                        'position'=>$entry['position'],'node_key'=>$entry['node_key'],'keep_automatic'=>$entry['automatically_planned'],
+                                        'teacher_comment'=>$entry['teacher_comment']] as $name=>$value): ?>
+                                        <input type="hidden" name="<?= $name ?>" value="<?= esc((string)$value,'attr') ?>">
+                                    <?php endforeach; ?>
+                                    <label>Тема<textarea name="free_topic" maxlength="150"><?= esc($entry['free_topic']) ?></textarea></label>
+                                    <button type="submit" class="button secondary">Сохранить</button>
+                                    <button type="button" class="button secondary" data-cell-cancel>Отмена</button>
+                                    <p role="alert" hidden></p>
+                                </form>
+                            </details>
+                        <?php elseif ($entry['free_topic'] !== ''): ?><?= esc($entry['free_topic']) ?><?php endif; ?>
                         <?php if ($allocated !== []): ?>
                             <?php foreach ($allocated as $part): ?>
                                 <?php if ($partTopic = $topics[$part['node']] ?? null): ?>
@@ -115,7 +132,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                                 <?php endif; ?>
                             <?php endforeach; ?>
                         <?php elseif ($topic !== null): ?><a data-drawer-link href="<?= site_url($path . '/topic/' . $topic['node_key']) ?>"><?= esc($topic['title']) ?></a>
-                        <?php else: ?><?= esc($entry['title'] ?? '—') ?><?php endif; ?>
+                        <?php elseif (!$editable && !$entry['free_topic']): ?><?= esc($entry['title'] ?? '—') ?><?php endif; ?>
 
                     </td>
                     <td>
@@ -126,15 +143,16 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="entry_id" value="<?= (int) $entry['id'] ?>">
                                     <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
+                                    <input type="hidden" name="note_revision" value="<?= (int)$entry['note_revision'] ?>">
                                     <input type="hidden" name="position" value="<?= (int) $entry['position'] ?>">
                                     <input type="hidden" name="node_key" value="<?= esc($topic['node_key'] ?? '', 'attr') ?>">
                                     <input type="hidden" name="keep_automatic" value="<?= (int) $entry['automatically_planned'] ?>">
+                                    <button type="button" class="button secondary" data-cell-cancel>Отмена</button>
                                     <label>Комментарий <textarea name="teacher_comment" maxlength="500" rows="2"><?= esc($entry['teacher_comment']) ?></textarea></label>
                                     <button class="button secondary" type="submit">Сохранить</button>
                                     <p role="alert" hidden></p>
                                 </form>
                             </details>
-                            <a class="sheet-comment-mobile" data-drawer-link href="<?= site_url($path . '/lessons/' . (int) $entry['id'] . '/edit') ?>"><span><?= esc($entry["teacher_comment"] ?: "Добавить комментарий") ?></span></a>
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td>

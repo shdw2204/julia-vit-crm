@@ -24,6 +24,7 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
                 </label>
             <?php endif; ?>
             <?php if ($row): ?>
+                <input type="hidden" name="note_revision" value="<?= (int)$row['note_revision'] ?>">
                 <input type="hidden" name="entry_id" value="<?= (int) $row['id'] ?>">
                 <?php if ($row['starts_at']): ?><p><?= esc($row['title']) ?> · <?= esc(Schedule::fromUtc($row['starts_at'], $zone)->format('d.m.Y H:i')) ?></p><?php endif; ?>
                 <label>№ занятия <input type="number" min="1" max="200" name="position" value="<?= (int) $row['position'] ?>" required></label>

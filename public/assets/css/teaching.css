@@ -1,0 +1,19 @@
+[data-week], [data-lesson-times], [data-legacy-repeat] { border:0; margin:0; padding:0; min-width:0 }
+[data-teaching][hidden], [data-week][hidden], [data-lesson-times][hidden], [data-legacy-repeat][hidden] { display:none }
+[data-legacy-repeat]:not([hidden]) { display:contents }
+[data-teaching] { display:grid; gap:12px; min-width:0 }
+[data-teaching] [data-week]:not([hidden]) { display:grid; gap:10px; min-width:0 }
+[data-teaching] .teaching-day { display:grid; grid-template-columns:minmax(0,1fr) minmax(88px,30%) 48px; align-items:center; gap:5px }
+[data-teaching] input[type=checkbox] { width:auto; min-height:0 }
+[data-teaching] label:has(input[type=checkbox]) { display:flex; flex-direction:row; align-items:center; gap:6px; flex-wrap:wrap }
+[data-teaching] [data-dates] { overflow:auto; max-height:155px; white-space:pre-line }
+[data-teaching] .teaching-day input[type=time] { min-width:0; width:100%; padding-inline:4px }
+[data-lesson-sheet] details.sheet-comment { display:block }
+[data-lesson-sheet] .sheet-comment textarea { width:100%; min-width:0 }
+[data-lesson-sheet] .sheet-comment button { max-width:100%; padding-inline:4px }
+[data-lesson-sheet] .topic-cell summary { cursor:pointer; min-height:26px; padding:4px; list-style:none }
+[data-lesson-sheet] .topic-cell textarea { width:100%; min-width:0 }
+[data-lesson-sheet] .topic-cell button { padding-inline:5px }
+/* Closed inline editors must not produce layout boxes in the scrollable lesson table. */
+[data-lesson-sheet] .topic-cell:not([open]) > form { display:none }
+[data-lesson-sheet] .topic-cell button { max-width:100%; overflow-wrap:anywhere; white-space:normal }

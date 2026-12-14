@@ -55,6 +55,19 @@ final class LearningPlanLessons
             $rows[] = $item + ['id'=>self::UNDATED + (int) $item['row_id'],'group_id'=>$plan['group_id'],
                 'title'=>'Без темы','status'=>'pending','starts_at'=>null,'ends_at'=>null];
         }
+        $keys = array_map(fn($r) => 'lesson:'.$r['id'],$rows);
+        $notes = $keys ? array_column($this->store->db->table('teaching_notes')
+            ->select($teacher ? '*' : 'reference_key,topic')->where('preparation_id',$plan['preparation_id'])
+            ->whereIn('reference_key',$keys)->get()->getResultArray(),null,'reference_key') : [];
+        foreach ($rows as &$lesson) {
+            $note = $notes['lesson:'.$lesson['id']] ?? [];
+            $lesson['free_topic'] = $note['topic'] ?? '';
+            if ($teacher) {
+                $lesson['note_revision'] = (int)($note['revision'] ?? 0);
+                $lesson['teacher_comment'] = $note['private_note'] ?? $lesson['teacher_comment'];
+            }
+        }
+        unset($lesson);
         usort($rows,static fn ($a,$b) => $a['position'] <=> $b['position']);
         return $rows;
     }
@@ -162,7 +175,25 @@ final class LearningPlanLessons
                 $row['position'] = ++$position;
             }
             unset($row);
-            if ($before === $after) {
+            $changedNote = false;
+            if ($action === 'edit' && isset($input['note_revision'])) {
+                $notes = new \App\Libraries\Teaching($this->store->db,$teacher);
+                $prep = (int)$plan['preparation_id'];
+                $source = $notes->note($prep,'lesson:'.$key);
+                if ((int)$source['revision'] !== LearningStore::number($input['note_revision'],0)) {
+                    throw new DomainException('Ячейка уже изменена. Скопируйте текст и обновите страницу.');
+                }
+                $destination = $after[$key]['entry_id'] ?? $key;
+                $target = $notes->note($prep,'lesson:'.$destination);
+                if ($destination != $key && $target['revision'] && ($target['topic'] || $target['private_note'])) {
+                    throw new DomainException('У занятия уже есть записи. Выберите занятие без заметок.');
+                }
+                $notes->annotate($prep,'lesson:'.$destination,[
+                    'topic'=>$input['free_topic'] ?? $source['topic'],
+                    'private_note'=>$after[$key]['teacher_comment']],(int)$target['revision']);
+                $changedNote = true;
+            }
+            if (!$changedNote && $before === $after) {
                 return;
             }
             foreach (array_diff_key($before,$after) as $removed) {

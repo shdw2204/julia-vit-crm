@@ -25,7 +25,7 @@ final class CalendarService
         'pending' => 'Не отмечено', 'present' => 'Присутствовал', 'absent' => 'Отсутствовал',
         'excused' => 'Уважительная причина',
     ];
-    public const CHARGE = ['pending' => 'Решение не принято', 'charge' => 'Списать', 'no_charge' => 'Не списывать'];
+    public const CHARGE = ['pending' => 'Решение не принято', 'charge'=>'Списать 100%', 'half'=>'Списать 50%', 'unpaid'=>'Не оплачено', 'no_charge'=>'Не списывать оплату'];
 
     public function __construct(
         private BaseConnection $db,
@@ -35,7 +35,7 @@ final class CalendarService
     ) {
     }
 
-    public function create(array $input, int $actor): ?int
+    public function create(array $input, int $actor, array $replacing = []): ?int
     {
         $type = $input['type'] ?? '';
         if ($type !== 'lesson' && ! isset(self::BLOCKS[$type])) {
@@ -53,7 +53,7 @@ final class CalendarService
             throw new DomainException('Начало нового занятия должно быть в будущем.');
         }
 
-        return $this->write(function () use ($input, $actor, $type, $title, $allDay, $start, $end, $frequency, $inputZone) {
+        return $this->write(function () use ($input, $actor, $type, $title, $allDay, $start, $end, $frequency, $inputZone, $replacing) {
             (new Ownership($this->db))->teacher($actor);
             $entry = [
                 'teacher_id' => $actor, 'type' => $type, 'title' => $title, 'all_day' => (int) $allDay,
@@ -71,7 +71,7 @@ final class CalendarService
                 return $this->createVacation($entry, $input['vacation_token'] ?? '', $actor);
             }
             if ($frequency === 'once') {
-                $outside = $this->assertAvailable($entry, $input);
+                $outside = $this->assertAvailable($entry, $input, replacing: $replacing);
                 $id = $this->insertEntry($entry, $actor);
                 if ($outside) {
                     $this->audit('entry', $id, 'outside_hours', $actor, null, $this->entry($id),
@@ -334,10 +334,10 @@ final class CalendarService
         return $count;
     }
 
-    public function reschedule(int $id, array $input, int $actor): void
+    public function reschedule(int $id, array $input, int $actor, array $replacing = []): void
     {
         $reason = $this->text($input, 'reason', 255, 'Укажите причину переноса.');
-        $this->write(function () use ($id, $input, $actor, $reason) {
+        $this->write(function () use ($id, $input, $actor, $reason, $replacing) {
             $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $inputZone = self::editZone($entry, $this->zone);
@@ -355,7 +355,7 @@ final class CalendarService
             if ($entry['type'] === 'personal' && isset($input['personal_mode'])) {
                 $update['informational'] = (int) ($input['personal_mode'] === 'informational');
             }
-            $outside = $this->assertAvailable(array_replace($entry, $update), $input, $id);
+            $outside = $this->assertAvailable(array_replace($entry, $update), $input, $id, $replacing);
             $this->updateEntry($entry, $update, 'rescheduled', $actor, $reason);
             if ($outside) {
                 $this->audit('entry', $id, 'outside_hours', $actor, $entry, $this->entry($id), $reason);
@@ -587,9 +587,9 @@ final class CalendarService
         }
     }
 
-    private function assertAvailable(array $entry, array $input, ?int $except = null): bool
+    private function assertAvailable(array $entry, array $input, ?int $except = null, array $replacing = []): bool
     {
-        $overlap = $this->overlapMessage($entry, $except);
+        $overlap = $this->overlapMessage($entry, $except, $replacing);
         if ($overlap !== null) {
             throw new DomainException($overlap);
         }
@@ -611,7 +611,7 @@ final class CalendarService
             ->where('starts_at <', $entry['ends_at'])->where('ends_at >', $entry['starts_at']);
     }
 
-    private function overlapMessage(array $entry, ?int $except = null): ?string
+    private function overlapMessage(array $entry, ?int $except = null, array $replacing = []): ?string
     {
         if (! empty($entry['informational'])) {
             return null;
@@ -620,6 +620,7 @@ final class CalendarService
         if ($except !== null) {
             $query->where('id !=', $except);
         }
+        if ($replacing !== []) $query->whereNotIn('id', $replacing);
         $overlap = $query->orderBy('starts_at')->get(1)->getRowArray();
         return $overlap === null ? null : 'Пересечение с событием №' . $overlap['id'] . '.';
     }

@@ -8,6 +8,9 @@ use App\Libraries\Calendar\Schedule;
 use App\Libraries\ListPage;
 use App\Libraries\UserTimeZone;
 use App\Libraries\Ownership;
+use App\Libraries\Teaching;
+use App\Libraries\Finance\FinanceStore;
+use App\Libraries\Finance\Packages;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RequestInterface;
@@ -91,6 +94,17 @@ class Calendar extends BaseController
             $query->where('e.status !=', 'superseded');
         }
         $entries = $query->orderBy('e.starts_at')->orderBy('e.id')->get()->getResultArray();
+        foreach (array_chunk(array_column($entries,'id'),500) as $chunk) {
+            $keys = array_map(fn($id)=>'lesson:'.$id,$chunk);
+            foreach ($this->db->table('teaching_notes')->select('reference_key,preparation_id,topic')->whereIn('reference_key',$keys)
+                ->where('topic !=','')->get()->getResultArray() as $n) {
+                $titles[$n['reference_key']][$n['preparation_id']] = $n['topic'];
+            }
+        }
+        foreach ($entries as &$event) {
+            $event['title'] = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? $event['title'];
+        }
+        unset($event);
 
         $groups = $this->db->table('student_groups g')->select('g.id,g.name')
             ->where(Ownership::group('g', $this->teacher()), null, false)->orderBy('g.name')->get()->getResultArray();
@@ -107,10 +121,11 @@ class Calendar extends BaseController
     public function create(): string
     {
         $type = $this->request->getGet('type') === 'block' ? 'block' : 'lesson';
-        $individuals = $groups = [];
+        $individuals = $groups = $weeks = [];
         if ($type === 'lesson') {
             $individuals = $this->db->table('preparations p')
-                ->select('p.id, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
+                ->select('p.id, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction,tc.minutes,tc.unit_cents')
+                ->join('teaching_conditions tc','tc.preparation_id=p.id','left')
                 ->join('students s', 's.id = p.student_id')->join('subjects sub', 'sub.id = p.subject_id')
                 ->join('directions d', 'd.id = p.direction_id')->where('p.format', 'individual')->where(Ownership::preparation('p', $this->teacher()), null, false)
                 ->where('p.status', 'active')->where('s.status', 'active')->orderBy('s.full_name')->get()->getResultArray();
@@ -118,10 +133,20 @@ class Calendar extends BaseController
                 ->select('g.id, g.name, g.exam_year, sub.name AS subject, d.name AS direction')
                 ->join('subjects sub', 'sub.id = g.subject_id')->join('directions d', 'd.id = g.direction_id')
                 ->where(Ownership::group('g', $this->teacher()), null, false)->whereIn('g.status', ['forming', 'active'])->orderBy('g.name')->get()->getResultArray();
+            $targets = [...array_map(fn($p) => 'preparation:'.$p['id'], $individuals),
+                ...array_map(fn($g) => 'group:'.$g['id'], $groups)];
+            foreach (array_chunk($targets, 500) as $chunk) {
+                foreach ($this->db->table('teaching_weeks')->select('target, settings, revision')
+                    ->where('teacher_id', $this->teacher())->whereIn('target', $chunk)->get()->getResultArray() as $row) {
+                    $settings = json_decode($row['settings'], true, 512, JSON_THROW_ON_ERROR);
+                    unset($settings['entries']);
+                    $weeks[$row['target']] = $settings + ['revision' => (int)$row['revision']];
+                }
+            }
         }
 
         return $this->render('create', $type === 'lesson' ? 'Новое занятие' : 'Новое событие',
-            compact('type', 'individuals', 'groups') + ['prefill' => $this->editorTimes()]);
+            compact('type', 'individuals', 'groups', 'weeks') + ['prefill' => $this->editorTimes()]);
     }
 
     private function editorTimes(): array
@@ -139,9 +164,34 @@ class Calendar extends BaseController
     public function store()
     {
         $input = $this->input();
+        if (($input['type'] ?? '') === 'lesson' && ($input['frequency'] ?? '') === 'fixed_week') {
+            return $this->change('create', 'Расписание сохранено.', function (int $actor) use ($input): string {
+                try {
+                    $date = (new Teaching($this->db,$actor))->configureCalendarWeek($input);
+                } catch (CalendarConfirmation $warning) {
+                    // Weekly forms already have a checkbox for hours; keep the error in the original drawer.
+                    throw new DomainException($warning->getMessage().' Отметьте разрешение на занятия вне рабочих часов.');
+                }
+                return '?view=week&week='.$date;
+            });
+        }
         $back = 'create' . (($input['type'] ?? '') === 'lesson' ? '' : '?type=block');
         return $this->change($back, 'Сохранено.', function (int $actor) use ($input): string {
-            $id = $this->calendar->create($input, $actor);
+            $id = $this->calendar->withScheduleWrite(function () use ($input,$actor) {
+                $id = $this->calendar->create($input,$actor);
+                if ($id && ($input['type'] ?? '')==='lesson') {
+                    $entry = $this->calendar->entry($id,$actor);
+                    $notes = new Teaching($this->db,$actor);
+                    foreach ($this->calendar->roster($entry,$entry['starts_at']) as $person) {
+                        $pid = (int)$person['preparation_id'];
+                        $cost = $entry['group_id'] ? null : Teaching::cents($input['lesson_price'] ?? '');
+                        if ($cost !== null || !empty($input['private_note'])) {
+                            $notes->annotate($pid,'lesson:'.$id,['private_note'=>$input['private_note'] ?? '', 'unit_cents'=>$cost],0);
+                        }
+                    }
+                }
+                return $id;
+            });
             return $id === null ? 'settings' : (string) $id;
         });
     }
@@ -171,7 +221,8 @@ class Calendar extends BaseController
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
-        return $this->render('show', $entry['title'], compact('entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
+        return $this->render('show', $entry['title'], compact('cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string
@@ -317,6 +368,78 @@ class Calendar extends BaseController
             fn (int $actor) => $this->calendar->cancel($id, $this->input(), $actor));
     }
 
+    private function lessonCards(array $entry): array
+    {
+        $id = (int)$entry['id'];
+        $people = $entry['status'] === 'confirmed'
+            ? $this->db->query('SELECT cp.*,s.full_name FROM calendar_participants cp JOIN students s ON s.id=cp.student_id WHERE cp.entry_id=? ORDER BY cp.id',[$id])->getResultArray()
+            : $this->calendar->roster($entry,$entry['starts_at']);
+        $service = new Teaching($this->db,$this->teacher());
+        $packages = new Packages(FinanceStore::connect($this->db));
+        $cards = [];
+        foreach ($people as $p) {
+            $pid = (int)$p['preparation_id'];
+            (new Ownership($this->db))->requirePreparation($pid,$this->teacher());
+            $note = $service->note($pid,'lesson:'.$id);
+            $terms = $this->db->table('teaching_conditions')->where('preparation_id',$pid)->get()->getRowArray();
+            $slot = isset($p['id']) ? $this->db->table('finance_slots')->where('active_participant_id',$p['id'])->get()->getRowArray() : null;
+            $candidate = $slot ?? ($packages->debitCandidates($pid,$this->teacher())[0] ?? null);
+            $cost = $note['unit_cents'] ?? $terms['unit_cents'] ?? $candidate['amount_cents'] ?? null;
+            $fingerprint = hash('sha256',json_encode([$entry['starts_at'],$entry['ends_at'],$entry['status'],$p['id'] ?? null,
+                $p['attendance'] ?? null,$p['charge_decision'] ?? null,$p['charge_source'] ?? null,$note['revision'],$cost,
+                $candidate['package_id'] ?? null,$candidate['slot_no'] ?? null,$candidate['amount_cents'] ?? null],JSON_THROW_ON_ERROR));
+            $cards[$pid] = $p + ['note'=>$note,'price'=>$cost,'amount'=>$candidate['amount_cents'] ?? null,'check'=>$fingerprint];
+        }
+        return $cards;
+    }
+
+    public function completeLesson(int $id)
+    {
+        $input = $this->request->getPost();
+        return $this->change((string)$id,'Результаты сохранены.',function (int $teacher) use ($id,$input) {
+            $this->calendar->withScheduleWrite(function () use ($teacher,$id,$input) {
+                $entry = $this->calendar->entry($id,$teacher);
+                $cards = $this->lessonCards($entry);
+                $values = $input['people'] ?? null;
+                if (!$cards || !is_array($values) || count($values)!==count($cards) || $entry['type']!=='lesson'
+                    || !in_array($entry['status'],['scheduled','confirmed'],true)) throw new DomainException('Состав или статус изменился.');
+                foreach ($cards as $pid=>$card) {
+                    if (($values[$pid]['check'] ?? null) !== $card['check']) throw new DomainException('Условия изменились. Обновите карточку.');
+                }
+                $conduct = ($input['conduct'] ?? '') === '1';
+                if ($conduct && $entry['status']==='scheduled') $this->calendar->confirm($id,$teacher);
+                $service = new Teaching($this->db,$teacher);
+                foreach ($cards as $pid=>$card) {
+                    $v = $values[$pid];
+                    $service->annotate($pid,'lesson:'.$id,['topic'=>$v['topic'] ?? '', 'private_note'=>$v['private_note'] ?? '',
+                        'unit_cents'=>Teaching::cents($v['price'] ?? '')],(int)$card['note']['revision']);
+                    if (!$conduct) continue;
+                    $row = $this->db->table('calendar_participants')->where(['entry_id'=>$id,'preparation_id'=>$pid])->get()->getRowArray();
+                    if (!$row) throw new DomainException('Состав занятия изменился.');
+                    $decision = $v['decision'] ?? '';
+                    $attendance = $v['attendance'] ?? '';
+                    if (!in_array($decision,['charge','half','no_charge','unpaid'],true) || !in_array($attendance,['present','absent','excused'],true)) {
+                        throw new DomainException('Выберите посещаемость и решение об оплате.');
+                    }
+                    $reason = $entry['status']==='confirmed' ? ($input['reason'] ?? '') : 'Проведение занятия';
+                    if ($row['charge_decision'] !== $decision || $row['charge_source'] !== 'manual') {
+                        $this->calendar->record($id,(int)$row['id'],'charge_decision',[
+                            'value'=>$decision,'previous'=>$row['charge_decision'],'reason'=>$reason],$teacher);
+                    }
+                    if (in_array($decision,['charge','half'],true)) {
+                        $debit = $this->db->table('finance_slots')->where('active_participant_id',$row['id'])->get()->getRowArray();
+                        if (!$debit || (int)$debit['amount_cents'] !== (int)$card['amount']) {
+                            throw new DomainException('Нет доступного занятия в пакете или сумма изменилась. Списание отменено.');
+                        }
+                    }
+                    $this->calendar->record($id,(int)$row['id'],'attendance',[
+                        'previous'=>$row['attendance'],'value'=>$attendance,'reason'=>$reason],$teacher);
+                }
+            });
+            return (string)$id;
+        }, true);
+    }
+
     public function confirm(int $id)
     {
         return $this->change((string) $id, 'Проведение подтверждено.',
@@ -363,11 +486,13 @@ class Calendar extends BaseController
         return view('calendar/' . $view, $data + ['pageTitle' => $pageTitle, 'zone' => $this->zone, 'now' => $this->now]);
     }
 
-    private function change(string $back, string $message, callable $action): ResponseInterface
+    private function change(string $back, string $message, callable $action, bool $preserveNestedInput = false): ResponseInterface
     {
         try {
             $destination = $action((int) session('user_id'));
-            return redirect()->to(site_url('teacher/calendar/' . ($destination ?? $back)))->with('success', $message);
+            $next = $destination ?? $back;
+            $url = str_starts_with($next, '?') ? site_url('teacher/calendar').$next : site_url('teacher/calendar/'.$next);
+            return redirect()->to($url)->with('success', $message);
         } catch (CalendarConfirmation $confirmation) {
             $input = $this->input();
             unset($input[csrf_token()], $input['vacation_token'], $input['accept_outside_hours']);
@@ -381,7 +506,7 @@ class Calendar extends BaseController
             $message = 'Не удалось сохранить изменение календаря.';
         }
         $redirect = redirect()->to(site_url('teacher/calendar/' . $back))->with('error', $message);
-        if (count($this->input()) === count($this->request->getPost())) {
+        if ($preserveNestedInput || count($this->input()) === count($this->request->getPost())) {
             $redirect->withInput();
         }
         return $redirect;

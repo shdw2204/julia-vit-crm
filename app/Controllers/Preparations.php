@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Ownership;
+use App\Libraries\Teaching;
 use App\Libraries\ListPage;
 use App\Libraries\Finance\FinanceStore;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -73,15 +74,37 @@ class Preparations extends BaseController
             ->where('direction_id',$directionId)->where('exam_year',$year)->where('status','active')->countAllResults();
         if($duplicate) return redirect()->back()->withInput()->with('error','У ученика уже есть активная подготовка по этому предмету, направлению и году.');
 
+        try {
         $id = FinanceStore::connect($db)->transaction(function () use ($db,$studentId,$subjectId,$directionId,$year): int {
             $db->table('preparations')->insert(['student_id'=>$studentId,'subject_id'=>$subjectId,'direction_id'=>$directionId,
                 'exam_year'=>$year,'format'=>$this->request->getPost('format'),'status'=>'active',
                 'started_at'=>$this->request->getPost('started_at')?:null,'created_by'=>(int)session('user_id')]);
             $id = (int) $db->insertID();
+            if ($this->request->getPost('minutes') !== null) {
+                (new Teaching($db,$this->teacher()))->configure($id,$this->request->getPost());
+            }
             $this->recordEvent('preparations','created',$id);
             return $id;
         });
+        } catch (\DomainException $e) {
+            return redirect()->to(site_url('teacher/preparations/create'))->withInput()->with('error',$e->getMessage());
+        }
         return redirect()->to(site_url('teacher/preparations/'.$id))->with('success','Подготовка создана.');
+    }
+
+    public function terms(int $id)
+    {
+        $this->owned($id);
+        $service = new Teaching(db_connect(),$this->teacher());
+        if ($this->request->getMethod() === 'POST') {
+            try {
+                $service->configure($id,$this->request->getPost());
+                return redirect()->to(site_url("teacher/preparations/$id"))->with('success','Условия сохранены.');
+            } catch (\DomainException $e) {
+                return redirect()->to(site_url("teacher/preparations/$id/terms"))->withInput()->with('error',$e->getMessage());
+            }
+        }
+        return view('preparations/edit_terms',['pageTitle'=>'Условия и расписание','values'=>$service->settings($id),'id'=>$id]);
     }
 
     public function show(int $id)
