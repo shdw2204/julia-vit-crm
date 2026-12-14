@@ -972,7 +972,9 @@ html:not([data-theme=dark]) .reference-shell { --bg:#f9f8ff; --subtle:#f6f5fa; }
     padding:3px; color:var(--muted);
 }
 @media(min-width:1450px) {
-    .reference-schedule-toolbar,.reference-schedule-toolbar .schedule-actions { height:46px; }
+    /* Keep the same single-row height, but do not cover the calendar controls
+       with the sticky grid header when the toolbar wraps in a narrower workspace. */
+    .reference-schedule-toolbar,.reference-schedule-toolbar .schedule-actions { min-height:46px; }
 }
 @media(min-width:1450px) {
     .reference-schedule-toolbar { margin-top:1px; }
