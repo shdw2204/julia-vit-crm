@@ -61,6 +61,18 @@ def daily(page, out):
     assert '18:15' in panel.locator('[data-dates]').inner_text()
     panel.locator('[name=outside]').check()
     panel.locator('[name=confirm_week]').check()
+    # Server rejection must preserve the proposed schedule and entered prices.
+    panel.locator('[name=unit_price]').fill('не цена')
+    panel.locator('[name=confirm_week]').check()
+    panel.get_by_role('button',name='Создать подготовку',exact=True).click()
+    panel.get_by_text('Укажите стоимость в рублях с точностью до копейки.').first.wait_for()
+    assert panel.locator('[name=unit_price]').input_value() == 'не цена'
+    assert panel.locator('[name=pack_price]').input_value() == '11000'
+    assert panel.locator('[name=time3]').input_value() == '17:00'
+    assert panel.locator('[name=day3]').is_checked()
+    panel.locator('[name=unit_price]').fill('1500')
+    assert not panel.locator('[name=confirm_week]').is_checked()
+    panel.locator('[name=confirm_week]').check()
     shot('02-week')
     panel.get_by_role('button',name='Создать подготовку',exact=True).click()
     page.wait_for_url(re.compile('/teacher/preparations/[0-9]+$'))
