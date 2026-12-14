@@ -103,6 +103,26 @@ def daily(page, out):
         cell.locator('summary',has_text=value).wait_for()
         assert page.url==plan and not panel.count()
     shot('06-saved')
+    other = page.context.new_page()
+    other.goto(plan)
+    stale = other.locator('[data-lesson-row]').first.locator('.sheet-comment')
+    stale.locator('summary').click()
+    stale.locator('textarea').fill('Черновик во второй вкладке')
+    live = rows.first.locator('.sheet-comment')
+    live.locator('summary').click()
+    live.locator('textarea').fill('Актуальный комментарий')
+    live.locator('[type=submit]').click()
+    live.locator('summary',has_text='Актуальный комментарий').wait_for()
+    stale.locator('[type=submit]').click()
+    stale.locator('[role=alert]').wait_for()
+    assert 'Обновите страницу.' in stale.locator('[role=alert]').inner_text()
+    assert stale.locator('textarea').input_value() == 'Черновик во второй вкладке'
+    other.close()
+    live.locator('summary').click()
+    live.locator('textarea').fill('Разобрать примеры')
+    live.locator('[type=submit]').click()
+    live.locator('summary',has_text='Разобрать примеры').wait_for()
+    print('OK: concurrent inline edits retain the rejected draft without overwriting newer text',flush=True)
     page.set_viewport_size(dict(width=390, height=844))
     topic_cell = rows.first.locator('.topic-cell')
     edit_topic = topic_cell.locator('textarea')
@@ -140,8 +160,32 @@ def daily(page, out):
         panel.wait_for(state='hidden')
         assert rows.locator('input[type=checkbox]').evaluate_all('xs=>xs.map(x=>x.value)')==ids
         assert '15:00' in rows.first.inner_text()
-    page.goto(root+'teacher/calendar?week=2036-03-03')
+    calendar = root+'teacher/calendar?view=week&week=2036-03-03'
+    page.goto(calendar)
+    for replay in range(2):
+        page.get_by_role('link', name='+ Занятие', exact=True).click()
+        panel.locator('[name=target]').select_option('preparation:'+prep)
+        panel.locator('[name=frequency]').select_option('fixed_week')
+        assert not panel.locator('[name=starts_at]').is_visible()
+        assert panel.locator('[name=time1]').input_value() == '15:00'
+        assert panel.locator('[name=lesson_price]').input_value() == '1600.00'
+        panel.locator('[name=time3]').fill('16:30')
+        assert '17:45' in panel.locator('[data-dates]').inner_text()
+        assert '4 зан.' in panel.locator('[data-dates]').inner_text()
+        panel.locator('[name=outside]').check()
+        panel.locator('[name=confirm_week]').check()
+        assert panel.count() == 1
+        if replay == 0:
+            shot('07-individual-inline-week')
+        panel.get_by_role('button',name='Сохранить',exact=True).click()
+        panel.wait_for(state='hidden')
+        assert page.url == calendar
+    page.goto(plan)
+    assert rows.locator('input[type=checkbox]').evaluate_all('xs=>xs.map(x=>x.value)') == ids
+    assert '16:30' in rows.nth(1).inner_text()
+    page.goto(calendar)
     shot('07-calendar')
+    print('OK: individual weekly scheduling directly in the calendar Drawer and idempotent plan links',flush=True)
     print('OK: terms, custom package, weekly preview, links, auto time, inline edits and repeated schedule',flush=True)
     page.goto(root+'teacher/preparations/11/terms')
     panel.locator('[name=minutes]').fill('65')
@@ -162,6 +206,59 @@ def daily(page, out):
     assert panel.locator('[name=ends_at]').input_value() == '2038-01-05T12:35'
     assert panel.locator('[name=lesson_price]').input_value() == ''
     shot('08-group-duration')
+    # A conflict on the second day must roll back the preceding change on the first day.
+    page.goto(root+'teacher/calendar/create?type=block')
+    panel.locator('[name=type]').select_option('personal')
+    panel.locator('[name=title]').fill('Личное блокирующее событие')
+    panel.locator('[name=starts_at]').fill('2038-01-05T13:15')
+    panel.locator('[name=ends_at]').fill('2038-01-05T14:15')
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    page.wait_for_url(re.compile('/teacher/calendar/[0-9]+$'))
+    group_calendar = root+'teacher/calendar?view=week&week=2038-01-04'
+    page.goto(group_calendar)
+    group_events = page.locator('.schedule-event.schedule-group.calendar-scheduled')
+    assert group_events.count() == 1
+    original_group_lesson = group_events.first.get_attribute('href')
+    page.set_viewport_size(dict(width=390, height=844))
+    page.get_by_role('link', name='+ Занятие', exact=True).click()
+    panel.locator('[name=target]').select_option('group:25')
+    panel.locator('[name=frequency]').select_option('fixed_week')
+    assert panel.locator('[data-shared-week]').is_visible()
+    assert panel.locator('[name=minutes]').input_value() == '65'
+    assert panel.locator('[name=time1]').input_value() == '11:30'
+    panel.locator('[name=week_until]').fill('2038-01-05')
+    panel.locator('[name=day2]').check()
+    panel.locator('[name=time1]').fill('12:00')
+    panel.locator('[name=time2]').fill('13:30')
+    panel.locator('[name=outside]').check()
+    panel.locator('[name=confirm_week]').check()
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    panel.get_by_text('Пересечение с событием',exact=False).first.wait_for()
+    assert panel.locator('[name=time1]').input_value() == '12:00'
+    assert panel.locator('[name=time2]').input_value() == '13:30'
+    audit = page.context.new_page()
+    audit.goto(group_calendar)
+    unchanged = audit.locator('.schedule-event.schedule-group.calendar-scheduled')
+    assert unchanged.count() == 1
+    assert unchanged.first.get_attribute('href') == original_group_lesson
+    assert unchanged.first.get_attribute('data-event-start') == '2038-01-04T11:30'
+    audit.close()
+    panel.locator('[name=time2]').fill('15:00')
+    assert not panel.locator('[name=confirm_week]').is_checked()
+    assert '16:05' in panel.locator('[data-dates]').inner_text()
+    panel.locator('[name=confirm_week]').check()
+    shot('08-group-inline-week-mobile')
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    panel.wait_for(state='hidden')
+    assert group_events.count() == 2
+    assert group_events.first.get_attribute('href') == original_group_lesson
+    assert group_events.first.get_attribute('data-event-start') == '2038-01-04T12:00'
+    assert group_events.nth(1).get_attribute('data-event-start') == '2038-01-05T15:00'
+    page.goto(root+'teacher/preparations/11/terms')
+    panel.locator('[name=apply_week]').check()
+    assert panel.locator('[name=time2]').input_value() == '15:00'
+    page.set_viewport_size(dict(width=1500, height=950))
+    print('OK: group weekly scheduling in the same Drawer, blocking-event rollback, retained input and shared terms view',flush=True)
     page.goto(root+'teacher/calendar/100')
     result.locator('[name="people[11][attendance]"]').select_option('present')
     result.locator('[name="people[12][attendance]"]').select_option('excused')
@@ -195,3 +292,46 @@ def daily(page, out):
     assert '50% от' in page.locator('#workspace').inner_text()
     shot('09-journal')
     print('OK: full, half, replay, unpaid and waiver on same purchased slot',flush=True)
+
+    def change_zone(zone):
+        page.goto(root+'profile/timezone')
+        page.get_by_role('button',name='Изменить часовой пояс',exact=True).click()
+        panel.locator('[name=timezone]').select_option(zone)
+        panel.get_by_role('button',name='Сохранить личную настройку').click()
+        panel.wait_for(state='hidden')
+        assert page.locator('form[action$="/profile/timezone"] select').input_value() == zone
+
+    change_zone('Europe/Berlin')
+    page.goto(root+'teacher/calendar/create')
+    panel.locator('[name=target]').select_option('preparation:'+prep)
+    panel.locator('[name=frequency]').select_option('fixed_week')
+    assert panel.locator('[data-week-zone]').inner_text() == 'Europe/Moscow'
+    assert panel.locator('[name=time3]').input_value() == '16:30'
+    # Use another real preparation to create a schedule in a zone with a clock change.
+    page.goto(create_url)
+    panel.locator('[name=student_id]').select_option('10')
+    panel.locator('[name=exam_year]').fill('2038')
+    panel.get_by_role('button',name='Создать подготовку',exact=True).click()
+    page.wait_for_url(re.compile('/teacher/preparations/[0-9]+$'))
+    dst_prep = page.url.split('/')[-1]
+    page.goto(root+'teacher/calendar/create')
+    panel.locator('[name=target]').select_option('preparation:'+dst_prep)
+    panel.locator('[name=frequency]').select_option('fixed_week')
+    panel.locator('[name=week_from]').fill('2038-03-28')
+    panel.locator('[name=week_until]').fill('2038-03-28')
+    panel.locator('[name=day7]').check()
+    panel.locator('[name=time7]').fill('02:30')
+    assert 'из-за перевода часов' in panel.locator('[data-dates]').inner_text()
+    assert panel.locator('[name=confirm_week]').is_disabled()
+    panel.locator('[name=time7]').fill('01:30')
+    assert '01:30 – 04:00' in panel.locator('[data-dates]').inner_text()
+    panel.locator('[name=outside]').check()
+    panel.locator('[name=confirm_week]').check()
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    page.wait_for_url(re.compile(r'/teacher/calendar/?\?view=week&week=2038-03-28$'))
+    event = page.locator('.calendar-item[data-event-start="2038-03-28T01:30"]')
+    assert event.count() == 1
+    assert event.get_attribute('data-event-minutes') == '90'
+    assert '04:00' in event.inner_text()
+    change_zone('Europe/Moscow')
+    print('OK: original schedule zone survives display-zone change; DST preview and elapsed calendar duration match',flush=True)

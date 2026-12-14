@@ -1,6 +1,7 @@
 <?php
 use App\Libraries\Teaching;
 $terms ??= [];
+$target ??= null;
 $settings ??= [];
 $timezone ??= \App\Libraries\UserTimeZone::forUser(db_connect(),(int) session('user_id'))->getName();
 $prior = static function (string $name, string $fallback = ''): string {
@@ -27,19 +28,6 @@ $packagePrice = $prior('pack_price', Teaching::rubles($terms['package_cents'] ??
 <?php else: ?>
 <label><input type="checkbox" name="apply_week" value="1" <?= $retrySchedule ? 'checked' : '' ?>> <?= $settings ? 'Изменить постоянное расписание' : 'Настроить постоянное расписание' ?></label>
 <?php if ($settings): ?><p><?= count($settings['days']) ?> раз в неделю · <?= esc($settings['from'].' — '.$settings['until'].' · '.$settings['zone']) ?></p><?php endif; ?>
-<div data-week <?= $retrySchedule ? '' : 'hidden' ?>>
-<p><?= esc($timezone) ?> · <output data-total></output></p>
-<?php if (str_starts_with($target ?? '', 'group:')): ?><p>Расписание общее для всей группы.</p><?php endif; ?>
-<div class="form-grid"><label>С<input name="week_from" type="date" value="<?= esc($prior('week_from', $settings['from'] ?? ''), 'attr') ?>"></label>
-<label>По<input name="week_until" type="date" value="<?= esc($prior('week_until', $settings['until'] ?? ''), 'attr') ?>"></label></div>
-<?php foreach ([1=>'Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'] as $i=>$day): ?>
-<div class="teaching-day"><label><input type="checkbox" name="day<?= $i ?>" value="1" <?= ($retrySchedule ? $prior('day'.$i) === '1' : isset($settings['days'][$i])) ? 'checked' : '' ?>> <?= $day ?></label>
-<input aria-label="<?= $day ?> · начало" type="time" name="time<?= $i ?>" value="<?= esc($prior('time'.$i, $settings['days'][$i] ?? ''), 'attr') ?>"><output>—</output></div>
-<?php endforeach; ?>
-<p>Предпросмотр будущих занятий</p>
-<div data-dates></div>
-<label><input type="checkbox" name="outside" value="1" <?= $prior('outside') === '1' ? 'checked' : '' ?>> Разрешить занятия за пределами рабочих часов</label>
-<label><input type="checkbox" name="confirm_week" value="1"> Подтверждаю даты и замену будущих занятий этого расписания. Лишние занятия будут отменены.</label>
-</div>
+<?= view('components/teaching_week', compact('timezone','settings','target','prior','retrySchedule')) ?>
 <?php endif; ?>
 </div>

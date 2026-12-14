@@ -86,9 +86,48 @@ final class Teaching
             }
         }
         $terms = $this->db->table('teaching_conditions')->where('preparation_id',$id)->get()->getRowArray() ?? [];
+        return ['terms'=>$terms] + $this->weekSettings($target);
+    }
+
+    private function weekSettings(string $target): array
+    {
         $week = $this->db->table('teaching_weeks')->where(['teacher_id'=>$this->teacher,'target'=>$target])->get()->getRowArray();
         $settings = json_decode($week['settings'] ?? '{}',true,512,JSON_THROW_ON_ERROR);
-        return compact('target','terms','settings') + ['weekRevision'=>(int)($week['revision'] ?? 0),'timezone'=>$this->zone->getName()];
+        return compact('target','settings') + ['weekRevision'=>(int)($week['revision'] ?? 0),
+            'timezone'=>$settings['zone'] ?? $this->zone->getName()];
+    }
+
+    /** Save only the calendar schedule. Group participants' financial terms are not changed. */
+    public function configureCalendarWeek(array $input): string
+    {
+        return $this->calendar->withScheduleWrite(function () use ($input): string {
+            $target = $input['target'] ?? '';
+            if (!preg_match('/^(preparation|group):([1-9][0-9]{0,17})$/D',$target,$match)) {
+                throw new DomainException('Выберите подготовку или группу.');
+            }
+            $owner = new Ownership($this->db);
+            $owner->teacher($this->teacher);
+            $id = (int)$match[2];
+            if ($match[1] === 'group') {
+                $owner->requireGroup($id,$this->teacher);
+                $available = $this->db->table('student_groups')->where('id',$id)
+                    ->whereIn('status',['forming','active'])->countAllResults();
+            } else {
+                $owner->requirePreparation($id,$this->teacher);
+                $available = $this->db->table('preparations p')->join('students s','s.id=p.student_id')
+                    ->where(['p.id'=>$id,'p.format'=>'individual','p.status'=>'active','s.status'=>'active'])->countAllResults();
+            }
+            if (!$available) throw new DomainException('Подготовка или группа недоступна для планирования.');
+            ['settings'=>$previous,'weekRevision'=>$revision] = $this->weekSettings($target);
+            if (LearningStore::number($input['week_revision'] ?? 0,0) !== $revision) {
+                throw new DomainException('Расписание уже изменено. Обновите страницу перед повтором.');
+            }
+            $minutes = LearningStore::number($input['minutes'] ?? 90,1,1440);
+            $title = LearningStore::text($input['title'] ?? '',150) ?: 'Занятие';
+            $comment = LearningStore::text($input['private_note'] ?? '',500);
+            $cost = $match[1] === 'group' ? null : self::cents($input['lesson_price'] ?? '');
+            return $this->saveWeek($target,$input,$previous,$revision,$minutes,$title,$comment,$cost);
+        });
     }
 
     public function configure(int $id, array $input): void
@@ -109,61 +148,97 @@ final class Teaching
             $this->save('teaching_conditions',['preparation_id'=>$id],['unit_cents'=>$unit,'package_count'=>$count,
                 'package_cents'=>$amount,'minutes'=>$minutes],(int)($old['revision'] ?? 0));
             if (empty($input['apply_week'])) return;
-            if ($target === '') throw new DomainException('Сначала включите ученика в группу.');
-            if (($input['confirm_week'] ?? '') !== '1') throw new DomainException('Подтвердите расписание после просмотра.');
-            $from = Schedule::date(LearningStore::text($input['week_from'] ?? '',10,true),$this->zone);
-            $until = Schedule::date(LearningStore::text($input['week_until'] ?? '',10,true),$this->zone);
-            if ($from > $until || $from->diff($until)->days > 730) throw new DomainException('Проверьте период расписания (до двух лет).');
-            $days = [];
-            for ($n=1;$n<=7;$n++) {
-                if (($input["day$n"] ?? '') === '1') $days[$n] = LearningStore::text($input["time$n"] ?? '',5,true);
-            }
-            $slots = [];
-            for ($day=$from;$day<=$until;$day=$day->modify('+1 day')) {
-                $time = $days[$day->format('N')] ?? null;
-                if (!$time) continue;
-                $start = Schedule::localDateTime($day->format('Y-m-d').'T'.$time,$this->zone);
-                if ($start <= $this->now) continue;
-                $end = $start->setTimestamp($start->getTimestamp()+60*$minutes);
-                $slots[Schedule::utc($start)] = ['starts_at'=>$start->format('Y-m-d\TH:i'),'ends_at'=>$end->format('Y-m-d\TH:i')];
-            }
-            if (!$slots || count($slots)>200) throw new DomainException('Выберите от 1 до 200 будущих занятий.');
-            $managed = [];
-            foreach ($previous['entries'] ?? [] as $timestamp=>$item) {
-                if ($timestamp <= Schedule::utc($this->now)) continue;
-                $e = $this->calendar->entry((int)$item['id'],$this->teacher);
-                if ($e['status'] !== 'scheduled' || $e['starts_at'] !== $timestamp || $e['ends_at'] !== $item['end']) {
-                    if (isset($slots[$timestamp])) unset($slots[$timestamp]);
-                    continue;
-                }
-                $managed[$timestamp] = $item;
-            }
-            $unused = array_values(array_diff_key($managed,$slots));
-            $entries = [];
-            $reason = 'Подтверждено новое расписание подготовки';
-            foreach ($slots as $timestamp=>$slot) {
-                $item = $managed[$timestamp] ?? array_shift($unused);
-                $args = $slot + ['type'=>'lesson','target'=>$target,'title'=>'Занятие','frequency'=>'once',
-                    'accept_outside_hours'=>$input['outside'] ?? '','reason'=>$reason];
-                $end = Schedule::utc(Schedule::localDateTime($slot['ends_at'],$this->zone));
-                if ($item) {
-                    $entryId = (int)$item['id'];
-                    if (!isset($managed[$timestamp]) || $item['end'] !== $end) {
-                        unset($args['title']);
-                        $this->calendar->reschedule($entryId,$args,$this->teacher);
-                    }
-                } else {
-                    $entryId = $this->calendar->create($args,$this->teacher);
-                }
-                $entries[$timestamp] = ['id'=>$entryId,'end'=>$end];
-            }
-            foreach ($unused as $item) $this->calendar->cancel((int)$item['id'],['reason'=>$reason],$this->teacher);
-            $data = ['from'=>$from->format('Y-m-d'),'until'=>$until->format('Y-m-d'),'zone'=>$this->zone->getName(),
-                'days'=>$days,'entries'=>$entries,'minutes'=>$minutes];
-            $this->save('teaching_weeks',['teacher_id'=>$this->teacher,'target'=>$target],
-                ['settings'=>json_encode($data,JSON_THROW_ON_ERROR)],$revision);
-            $this->link($target,$entries);
+            $this->saveWeek($target,$input,$previous,$revision,$minutes);
         });
+    }
+
+    private function saveWeek(string $target, array $input, array $previous, int $revision, int $minutes,
+        string $title = 'Занятие', string $comment = '', ?int $cost = null): string
+    {
+        if ($target === '') throw new DomainException('Сначала включите ученика в группу.');
+        if (($input['confirm_week'] ?? '') !== '1') throw new DomainException('Подтвердите расписание после просмотра.');
+        $zone = new DateTimeZone($previous['zone'] ?? $this->zone->getName());
+        $calendar = new CalendarService($this->db,$zone,$this->now,$this->teacher);
+        $from = Schedule::date(LearningStore::text($input['week_from'] ?? '',10,true),$zone);
+        $until = Schedule::date(LearningStore::text($input['week_until'] ?? '',10,true),$zone);
+        if ($from > $until || $from->diff($until)->days > 730) throw new DomainException('Проверьте период расписания (до двух лет).');
+        $days = [];
+        for ($n=1;$n<=7;$n++) {
+            if (($input["day$n"] ?? '') === '1') $days[$n] = LearningStore::text($input["time$n"] ?? '',5,true);
+        }
+        $slots = [];
+        for ($day=$from;$day<=$until;$day=$day->modify('+1 day')) {
+            $time = $days[$day->format('N')] ?? null;
+            if (!$time) continue;
+            $start = Schedule::localDateTime($day->format('Y-m-d').'T'.$time,$zone);
+            if ($start <= $this->now) continue;
+            $end = $start->setTimestamp($start->getTimestamp()+60*$minutes);
+            $slots[Schedule::utc($start)] = ['starts_at'=>$start->format('Y-m-d\TH:i'),'ends_at'=>$end->format('Y-m-d\TH:i')];
+        }
+        if (!$slots || count($slots)>200) throw new DomainException('Выберите от 1 до 200 будущих занятий.');
+        $managed = $exceptions = [];
+        foreach ($previous['entries'] ?? [] as $timestamp=>$item) {
+            if ($timestamp <= Schedule::utc($this->now)) continue;
+            $e = $calendar->entry((int)$item['id'],$this->teacher);
+            if ($e['status'] !== 'scheduled' || $e['starts_at'] !== $timestamp || $e['ends_at'] !== $item['end']) {
+                if (isset($slots[$timestamp])) {
+                    unset($slots[$timestamp]);
+                    $exceptions[$timestamp] = $item;
+                }
+                continue;
+            }
+            $managed[$timestamp] = $item;
+        }
+        // The schedule lock covers the entire replacement. Verify the proposed slots
+        // against each other; the calendar checks them against everything outside this batch.
+        $lastEnd = '';
+        foreach ($slots as $timestamp=>$slot) {
+            if ($timestamp < $lastEnd) throw new DomainException('Занятия нового расписания пересекаются.');
+            $lastEnd = Schedule::utc(Schedule::localDateTime($slot['ends_at'],$zone));
+        }
+        $replacing = array_map('intval',array_column($managed,'id'));
+        $unused = array_values(array_diff_key($managed,$slots));
+        $entries = $created = [];
+        $reason = 'Подтверждено новое расписание подготовки';
+        foreach ($slots as $timestamp=>$slot) {
+            $item = $managed[$timestamp] ?? array_shift($unused);
+            $args = $slot + ['type'=>'lesson','target'=>$target,'title'=>$title,'frequency'=>'once',
+                'accept_outside_hours'=>$input['outside'] ?? '','reason'=>$reason];
+            $end = Schedule::utc(Schedule::localDateTime($slot['ends_at'],$zone));
+            if ($item) {
+                $entryId = (int)$item['id'];
+                if (!isset($managed[$timestamp]) || $item['end'] !== $end) {
+                    unset($args['title']);
+                    $calendar->reschedule($entryId,$args,$this->teacher,$replacing);
+                }
+            } else {
+                $entryId = $calendar->create($args,$this->teacher,$replacing);
+                $created[] = $entryId;
+            }
+            $entries[$timestamp] = ['id'=>$entryId,'end'=>$end];
+        }
+        foreach ($unused as $item) $calendar->cancel((int)$item['id'],['reason'=>$reason],$this->teacher);
+        $data = ['from'=>$from->format('Y-m-d'),'until'=>$until->format('Y-m-d'),'zone'=>$zone->getName(),
+            'days'=>$days,'entries'=>$entries + $exceptions,'minutes'=>$minutes];
+        $this->save('teaching_weeks',['teacher_id'=>$this->teacher,'target'=>$target],
+            ['settings'=>json_encode($data,JSON_THROW_ON_ERROR)],$revision);
+        $this->link($target,$entries);
+        if ($comment !== '' || $cost !== null) {
+            foreach ($created as $id) {
+                $entry = $calendar->entry($id,$this->teacher);
+                foreach ($calendar->roster($entry,$entry['starts_at']) as $person) {
+                    $prep = (int)$person['preparation_id'];
+                    $key = 'lesson:'.$id;
+                    $note = $this->note($prep,$key);
+                    $this->annotate($prep,$key,[
+                        'private_note'=>$note['private_note'] !== '' ? $note['private_note'] : $comment,
+                        'unit_cents'=>$cost],(int)$note['revision']);
+                }
+            }
+        }
+        // Open the calendar on the first affected week, not necessarily today's.
+        return isset($entries[array_key_first($entries)])
+            ? Schedule::fromUtc(array_key_first($entries),$this->zone)->format('Y-m-d') : $from->format('Y-m-d');
     }
 
     public function link(string $target, array $entries): void

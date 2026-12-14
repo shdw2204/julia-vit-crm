@@ -291,8 +291,13 @@ sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,activ
         (1,5,'09:00','19:00',1,'Europe/Moscow');" "$db_name" >> "$raw" 2>&1
 mysql_admin "$db_name" < tests/http/reference_fixture.sql >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 Pillow==11.3.0 >> "$raw" 2>&1
+# Changes of teaching prices and weekly schedules must not rewrite purchased package terms.
+package_terms='SELECT id,preparation_id,lesson_count,price_cents,validity_days,purchased_at FROM finance_packages ORDER BY id'
+purchased_before=$(sql "$package_terms" -BN "$db_name")
 PYTHONPATH="$scratch/visual" CRM_AUDIT_HTTP_URL="http://127.0.0.1:$port/" CRM_AUDIT_HTTP_DIR="$scratch/http" \
     python3 tests/http/gallery.py "$report/gallery" >> "$raw" 2>&1
+[[ "$(sql "$package_terms" -BN "$db_name")" == "$purchased_before" ]]
+echo 'OK: purchased package terms are unchanged after editing teaching prices and schedules.' >> "$raw"
 app spark crm:finance-check
 [[ "$(sql "SELECT COUNT(*) FROM finance_ledger l JOIN finance_ledger r ON r.reverses_id=l.id
     WHERE l.entry_id=100 AND l.kind='debit' AND l.details->>'$.rate'='50'

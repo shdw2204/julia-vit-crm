@@ -121,7 +121,7 @@ class Calendar extends BaseController
     public function create(): string
     {
         $type = $this->request->getGet('type') === 'block' ? 'block' : 'lesson';
-        $individuals = $groups = [];
+        $individuals = $groups = $weeks = [];
         if ($type === 'lesson') {
             $individuals = $this->db->table('preparations p')
                 ->select('p.id, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction,tc.minutes,tc.unit_cents')
@@ -133,18 +133,20 @@ class Calendar extends BaseController
                 ->select('g.id, g.name, g.exam_year, sub.name AS subject, d.name AS direction')
                 ->join('subjects sub', 'sub.id = g.subject_id')->join('directions d', 'd.id = g.direction_id')
                 ->where(Ownership::group('g', $this->teacher()), null, false)->whereIn('g.status', ['forming', 'active'])->orderBy('g.name')->get()->getResultArray();
-            $weeks = $this->db->table('teaching_weeks')->select('target, settings')
-                ->where('teacher_id', $this->teacher())->like('target', 'group:', 'after')->get()->getResultArray();
-            $weeks = array_column($weeks, 'settings', 'target');
-            foreach ($groups as &$group) {
-                $week = json_decode($weeks['group:'.$group['id']] ?? '{}', true, 512, JSON_THROW_ON_ERROR);
-                $group['minutes'] = $week['minutes'] ?? 90;
+            $targets = [...array_map(fn($p) => 'preparation:'.$p['id'], $individuals),
+                ...array_map(fn($g) => 'group:'.$g['id'], $groups)];
+            foreach (array_chunk($targets, 500) as $chunk) {
+                foreach ($this->db->table('teaching_weeks')->select('target, settings, revision')
+                    ->where('teacher_id', $this->teacher())->whereIn('target', $chunk)->get()->getResultArray() as $row) {
+                    $settings = json_decode($row['settings'], true, 512, JSON_THROW_ON_ERROR);
+                    unset($settings['entries']);
+                    $weeks[$row['target']] = $settings + ['revision' => (int)$row['revision']];
+                }
             }
-            unset($group);
         }
 
         return $this->render('create', $type === 'lesson' ? 'Новое занятие' : 'Новое событие',
-            compact('type', 'individuals', 'groups') + ['prefill' => $this->editorTimes()]);
+            compact('type', 'individuals', 'groups', 'weeks') + ['prefill' => $this->editorTimes()]);
     }
 
     private function editorTimes(): array
@@ -162,6 +164,17 @@ class Calendar extends BaseController
     public function store()
     {
         $input = $this->input();
+        if (($input['type'] ?? '') === 'lesson' && ($input['frequency'] ?? '') === 'fixed_week') {
+            return $this->change('create', 'Расписание сохранено.', function (int $actor) use ($input): string {
+                try {
+                    $date = (new Teaching($this->db,$actor))->configureCalendarWeek($input);
+                } catch (CalendarConfirmation $warning) {
+                    // Weekly forms already have a checkbox for hours; keep the error in the original drawer.
+                    throw new DomainException($warning->getMessage().' Отметьте разрешение на занятия вне рабочих часов.');
+                }
+                return '?view=week&week='.$date;
+            });
+        }
         $back = 'create' . (($input['type'] ?? '') === 'lesson' ? '' : '?type=block');
         return $this->change($back, 'Сохранено.', function (int $actor) use ($input): string {
             $id = $this->calendar->withScheduleWrite(function () use ($input,$actor) {
