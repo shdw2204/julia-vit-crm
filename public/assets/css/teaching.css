@@ -11,3 +11,6 @@
 [data-lesson-sheet] .topic-cell summary { cursor:pointer; min-height:26px; padding:4px; list-style:none }
 [data-lesson-sheet] .topic-cell textarea { width:100%; min-width:0 }
 [data-lesson-sheet] .topic-cell button { padding-inline:5px }
+/* Closed inline editors must not produce layout boxes in the scrollable lesson table. */
+[data-lesson-sheet] .topic-cell:not([open]) > form { display:none }
+[data-lesson-sheet] .topic-cell button { max-width:100%; overflow-wrap:anywhere; white-space:normal }
