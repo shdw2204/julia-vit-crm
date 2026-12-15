@@ -200,6 +200,7 @@ SQL, [$teacher, $teacher])->getResultArray();
 
     private function topicChoices(int $teacher): array
     {
+        if (!$this->db->tableExists('learning_assignments')) return [];
         $plans = new \App\Libraries\Learning\LearningAssignments(new \App\Libraries\Learning\LearningStore($this->db));
         $choices = $seen = [];
         foreach ($plans->list($teacher,true,[],1000,0) as $a) {

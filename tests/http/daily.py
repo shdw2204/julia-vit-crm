@@ -4,7 +4,7 @@ import re
 from homework import root
 
 
-def daily(page, out):
+def daily(page, out, teacher_result_path):
     assert re.fullmatch(r'http://127\.0\.0\.1:\d+/', root)
     page.set_viewport_size(dict(width=1500,height=950))
     page.set_default_timeout(10000)
@@ -342,7 +342,7 @@ def daily(page, out):
     change_zone('Europe/Moscow')
     print('OK: original schedule zone survives display-zone change; DST preview and elapsed calendar duration match',flush=True)
 
-    page.goto(root+'settings/profile')
+    page.goto(root+'settings')
     page.get_by_role('button',name='Редактировать настройки').click()
     panel.locator('[name=profile_name]').fill('Тестовый преподаватель')
     panel.locator('[name=display_name]').fill('Учитель')
@@ -356,7 +356,7 @@ def daily(page, out):
     assert 'Тестовый преподаватель' in page.locator('.settings-summary').inner_text()
     shot('29-profile-saved')
 
-    for selector in ['.brand-mark','.brand-mark']:
+    for selector in ['.brand-mark','.profile-link .avatar']:
         avatar = page.locator(selector).screenshot(type='png')
         page.get_by_role('button',name='Редактировать настройки').click()
         panel.locator('[name=avatar]').set_input_files(dict(name='avatar.png',mimeType='image/png',buffer=avatar))
@@ -387,10 +387,18 @@ def daily(page, out):
         page.reload()
         assert rows.count()==1 and rows.locator('input[type=checkbox]').input_value()==lesson_id
         assert rows.get_attribute('data-status')==status and clock in rows.inner_text()
+        if clock != '10:00':
+            assert 'Контрольный комментарий PR29' in rows.inner_text()
         shot('29-group-'+status+'-'+clock.replace(':',''))
         page.goto(plan)
         assert not rows.locator(f'input[value="{lesson_id}"][type=checkbox]').count()
     check_link('10:00','scheduled')
+    cell = rows.first.locator('.sheet-comment')
+    page.goto(practice)
+    cell.locator('summary').click()
+    cell.locator('textarea').fill('Контрольный комментарий PR29')
+    cell.locator('[type=submit]').click()
+    cell.locator('summary',has_text='Контрольный комментарий PR29').wait_for()
     for hour in [11,12]:
         page.goto(lesson_url)
         page.get_by_role('button',name='Перенести событие',exact=True).click()
@@ -400,6 +408,39 @@ def daily(page, out):
         panel.get_by_role('button',name='Сохранить изменение',exact=True).click()
         panel.wait_for(state='hidden')
         check_link(f'{hour}:00','scheduled')
+    page.goto(practice+'/structure')
+    panel.locator('[name=title]').fill('Растворы и смеси')
+    panel.get_by_role('button',name='Добавить',exact=True).click()
+    panel.wait_for(state='hidden')
+    page.goto(root+'teacher/homework?status=draft')
+    page.get_by_role('link',name='Создать задание').click()
+    panel.locator('input[name=title]').fill('Концентрация раствора PR29')
+    panel.locator('textarea[name=description]').fill('Определить концентрацию раствора')
+    panel.locator('input[name=due]').fill('2037-01-01T12:00')
+    group_id = target.split(':')[1]
+    panel.locator(f'input[name="groups[]"][value="{group_id}"]').check()
+    topic = panel.locator('[name=plan_topic] option',has_text='Растворы и смеси').first
+    panel.locator('[name=plan_topic]').select_option(topic.get_attribute('value'))
+    assert panel.locator('[name=lesson_id] option[data-owner]:enabled').count()==1
+    panel.locator('[name=lesson_id]').select_option(lesson_id)
+    shot('29-homework-topic')
+    panel.locator('button[name=action][value=save]').click()
+    page.get_by_role('link',name='Концентрация раствора PR29').click()
+    assert 'Растворы и смеси' in page.locator('#workspace').inner_text()
+    shot('29-homework-draft')
+    with page.expect_navigation():
+        page.locator('button[value=publish_saved]').click()
+    assert_ok()
+    page.reload()
+    assert not page.locator('button[value=publish_saved]').count()
+    assert 'Растворы и смеси' in page.locator('#workspace').inner_text()
+    shot('29-homework-published')
+    print('OK: group topic persisted and saved draft published directly',flush=True)
+    page.goto(root+teacher_result_path+'/edit')
+    panel.locator('[name=score]').fill('21')
+    panel.locator('[name=reason]').fill('Перепроверка задания PR29')
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    panel.wait_for(state='hidden')
     page.goto(lesson_url)
     page.get_by_role('button',name='Отменить событие',exact=True).click()
     panel.locator('[name=reason]').fill('Завершение проверки')
@@ -407,3 +448,44 @@ def daily(page, out):
     panel.wait_for(state='hidden')
     check_link('12:00','cancelled')
     print('OK: one group plan row, repeated moves, reload and cancellation',flush=True)
+
+    page.goto(root+'settings/audit')
+    page.locator('details.filter-drawer summary').click()
+    page.locator('select[name=category]').select_option('progress')
+    page.locator('select[name=action]').select_option('assessment_changed')
+    with page.expect_navigation():
+        page.locator('details.filter-drawer button').click()
+    event = page.locator('details.activity').first
+    event.locator('summary').first.click()
+    assert 'Оценка' in event.inner_text() and 'Подготовка' in event.inner_text()
+    assert all(v in event.inner_text() for v in ['20','21','Перепроверка задания PR29','Анна'])
+    shot('29-grade')
+    page.goto(root+'settings/storage')
+    page.get_by_role('link',name='История файла').first.click()
+    assert 'settings/audit?' in page.url
+    shot('29-file-events')
+    from homework import login
+    from urllib.request import HTTPCookieProcessor
+    again = login('teacher@example.test',True)
+    jar = next(h.cookiejar for h in again.handlers if isinstance(h,HTTPCookieProcessor))
+    second = page.context.browser.new_context()
+    second.add_cookies([dict(name=c.name,value=c.value,url=root) for c in jar])
+    fresh = second.new_page()
+    fresh.goto(root+'settings/profile')
+    assert 'Тестовый преподаватель' in fresh.locator('.settings-summary').inner_text()
+    assert fresh.locator('.profile-link img').count()==1
+    page.goto(root+'settings/account')
+    assert 'Текущий сеанс' in page.locator('#workspace').inner_text()
+    shot('29-sessions')
+    with page.expect_navigation():
+        page.get_by_role('button',name='Завершить сеанс',exact=True).first.click()
+    fresh.reload()
+    assert '/auth/login' in fresh.url
+    second.close()
+    page.locator('.settings-nav a[href$="/profile/timezone"]').click()
+    assert page.locator('.settings-nav').count()==1
+    page.get_by_role('button',name='Изменить часовой пояс',exact=True).click()
+    panel.locator('[data-zone-search]').fill('Волгоград')
+    assert panel.locator('option:not([hidden])').first.get_attribute('value')=='Europe/Volgograd'
+    shot('29-zone-search')
+    print('OK: teacher audit, file history, current session, timezone navigation and search',flush=True)

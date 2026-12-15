@@ -1,4 +1,4 @@
-<form method="get" class="form-grid" style="align-items:end">
+<form method="get" class="form-grid file-filters" style="align-items:end">
     <label>Имя файла <input name="q" value="<?= esc($files['q'],'attr') ?>"></label>
     <label>Тип <select name="source"><option value="">Все</option><option value="homework" <?= $files['source']==='homework' ? 'selected' : '' ?>>Домашние задания</option><option value="learning" <?= $files['source']==='learning' ? 'selected' : '' ?>>Учебные планы</option></select></label>
     <button class="button secondary">Найти</button>

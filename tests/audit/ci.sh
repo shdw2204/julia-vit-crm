@@ -323,6 +323,8 @@ mv "$undated" "$scratch/034.php"
 mv "$generation_migration" "$scratch/033.php"
 mv "$plan_rows_migration" "$scratch/032.php"
 homework_migration=app/Database/Migrations/2026-01-01-000020_CreateHomework.php
+links_migration=app/Database/Migrations/2026-01-01-000037_TeacherLinks.php
+mv "$links_migration" "$scratch/037.php"
 mv "$homework_migration" "$scratch/020.php"
 progress_migration=app/Database/Migrations/2026-01-01-000021_CreateProgress.php
 mv "$progress_migration" "$scratch/021.php"
@@ -356,6 +358,7 @@ migrate
 [[ "$(sql "SELECT CONCAT(grade,':',feedback,':',answer) FROM homework_attempts WHERE id=1 AND grade_scale IS NULL AND grade_max IS NULL" -BN "$db_name")" == "$grade_before" ]]
 echo 'OK: migration 021 preserves reviewed homework from schema 020 without inventing a scale.' >> "$raw"
 # This historical smoke sequence uses current application code for intermediate schemas.
+mv "$scratch/037.php" "$links_migration"
 mv "$scratch/031.php" "$link_migration"
 mv "$scratch/024.php" "$ownership_migration"
 migrate

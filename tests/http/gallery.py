@@ -61,6 +61,7 @@ _, created = post(teacher, 'teacher/progress/create', form, {
 })
 result = created['Location'].removeprefix(root)
 assert re.fullmatch(r'teacher/progress/result/\d+', result), result
+teacher_result_path = result
 routes[3][2].append(result.replace('teacher/', 'student/', 1))
 # Append only, keeping baseline screenshot numbers stable.
 extra = routes[1][2]
@@ -584,7 +585,7 @@ with sync_playwright() as pw:
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
                     'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2030-01-07T08:00"]',
-                    'lesson':'.schedule-event[aria-label="Контрольный слот 0"]'
+                    'lesson':'.schedule-event[aria-label$=" · Контрольный слот 0"]'
                 }),
                 ('plan', teacher_plan, 1919, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'selectors':'.reference-plan-selectors',
@@ -621,10 +622,10 @@ with sync_playwright() as pw:
             page.screenshot(path=out / 'reference-plan-preview.png', animations='disabled')
             preview.get_by_role('button', name='Подтвердить', exact=True).click()
             page.locator('[data-lesson-row] .sheet-topic', has_text='Audit linked topic · 30 мин').wait_for()
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
             plan_html = request(teacher, teacher_plan)[0]
             post(teacher, teacher_plan+'/generate/apply', plan_html, {'preview_ticket':ticket})
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
 
             form_url = teacher_plan + '/generate'
             edit_form = request(teacher, form_url)[0]
@@ -640,7 +641,7 @@ with sync_playwright() as pw:
             page.goto(root + teacher_plan)
             page.locator('[data-lesson-row] .sheet-topic',has_text='45 мин').wait_for()
             page.screenshot(path=out / 'direct-08-calendar.png',animations='disabled')
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
             export, headers = request(teacher, teacher_plan + '/export')
             assert headers['Content-Type'].startswith('text/csv')
             assert 'Дата;Время;Тип;Раздел;Тема;Комментарий;Статус' in export
@@ -649,7 +650,12 @@ with sync_playwright() as pw:
             request(learner, form_url, 302)
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
             from daily import daily
-            daily(page,out)
+            try:
+                daily(page,out,teacher_result_path)
+            except Exception:
+                print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)
+                page.screenshot(path=out/'teacher-29-error.png')
+                raise
 
 
 

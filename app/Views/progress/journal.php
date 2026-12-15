@@ -32,7 +32,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
         <label>Подготовка <select name="preparation"><option value="">Все</option>
             <?php foreach ($options['preparations'] as $row): ?>
                 <option value="<?= (int) $row['id'] ?>" <?= $filters['preparation'] === (int) $row['id'] ? 'selected' : '' ?>>
-                    <?= esc($row['subject'] . ' · ' . $row['full_name']) ?> · №<?= (int) $row['id'] ?>
+                    <?= esc(implode(' · ',[$row['full_name'],$row['subject'],$row['direction'],$row['exam_year'],$row['format']==='group'?'Группа':'Индивидуально'])) ?>
                 </option>
             <?php endforeach; ?>
         </select></label>

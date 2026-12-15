@@ -44,9 +44,12 @@ $timestampFormat = $displayFormat['date_format'].' '.$displayFormat['time_format
 <?php if ($audit['rows'] === []): ?><p>Записей нет.</p><?php endif; ?>
 <?php foreach ($audit['rows'] as $row): ?>
     <details class="activity"><summary><?= esc($display->time($row['at'])) ?> · <?= esc($labels[$row['category']] ?? 'Система') ?> · <?= esc($actions[$row['category'].'.'.$row['action']] ?? $labels[$row['action']] ?? 'Операция') ?></summary>
-        <p>Запись <?= (int) $row['id'] ?> · объект <?= esc((string) $row['object_id']) ?> · инициатор <?= esc((string) ($row['actor_id'] ?? 'система')) ?></p>
+        <p><?= esc($row['actor_id'] === null ? 'Система' : ((int)$row['actor_id']===(int)session('user_id')?'Вы':'Пользователь')) ?></p>
         <?php if ($row['before_state'] !== null): ?><p>Было · <?= esc($details($row['before_state'])) ?></p><?php endif; ?>
         <?php if ($row['after_state'] !== null): ?><p>Стало · <?= esc($details($row['after_state'])) ?></p><?php endif; ?>
+        <details><summary>Технические сведения</summary>
+            <p>Запись <?= (int)$row['id'] ?> · объект <?= (int)$row['object_id'] ?> · инициатор <?= (int)$row['actor_id'] ?> · <?= esc($row['category'].'.'.$row['action']) ?> · <?= esc($row['at']) ?> UTC</p>
+        </details>
     </details>
 <?php endforeach; ?>
 <?php foreach ([$audit['page']>1 ? $audit['page']-1 : 0,$audit['more'] && $audit['page']<250 ? $audit['page']+1 : 0] as $page): ?>

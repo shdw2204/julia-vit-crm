@@ -187,7 +187,7 @@ SQL;
     public function options(int $user, bool $teacher): array
     {
         $scope = $teacher ? Ownership::preparation('p',$user) : 's.user_id=' . $user;
-        $preps = $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
+        $preps = $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject,d.name AS direction,p.exam_year,p.format')->join('directions d','d.id=p.direction_id')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
             ->where($scope,null,false)->orderBy('s.full_name')->orderBy('sub.name')->get()->getResultArray();
         $groups = $this->db->table('group_memberships m')->distinct()->select('g.id,g.name')

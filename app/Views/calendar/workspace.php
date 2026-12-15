@@ -66,6 +66,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
     $kind = $entry['type'] === 'lesson' ? ($entry['group_id'] ? 'group' : 'individual') : 'block';
     $editable = ($timed || $monthDrag) && $entry['type'] === 'lesson' && $entry['series_id'] === null
         && $entry['status'] === 'scheduled';
+    $caption = $timed && isset($entry['caption']) ? $entry['caption'] : $entry['title'];
     $label = $start->format($settings['time_format']) . '–' . $end->format($settings['time_format']);
     ?>
     <a data-drawer-link aria-label="<?= esc($entry['title'],'attr') ?>" title="<?= esc($entry['title'],'attr') ?>" class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
@@ -76,7 +77,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
         <?php if ($timed && ($entry['student_name'] || $entry['group_name'])): ?><span class="schedule-recipient"><?= esc($entry['student_name'] ?? $entry['group_name']) ?></span><?php endif; ?>
-        <strong><?= esc($entry['title']) ?></strong>
+        <?php if ($caption !== ''): ?><strong><?= esc($caption) ?></strong><?php endif; ?>
         <small><?= $entry['all_day'] ? 'Весь день' : esc($label) ?></small>
         <?php if ($editable && $timed): ?><span class="schedule-resize" draggable="true" data-event-resize title="Изменить окончание"></span><?php endif; ?>
         <?php if ($entry['status'] !== 'scheduled'): ?><small><?= esc(CalendarService::STATUSES[$entry['status']]) ?></small><?php endif; ?>

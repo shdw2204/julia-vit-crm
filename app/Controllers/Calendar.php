@@ -106,6 +106,7 @@ class Calendar extends BaseController
             $name = $event['group_name'] ?? $event['student_name'] ?? '';
             $topic = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? '';
             $custom = trim($event['title']);
+            $event['caption'] = implode(' · ',array_unique(array_filter([$custom==='Занятие' || $custom===$name ? '' : $custom,$topic], 'strlen')));
             $parts = array_filter([$name, $custom === 'Занятие' ? '' : $custom, $topic], 'strlen');
             if ($parts) $event['title'] = implode(' · ',array_unique($parts));
         }
