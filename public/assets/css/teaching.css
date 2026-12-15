@@ -3,7 +3,7 @@
 [data-legacy-repeat]:not([hidden]) { display:contents }
 [data-teaching] { display:grid; gap:12px; min-width:0 }
 [data-teaching] [data-week]:not([hidden]) { display:grid; gap:10px; min-width:0 }
-[data-teaching] .teaching-day { display:grid; grid-template-columns:minmax(0,1fr) minmax(88px,30%) 48px; align-items:center; gap:5px }
+[data-teaching] .teaching-day { display:grid; grid-template-columns:minmax(0,1fr) minmax(82px,30%) 78px; align-items:center; gap:5px }
 [data-teaching] input[type=checkbox] { width:auto; min-height:0 }
 [data-teaching] label:has(input[type=checkbox]) { display:flex; flex-direction:row; align-items:center; gap:6px; flex-wrap:wrap }
 [data-teaching] [data-dates] { overflow:auto; max-height:155px; white-space:pre-line }
@@ -17,3 +17,7 @@
 /* Closed inline editors must not produce layout boxes in the scrollable lesson table. */
 [data-lesson-sheet] .topic-cell:not([open]) > form { display:none }
 [data-lesson-sheet] .topic-cell button { max-width:100%; overflow-wrap:anywhere; white-space:normal }
+
+[data-teaching] [data-week] .week-confirm {display:flex;justify-content:flex-start;align-items:center;flex-wrap:nowrap;gap:8px}
+[data-teaching] .week-confirm input {flex:0 0 auto;margin:0}
+[data-teaching] .teaching-day span {font-size:12px}

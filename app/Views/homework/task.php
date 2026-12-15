@@ -17,6 +17,7 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?php foreach (['success', 'error'] as $kind): ?>
         <?php if ($flash = session()->getFlashdata($kind)): ?><p role="status"><?= esc($flash) ?></p><?php endif; ?>
     <?php endforeach; ?>
+    <?php if ($linked = json_decode($task['plan_topic'] ?? 'null',true)): ?><p><?= esc($linked['label']) ?></p><?php endif; ?>
     <?php if ($task['status']==='draft'): ?>
         <form method="post" action="<?= site_url("$url/edit") ?>">
             <?= csrf_field() ?>

@@ -12,6 +12,9 @@ $back = 'payment/' . $id;
 <?= $this->section('content') ?>
 <?= $this->include('finance/navigation') ?>
 <section class="panel finance-panel">
+<?php if ($info = $payment['receipt'] ?? null): ?>
+<p>Количество занятий · <?= (int)$info['quantity'] ?> · <?= esc($info['comment']) ?></p>
+<?php endif; ?>
     <h2><?= str_starts_with($payment['reference'] ?? '', 'RK-TEST:') ? 'Тестовая оплата Robokassa' : 'Robokassa' ?> · <?= esc($payment['received_on']) ?></h2>
     <p><?= esc($student['full_name'] ?? 'Ученик при поступлении не указан') ?></p>
     <?php if ($payment['reference'] !== null): ?><p>Номер платежа <?= esc($payment['reference']) ?></p><?php endif; ?>

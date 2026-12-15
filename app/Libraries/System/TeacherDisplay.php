@@ -21,6 +21,29 @@ final class TeacherDisplay
         return $utc ? (new \DateTimeImmutable($utc,new \DateTimeZone('UTC')))->setTimezone($this->zone)->format($this->pattern) : '—';
     }
 
+    public static function device(?string $ua): string
+    {
+        if (!$ua) return 'Устройство неизвестно';
+        $browser = match(true) {
+            (bool)preg_match('~Edg(e|A|iOS)?/~i',$ua) => 'Edge',
+            str_contains($ua,'SamsungBrowser/') => 'Samsung Internet',
+            str_contains($ua,'YaBrowser/') => 'Яндекс Браузер',
+            str_contains($ua,'OPR/') => 'Opera',
+            (bool)preg_match('~Firefox|FxiOS~i',$ua) => 'Firefox',
+            (bool)preg_match('~Chrome|CriOS~i',$ua) => 'Chrome',
+            str_contains($ua,'Safari/') => 'Safari',
+            default => 'Браузер неизвестен',
+        };
+        $os = match(true) {
+            str_contains($ua,'Android')=>'Android',str_contains($ua,'Windows')=>'Windows',
+            (bool)preg_match('/iPhone|iPad|iPod/',$ua)=>'iOS',str_contains($ua,'Mac OS')=>'macOS',
+            str_contains($ua,'Linux')=>'Linux',default=>'ОС неизвестна',
+        };
+        $kind = preg_match('/iPad|Tablet|Android(?!.*Mobile)/i',$ua) ? 'Планшет'
+            : (preg_match('/Mobile|iPhone/i',$ua) ? 'Телефон' : ($os==='ОС неизвестна'?'Тип неизвестен':'Компьютер'));
+        return implode(' · ',[$browser,$os,$kind]);
+    }
+
     public static function size(int $bytes): string
     {
         if ($bytes < 1024) return $bytes.' Б';

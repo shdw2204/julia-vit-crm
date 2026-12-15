@@ -40,7 +40,7 @@
         }
         box.querySelector('[data-total]').textContent = Object.keys(days).length+' зан. в неделю';
         for (const k of ['week_from','week_until','confirm_week']) get(k).required = !week.hidden;
-        const dates = [];
+        const dates = [], proposed = new Set();
         const format = new Intl.DateTimeFormat('sv-SE',{
             timeZone:box.dataset.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',
         });
@@ -76,11 +76,14 @@
                     dates.push(dateLabel+' · '+time+' · Выберите другое время из-за перевода часов');
                     continue;
                 }
+                proposed.add(start);
                 count++;
                 dates.push(dateLabel+' · '+time+' – '+end.slice(11)+(end.slice(0,10)!==date ? ' +1' : ''));
             }
         }
         if (count > 200) dates.unshift('Сократите период: не более 200 будущих занятий.');
+        const old = JSON.parse(week.dataset.existing || '[]').map(x=>Date.parse(x.replace(' ','T')+'Z'));
+        week.querySelector('[data-warning]').hidden = !old.some(t=>t>now && (!proposed.has(t) || duration!==Number(week.dataset.duration)));
         get('confirm_week').disabled = invalid || count === 0 || count > 200 || invalidPeriod;
         box.querySelector('[data-dates]').textContent = [count+' зан.',...dates].join('\n');
     }
@@ -92,6 +95,8 @@
         const box = form.querySelector('[data-teaching]');
         const week = box.querySelector('[data-week]');
         const settings = JSON.parse(option.dataset.schedule || '{}');
+        week.dataset.existing = JSON.stringify(settings.existing || []);
+        week.dataset.duration = settings.minutes || 0;
         const switchingTarget = changed === get('target');
         // Load saved values on target switch; do not overwrite a rejected or edited draft.
         if (switchingTarget) {
@@ -166,3 +171,18 @@
         if (e.key==='Escape') e.target.closest('form[data-plan-inline]')?.querySelector('[data-cell-cancel]')?.click();
     });
 })();
+
+function filterAssignmentLinks(form) {
+    const targets = Array.from(form.querySelectorAll('input[name="groups[]"]:checked,input[name="preparations[]"]:checked'),
+        el => el.name[0] + el.value);
+    for (const option of form.querySelectorAll('[data-hw-link] option[data-owner]')) {
+        option.hidden = option.disabled = targets.length !== 1 || targets[0] !== option.dataset.owner;
+        if (option.disabled && option.selected) option.parentElement.value = '';
+    }
+}
+document.addEventListener('focusin',event=>{
+    if (event.target.matches('[data-hw-link]')) filterAssignmentLinks(event.target.form);
+});
+document.addEventListener('change',event=>{
+    if (event.target.matches('.homework-form input[type=checkbox]')) filterAssignmentLinks(event.target.form);
+});

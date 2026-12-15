@@ -50,9 +50,13 @@ final class Audit
             FROM student_profile_history h JOIN students s ON s.id=h.student_id WHERE s.created_by=$actor AND h.changed_by=$actor";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'homework',h.action,h.assignment_id,NULL,NULL
             FROM homework_history h JOIN homework_assignments a ON a.id=h.assignment_id WHERE $homework";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'progress','assessment_changed',h.result_id,NULL,
-            JSON_OBJECT('version',h.version)
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'progress','assessment_changed',h.result_id,
+            IF(h.before_state IS NULL,NULL,JSON_OBJECT('score',JSON_EXTRACT(h.before_state,'$.score'),'max_score',JSON_EXTRACT(h.before_state,'$.max_score'))),
+            JSON_OBJECT('version',h.version,'score',JSON_EXTRACT(h.after_state,'$.score'),'max_score',JSON_EXTRACT(h.after_state,'$.max_score'),
+                'reason',h.reason,'student',s.full_name,'preparation',CONCAT_WS(' · ',sub.name,d.name,p.exam_year,p.format),'author',u.email)
             FROM progress_history h JOIN progress_results r ON r.id=h.result_id JOIN preparations p ON p.id=r.preparation_id
+            JOIN students s ON s.id=p.student_id AND s.created_by=$actor
+            JOIN subjects sub ON sub.id=p.subject_id JOIN directions d ON d.id=p.direction_id LEFT JOIN users u ON u.id=h.actor_id
             WHERE r.teacher_id=$actor AND p.student_id=r.student_id AND ($prep)";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'feedback',h.action,h.thread_id,NULL,NULL
             FROM feedback_history h JOIN feedback_threads t ON t.id=h.thread_id JOIN preparations p ON p.id=t.preparation_id
@@ -77,8 +81,10 @@ final class Audit
         }
         foreach (['from'=>'>=','through'=>'<'] as $name=>$op) {
             if (is_string($value = $filters[$name] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value)) {
-                $where[] = $name === 'from' ? "at $op ?" : "at $op DATE_ADD(?,INTERVAL 1 DAY)";
-                $args[] = $value;
+                $day = \DateTimeImmutable::createFromFormat('!Y-m-d',$value,\App\Libraries\UserTimeZone::forUser($this->db,$actor));
+                if (!$day || $day->format('Y-m-d') !== $value) continue;
+                $where[] = "at $op ?";
+                $args[] = ($name === 'from' ? $day : $day->modify('+1 day'))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
             }
         }
         if (in_array($filters['source'] ?? '', ['homework','learning','avatar'],true)) {

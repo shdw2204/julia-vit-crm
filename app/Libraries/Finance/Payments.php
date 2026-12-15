@@ -16,6 +16,21 @@ final class Payments
     {
         $access = new Ownership($this->store->db);
         $access->teacher($actor);
+        if (!$robokassaTest && isset($input['preparation_id'])) {
+            $pid = $this->store->integer($input,'preparation_id');
+            $count = $this->store->integer($input,'quantity',10000);
+            $comment = trim($input['comment'] ?? '');
+            if (mb_strlen($comment)>500) throw new DomainException('Комментарий длиннее 500 символов.');
+            $access->requirePreparation($pid,$actor);
+            $terms = $this->store->db->query('SELECT p.student_id,c.* FROM preparations p JOIN teaching_conditions c
+                ON c.preparation_id=p.id WHERE p.id=? AND p.created_by=? FOR UPDATE',[$pid,$actor])->getRowArray();
+            if (!$terms) throw new DomainException('Заполните стоимость в подготовке.');
+            $sum = $count === (int)$terms['package_count'] && $terms['package_cents'] !== null
+                ? (int)$terms['package_cents'] : $count*(int)$terms['unit_cents'];
+            if ($sum<=0) throw new DomainException('Для этого количества занятий нет цены. Проверьте подготовку.');
+            $input = ['student_id'=>(string)$terms['student_id'],'amount'=>\App\Libraries\Teaching::rubles($sum),
+                'received_on'=>$this->store->today];
+        }
         $student = null;
         if (($input['student_id'] ?? '') !== '') {
             $student = $this->store->integer($input, 'student_id');
@@ -36,10 +51,15 @@ final class Payments
                 throw new DomainException('Оплата с этим номером Robokassa уже зарегистрирована.');
             }
         }
-        return $this->store->insert('finance_payments', [
+        $payment = $this->store->insert('finance_payments', [
             'student_id' => $student, 'received_on' => $date, 'amount_cents' => $amount, 'reference' => $reference,
             'created_by' => $actor, 'created_at' => $this->store->timestamp,
         ]);
+        if (isset($pid)) {
+            if (!$this->store->db->table('teacher_receipts')->insert(['payment_id'=>$payment,'preparation_id'=>$pid,
+                'quantity'=>$count,'comment'=>$comment])) throw new RuntimeException('Receipt write failed.');
+        }
+        return $payment;
     }
 
     public function confirm(int $id, int $actor, string $reason = 'Ручное подтверждение поступления Robokassa.'): int

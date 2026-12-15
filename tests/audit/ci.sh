@@ -289,6 +289,8 @@ sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,activ
     VALUES (1,1,'09:00','19:00',1,'Europe/Moscow'),(1,2,'09:00','19:00',1,'Europe/Moscow'),
         (1,3,'11:00','19:00',1,'Europe/Moscow'),(1,4,'09:00','19:00',1,'Europe/Moscow'),
         (1,5,'09:00','19:00',1,'Europe/Moscow');" "$db_name" >> "$raw" 2>&1
+sql "INSERT INTO teaching_conditions(preparation_id,unit_cents,minutes,revision) VALUES(11,12347,90,1)
+    ON DUPLICATE KEY UPDATE unit_cents=12347" "$db_name" >> "$raw" 2>&1
 mysql_admin "$db_name" < tests/http/reference_fixture.sql >> "$raw" 2>&1
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 Pillow==11.3.0 >> "$raw" 2>&1
 # Changes of teaching prices and weekly schedules must not rewrite purchased package terms.

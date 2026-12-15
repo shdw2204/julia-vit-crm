@@ -64,7 +64,7 @@ final class Security
 
     public function sessions(int $user, string $current): array
     {
-        $rows = $this->db->query('SELECT id,last_seen_at,expires_at,session_token_hash=? AS is_current
+        $rows = $this->db->query('SELECT id,created_at,ip_address,user_agent,last_seen_at,expires_at,session_token_hash=? AS is_current
             FROM user_sessions WHERE user_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()
             ORDER BY id DESC LIMIT 100',[hash('sha256',$current),$user])->getResultArray();
         return $rows;

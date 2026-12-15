@@ -144,6 +144,7 @@ class Calendar extends BaseController
                 foreach ($this->db->table('teaching_weeks')->select('target, settings, revision')
                     ->where('teacher_id', $this->teacher())->whereIn('target', $chunk)->get()->getResultArray() as $row) {
                     $settings = json_decode($row['settings'], true, 512, JSON_THROW_ON_ERROR);
+                    $settings['existing'] = array_keys($settings['entries'] ?? []);
                     unset($settings['entries']);
                     $weeks[$row['target']] = $settings + ['revision' => (int)$row['revision']];
                 }

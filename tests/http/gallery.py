@@ -164,9 +164,11 @@ def verify_drawers(page, context):
 
     payments = root + 'teacher/finance/payments'
     page.goto(payments)
-    page.get_by_role('button', name='Зарегистрировать поступление', exact=False).click()
-    panel.locator('select[name=student_id]').select_option('12')
-    panel.locator('input[name=amount]').fill('123.47')
+    page.get_by_role('button', name='Добавить платёж', exact=False).click()
+    panel.locator('select[name=preparation_id]').select_option('11')
+    panel.locator('input[name=quantity]').fill('1')
+    panel.locator('textarea[name=comment]').fill('Тестовый платёж')
+    assert not panel.locator('[name=student_id],[name=amount],[name=received_on]').count()
     panel.get_by_role('button', name='Создать черновик').click()
     page.get_by_role('cell', name='123,47 ₽', exact=True).first.wait_for()
     assert page.url == payments and '/teacher/finance/payment/' in page.locator('.workspace-feedback a').get_attribute('href')
@@ -194,6 +196,7 @@ def verify_drawers(page, context):
     page.get_by_role('link', name='+ Занятие', exact=True).click()
     panel.locator('select[name=target]').wait_for()
     targets = panel.locator('select[name=target] option[value^="preparation:"]')
+    participant_name = targets.first.inner_text().split(' · ')[0].strip()
     panel.locator('select[name=target]').select_option(targets.first.get_attribute('value'))
     panel.locator('input[name=title]').fill('Синтетическое занятие Drawer')
     panel.locator('input[name=starts_at]').fill('2030-01-09T03:00')
@@ -202,7 +205,7 @@ def verify_drawers(page, context):
     confirm = page.locator('dialog.workspace-editor[open]').filter(has_text='Подтверждение события')
     assert page.url == calendar
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
-    page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
+    page.locator('.agenda-mode').get_by_text(participant_name+' · Синтетическое занятие Drawer', exact=True).wait_for()
     assert page.url == calendar
     page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()

@@ -92,6 +92,8 @@ $example = static fn($key,$value)=>in_array($key,['date_format','time_format'],t
         </form>
         <h3>Активные сеансы</h3>
         <?php foreach ($sessions as $row): ?>
+            <p><strong><?= esc($display::device($row['user_agent'])) ?></strong> · <?= esc($row['ip_address'] ?? 'IP неизвестен') ?></p>
+            <p>Начало сеанса <?= esc($display->time($row['created_at'])) ?></p>
             <p>Последняя активность <?= esc($display->time($row['last_seen_at'])) ?></p>
             <?php if ($row['is_current']): ?><p>Текущий сеанс</p>
             <?php else: ?>
