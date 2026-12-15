@@ -102,7 +102,12 @@ class Calendar extends BaseController
             }
         }
         foreach ($entries as &$event) {
-            $event['title'] = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? $event['title'];
+            if ($event['type'] !== 'lesson') continue;
+            $name = $event['group_name'] ?? $event['student_name'] ?? '';
+            $topic = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? '';
+            $custom = trim($event['title']);
+            $parts = array_filter([$name, $custom === 'Занятие' ? '' : $custom, $topic], 'strlen');
+            if ($parts) $event['title'] = implode(' · ',array_unique($parts));
         }
         unset($event);
 
@@ -182,6 +187,9 @@ class Calendar extends BaseController
                 if ($id && ($input['type'] ?? '')==='lesson') {
                     $entry = $this->calendar->entry($id,$actor);
                     $notes = new Teaching($this->db,$actor);
+                    if ($entry['group_id'] && ($input['frequency'] ?? 'once') === 'once') {
+                        $notes->link('group:'.$entry['group_id'], [['id'=>$id]], true);
+                    }
                     foreach ($this->calendar->roster($entry,$entry['starts_at']) as $person) {
                         $pid = (int)$person['preparation_id'];
                         $cost = $entry['group_id'] ? null : Teaching::cents($input['lesson_price'] ?? '');

@@ -243,14 +243,19 @@ final class Teaching
             ? Schedule::fromUtc(array_key_first($entries),$this->zone)->format('Y-m-d') : $from->format('Y-m-d');
     }
 
-    public function link(string $target, array $entries): void
+    public function link(string $target, array $entries, bool $singleGroupLesson = false): void
     {
         if (!$entries) return;
         [$type,$id] = explode(':',$target);
         $store = new LearningStore($this->db);
         $plans = new LearningAssignments($store);
         $lessons = new LearningPlanLessons($store);
-        foreach ($plans->list($this->teacher,true,[$type=>(int)$id],1000,0) as $assignment) {
+        $assignments = $plans->list($this->teacher,true,[$type=>(int)$id],1000,0);
+        if ($singleGroupLesson) {
+            $active = array_filter($assignments,static fn($a)=>$a['archived_at'] === null);
+            if (count($assignments) === 1000 || count(array_unique(array_column($active,'group_assignment_id'))) !== 1) return;
+        }
+        foreach ($assignments as $assignment) {
             if ($assignment['archived_at'] !== null) continue;
             $aid = (int)$assignment['id'];
             $plan = $plans->find($this->teacher,true,$aid,true);
@@ -263,7 +268,7 @@ final class Teaching
                 $e = $this->calendar->entry($eid,$this->teacher);
                 if ($e['status'] !== 'scheduled' || $e['starts_at'] <= Schedule::utc($this->now)) continue;
                 if (!in_array($plan['preparation_id'],array_column($this->calendar->roster($e,$e['starts_at']),'preparation_id'))) continue;
-                $row = array_shift($pending);
+                $row = $singleGroupLesson ? null : array_shift($pending);
                 $lessons->change($this->teacher,$aid,$row ? 'edit' : 'add',[
                     'assignment_revision'=>$plan['revision']++,'entry_id'=>$row['id'] ?? $eid,'calendar_id'=>$eid,
                     'position'=>$row['position'] ?? 1,'node_key'=>$row['node_key'] ?? '','teacher_comment'=>$row['teacher_comment'] ?? '',

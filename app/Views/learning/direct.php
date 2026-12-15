@@ -25,7 +25,7 @@ $title = $plan ? 'Добавить в учебный план' : 'Создать
             </label>
             <label>Дата начала<input type="date" name="start_date"></label>
             <label>Целевая дата<input type="date" name="target_date"></label>
-            <p class="muted">План откроется пустым. Темы и занятия можно добавить позже.</p>
+            <p class="muted">Занятия из настроенного недельного расписания появятся в плане автоматически. Без расписания можно начать с пустого плана.</p>
         <?php else: ?>
             <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
             <?php if ($plan['group_id']): ?><p>Структура обновится у всех участников этого группового плана.</p><?php endif; ?>
