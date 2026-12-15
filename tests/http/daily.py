@@ -4,7 +4,7 @@ import re
 from homework import root
 
 
-def daily(page, out, teacher_result_path):
+def daily(page, out, teacher_result_path, teacher):
     assert re.fullmatch(r'http://127\.0\.0\.1:\d+/', root)
     page.set_viewport_size(dict(width=1500,height=950))
     page.set_default_timeout(10000)
@@ -364,6 +364,20 @@ def daily(page, out, teacher_result_path):
         panel.wait_for(state='hidden')
         page.reload()
         assert page.context.request.get(root+'settings/avatar').body()==avatar
+    page.get_by_role('button',name='Редактировать настройки').click()
+    panel.locator('[name=contact_details]').fill('После проверки изображения')
+    upload = panel.locator('[name=avatar]')
+    upload.set_input_files(dict(name='broken.png',mimeType='image/png',buffer=b'not an image'))
+    panel.locator('.drawer-footer button.primary').click()
+    panel.locator('.drawer-server-error:visible').wait_for()
+    assert panel.locator('[name=contact_details]').input_value()=='После проверки изображения'
+    shot('29-profile-error')
+    upload.set_input_files([])
+    panel.locator('.drawer-footer button.primary').click()
+    panel.wait_for(state='hidden')
+    page.reload()
+    assert page.context.request.get(root+'settings/avatar').body()==avatar
+    assert 'После проверки изображения' in page.locator('.settings-summary').inner_text()
     print('OK: teacher profile and avatar persisted',flush=True)
 
     def group_plan(name):
@@ -377,8 +391,31 @@ def daily(page, out, teacher_result_path):
         return page.url, choice
     control,_ = group_plan('Контрольная группа PR29')
     practice,target = group_plan('Практикум PR29')
-    practice = page.url
-    assert not rows.count()
+    from homework import post, request
+    for level, title in enumerate(['Растворы и смеси','Массовая доля','Расчёт концентрации']):
+        page.goto(practice+'/structure')
+        panel.locator('[name=title]').fill(title)
+        if level:
+            panel.locator('[name=parent_key]').select_option(index=level)
+        panel.get_by_role('button',name='Добавить',exact=True).click()
+        panel.wait_for(state='hidden')
+    page.goto(practice)
+    selected = page.locator('[data-topic-name="Массовая доля"]')
+    topic_url = selected.locator('a').first.get_attribute('href')
+    page.goto(topic_url)
+    page.get_by_role('button',name='Изменить прогресс',exact=True).click()
+    panel.locator('[name=status]').select_option('in_progress')
+    panel.locator('[name=teacher_comment]').fill('Проверить единицы измерения')
+    panel.get_by_role('button',name='Сохранить прохождение').click()
+    panel.wait_for(state='hidden')
+    page.goto(practice)
+    assert selected.get_attribute('data-topic-status')=='in_progress'
+    if not page.locator('[data-plan-topics][open]').count():
+        page.locator('[data-plan-topics] > summary').click()
+    selected.scroll_into_view_if_needed()
+    shot('29-progress-before')
+    original_history = page.locator('#history li').all_text_contents()
+    assert original_history and not rows.count()
     page.goto(root+'teacher/calendar/create')
     panel.locator('[name=target]').select_option(target)
     panel.locator('[name=title]').fill('Практика по растворам')
@@ -397,6 +434,8 @@ def daily(page, out, teacher_result_path):
         page.reload()
         assert rows.count()==1 and rows.locator('input[type=checkbox]').input_value()==lesson_id
         assert rows.get_attribute('data-status')==status and clock in rows.inner_text()
+        assert selected.get_attribute('data-topic-status')=='in_progress'
+        assert set(original_history).issubset(page.locator('#history li').all_text_contents())
         if clock == '12:00':
             assert '11.03.2036' in rows.inner_text()
         if clock != '10:00':
@@ -428,10 +467,6 @@ def daily(page, out, teacher_result_path):
         panel.get_by_role('button',name='Сохранить изменение',exact=True).click()
         panel.wait_for(state='hidden')
         check_link(f'{hour}:00','scheduled')
-    page.goto(practice+'/structure')
-    panel.locator('[name=title]').fill('Растворы и смеси')
-    panel.get_by_role('button',name='Добавить',exact=True).click()
-    panel.wait_for(state='hidden')
     page.goto(root+'teacher/homework?status=draft')
     page.get_by_role('link',name='Создать задание').click()
     panel.locator('input[name=title]').fill('Концентрация раствора PR29')
@@ -439,7 +474,7 @@ def daily(page, out, teacher_result_path):
     panel.locator('input[name=due]').fill('2037-01-01T12:00')
     group_id = target.split(':')[1]
     panel.locator(f'input[name="groups[]"][value="{group_id}"]').check()
-    topic = panel.locator('[name=plan_topic] option',has_text='Растворы и смеси').first
+    topic = panel.locator('[name=plan_topic] option',has_text='Расчёт концентрации').first
     panel.locator('[name=plan_topic]').select_option(topic.get_attribute('value'))
     assert panel.locator('[name=lesson_id] option[data-owner]:enabled').count()==1
     panel.locator('[name=lesson_id]').select_option(lesson_id)
@@ -467,6 +502,11 @@ def daily(page, out, teacher_result_path):
     panel.get_by_role('button',name='Отменить событие',exact=True).click()
     panel.wait_for(state='hidden')
     check_link('12:00','cancelled')
+    page.goto(practice)
+    if not page.locator('[data-plan-topics][open]').count():
+        page.locator('[data-plan-topics] > summary').click()
+    selected.scroll_into_view_if_needed()
+    shot('29-progress-after')
     print('OK: one group plan row, repeated moves, reload and cancellation',flush=True)
 
     page.goto(root+'settings/audit')
@@ -494,6 +534,25 @@ def daily(page, out, teacher_result_path):
     fresh.goto(root+'settings/profile')
     assert 'Тестовый преподаватель' in fresh.locator('.settings-summary').inner_text()
     assert fresh.locator('.profile-link img').count()==1
+    # Competing sessions submit the very same slot through the production controller.
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    create_path = 'teacher/calendar/create'
+    gate = Barrier(2)
+    def compete(client):
+        html = request(client,create_path)[0]
+        gate.wait(timeout=10)
+        _,headers = post(client,create_path,html,dict(type='lesson',target=target,title='Параллельная запись',
+            frequency='once',starts_at='2036-03-12T12:00',ends_at='2036-03-12T13:00',minutes='60',accept_outside_hours='1'))
+        return headers['Location']
+    with ThreadPoolExecutor(2) as pool:
+        locations = list(pool.map(compete,[teacher,again]))
+    assert locations.count(root+create_path)==1,locations
+    page.goto(practice)
+    assert rows.count()==2 and rows.locator('.status-scheduled').count()==1
+    page.goto(control)
+    assert not rows.count()
+    print('OK: concurrent group requests created one additional row only, history and progress preserved',flush=True)
     page.goto(root+'settings/account')
     assert 'Текущий сеанс' in page.locator('#workspace').inner_text()
     shot('29-sessions')

@@ -654,7 +654,7 @@ with sync_playwright() as pw:
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
             from daily import daily
             try:
-                teacher_avatar = daily(page,out,teacher_result_path)
+                teacher_avatar = daily(page,out,teacher_result_path,teacher)
                 teacher_context = context
             except Exception:
                 print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)
