@@ -1,5 +1,10 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
+<?php
+$display = new \App\Libraries\System\TeacherDisplay((int)session('user_id'));
+$example = static fn($key,$value)=>in_array($key,['date_format','time_format'],true)
+    ? (new DateTimeImmutable('2026-12-15 14:30:00'))->format($value) : $value;
+?>
 <div class="settings-layout">
     <nav class="settings-nav panel" aria-label="Подразделы настроек">
     <?php foreach ($sections as $key=>$name): ?>
@@ -44,11 +49,11 @@
     <?php if ($section === 'profile'): ?>
         <dl class="details-grid settings-summary">
             <?php foreach (['profile_name', 'display_name', 'contact_details', 'personal_timezone', 'date_format', 'time_format'] as $field): ?>
-                <div><dt><?= esc($labels[$field]) ?></dt><dd><?= esc($values[$field] === '' ? 'Не указано' : (string) $values[$field]) ?></dd></div>
+                <div><dt><?= esc($labels[$field]) ?></dt><dd><?= esc($values[$field] === '' ? 'Не указано' : $example($field,(string) $values[$field])) ?></dd></div>
             <?php endforeach; ?>
         </dl>
     <?php endif; ?>
-    <form data-drawer-form="Редактировать настройки" method="post" enctype="multipart/form-data">
+    <form action="<?= site_url('settings/'.$section) ?>" data-drawer-form="Редактировать настройки" method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="version" value="<?= esc((string) $version,'attr') ?>">
         <div class="form-grid">
         <?php foreach ($fields as $field): ?>
@@ -61,7 +66,7 @@
             <?php elseif (isset($options[$field])): ?>
                 <select name="<?= esc($field,'attr') ?>">
                     <?php if ($values[$field] === ''): ?><option value="" selected disabled>Выберите значение</option><?php endif; ?>
-                    <?php foreach ($options[$field] as $choice): ?><option value="<?= esc($choice,'attr') ?>" <?= $choice === $values[$field] ? 'selected' : '' ?>><?= esc($choice) ?></option><?php endforeach; ?>
+                    <?php foreach ($options[$field] as $choice): ?><option value="<?= esc($choice,'attr') ?>" <?= $choice === $values[$field] ? 'selected' : '' ?>><?= esc($example($field,$choice)) ?></option><?php endforeach; ?>
                 </select>
             <?php else: ?>
                 <input name="<?= esc($field,'attr') ?>" value="<?= esc((string) $values[$field],'attr') ?>" maxlength="255">
@@ -87,7 +92,7 @@
         </form>
         <h3>Активные сеансы</h3>
         <?php foreach ($sessions as $row): ?>
-            <p>Последняя активность <?= esc($row['last_seen_at'] ?? '—') ?> UTC</p>
+            <p>Последняя активность <?= esc($display->time($row['last_seen_at'])) ?></p>
             <?php if ($row['is_current']): ?><p>Текущий сеанс</p>
             <?php else: ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="revoke">
@@ -96,9 +101,9 @@
             <?php endif; ?>
         <?php endforeach; ?>
     <?php elseif ($section === 'audit'): ?>
-        <?= view('system/audit',['audit'=>$audit]) ?>
+        <?= view('system/audit',['audit'=>$audit,'display'=>$display]) ?>
     <?php elseif ($section === 'storage'): ?>
-        <?= view('system/files',['files'=>$files]) ?>
+        <?= view('system/files',['files'=>$files,'display'=>$display]) ?>
     <?php elseif ($section === 'backups'): ?>
         <p>Во время создания копии CRM временно недоступна. Уже начатые операции завершаются перед копированием.</p>
         <form method="post"><?= csrf_field() ?><button class="button primary">Поставить копирование в очередь</button></form>

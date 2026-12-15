@@ -341,3 +341,17 @@ def daily(page, out):
     assert '04:00' in event.inner_text()
     change_zone('Europe/Moscow')
     print('OK: original schedule zone survives display-zone change; DST preview and elapsed calendar duration match',flush=True)
+
+    page.goto(root+'settings/profile')
+    page.get_by_role('button',name='Редактировать настройки').click()
+    panel.locator('[name=profile_name]').fill('Тестовый преподаватель')
+    panel.locator('[name=display_name]').fill('Учитель')
+    panel.locator('[name=contact_details]').fill('example@test.invalid')
+    shot('29-profile')
+    with page.expect_response(lambda r:r.request.method=='POST' and '/settings/profile' in r.url) as reply:
+        panel.get_by_role('button',name='Сохранить',exact=True).click()
+    print('Profile POST',reply.value.status,flush=True)
+    panel.wait_for(state='hidden')
+    page.reload()
+    assert 'Тестовый преподаватель' in page.locator('.settings-summary').inner_text()
+    shot('29-profile-saved')

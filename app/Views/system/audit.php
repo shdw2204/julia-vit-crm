@@ -21,7 +21,7 @@ $timestampFormat = $displayFormat['date_format'].' '.$displayFormat['time_format
 <p><a href="<?= site_url('settings/audit.csv').'?'.esc(http_build_query($audit['filters']),'attr') ?>">CSV · до 1000 записей</a></p>
 <?php if ($audit['rows'] === []): ?><p>Записей нет.</p><?php endif; ?>
 <?php foreach ($audit['rows'] as $row): ?>
-    <details class="activity"><summary><?= esc((new DateTimeImmutable($row['at'],new DateTimeZone('UTC')))->format($timestampFormat)) ?> UTC · <?= esc($row['category']) ?> · <?= esc($row['action']) ?></summary>
+    <details class="activity"><summary><?= esc($display->time($row['at'])) ?> · <?= esc($row['category']) ?> · <?= esc($row['action']) ?></summary>
         <p>Запись <?= (int) $row['id'] ?> · объект <?= esc((string) $row['object_id']) ?> · инициатор <?= esc((string) ($row['actor_id'] ?? 'система')) ?></p>
         <?php if ($row['before_state'] !== null): ?><p>Было · <?= esc($row['before_state']) ?></p><?php endif; ?>
         <?php if ($row['after_state'] !== null): ?><p>Стало · <?= esc($row['after_state']) ?></p><?php endif; ?>
