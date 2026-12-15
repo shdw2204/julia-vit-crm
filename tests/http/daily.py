@@ -355,3 +355,55 @@ def daily(page, out):
     page.reload()
     assert 'Тестовый преподаватель' in page.locator('.settings-summary').inner_text()
     shot('29-profile-saved')
+
+    for selector in ['.brand-mark','.brand-mark']:
+        avatar = page.locator(selector).screenshot(type='png')
+        page.get_by_role('button',name='Редактировать настройки').click()
+        panel.locator('[name=avatar]').set_input_files(dict(name='avatar.png',mimeType='image/png',buffer=avatar))
+        panel.locator('.drawer-footer button.primary').click()
+        panel.wait_for(state='hidden')
+        page.reload()
+        assert page.context.request.get(root+'settings/avatar').body()==avatar
+    print('OK: teacher profile and avatar persisted',flush=True)
+
+    page.goto(root+'teacher/learning/plans/new')
+    panel.locator('[name=title]').fill('Совместная практика')
+    target = panel.locator('[name=target] option',has_text='Практикум PR29').first.get_attribute('value')
+    panel.locator('[name=target]').select_option(target)
+    panel.get_by_role('button',name='Создать план',exact=True).click()
+    page.wait_for_url(re.compile('/teacher/learning/plan/[0-9]+$'))
+    practice = page.url
+    assert not rows.count()
+    page.goto(root+'teacher/calendar/create')
+    panel.locator('[name=target]').select_option(target)
+    panel.locator('[name=title]').fill('Практика по растворам')
+    panel.locator('[name=starts_at]').fill('2036-03-10T10:00')
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    page.wait_for_url(re.compile('/teacher/calendar/[0-9]+$'))
+    lesson_url = page.url
+    lesson_id = lesson_url.split('/')[-1]
+    def check_link(clock,status):
+        page.goto(practice)
+        page.reload()
+        assert rows.count()==1 and rows.locator('input[type=checkbox]').input_value()==lesson_id
+        assert rows.get_attribute('data-status')==status and clock in rows.inner_text()
+        shot('29-group-'+status+'-'+clock.replace(':',''))
+        page.goto(plan)
+        assert not rows.locator(f'input[value="{lesson_id}"][type=checkbox]').count()
+    check_link('10:00','scheduled')
+    for hour in [11,12]:
+        page.goto(lesson_url)
+        page.get_by_role('button',name='Перенести событие',exact=True).click()
+        panel.locator('[name=starts_at]').fill(f'2036-03-10T{hour}:00')
+        panel.locator('[name=ends_at]').fill(f'2036-03-10T{hour+1}:00')
+        panel.locator('[name=reason]').fill('Изменение времени практикума')
+        panel.get_by_role('button',name='Сохранить изменение',exact=True).click()
+        panel.wait_for(state='hidden')
+        check_link(f'{hour}:00','scheduled')
+    page.goto(lesson_url)
+    page.get_by_role('button',name='Отменить событие',exact=True).click()
+    panel.locator('[name=reason]').fill('Завершение проверки')
+    panel.get_by_role('button',name='Отменить событие',exact=True).click()
+    panel.wait_for(state='hidden')
+    check_link('12:00','cancelled')
+    print('OK: one group plan row, repeated moves, reload and cancellation',flush=True)

@@ -43,8 +43,8 @@ final class ProgressService
 
     public function preparations(int $teacher): array
     {
-        return $this->db->table('preparations p')->select('p.id,p.student_id,s.full_name,sub.name AS subject')
-            ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
+        return $this->db->table('preparations p')->select('p.id,p.student_id,p.format,p.exam_year,d.name AS direction,s.full_name,sub.name AS subject')
+            ->join('directions d','d.id=p.direction_id')->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
             ->where(Ownership::preparation('p',$teacher),null,false)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
     }
 

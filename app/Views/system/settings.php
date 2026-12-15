@@ -6,17 +6,7 @@ $example = static fn($key,$value)=>in_array($key,['date_format','time_format'],t
     ? (new DateTimeImmutable('2026-12-15 14:30:00'))->format($value) : $value;
 ?>
 <div class="settings-layout">
-    <nav class="settings-nav panel" aria-label="Подразделы настроек">
-    <?php foreach ($sections as $key=>$name): ?>
-        <?php if ($key === 'profile' || $key === 'branding'): ?>
-            <strong class="rail-title"><?= $key === 'profile' ? 'Личные' : 'Установка' ?></strong>
-        <?php endif; ?>
-        <a <?= $key === $section ? 'aria-current="page"' : '' ?> class="button secondary"  href="<?= site_url('settings/'.$key) ?>"><?= esc($name) ?></a>
-    <?php endforeach; ?>
-    <strong class="rail-title">Предпочтения</strong>
-    <a class="button secondary" href="<?= site_url('notifications/settings') ?>">Уведомления</a>
-    <a class="button secondary" href="<?= site_url('profile/timezone') ?>">Часовые пояса</a>
-    </nav>
+    <?= view('system/settings_nav',['section'=>$section]) ?>
     <section class="panel settings-content">
     <h2><?= esc($sections[$section]) ?></h2>
     <?php foreach (['success','error'] as $kind): ?>
@@ -93,6 +83,7 @@ $example = static fn($key,$value)=>in_array($key,['date_format','time_format'],t
         <h3>Активные сеансы</h3>
         <?php foreach ($sessions as $row): ?>
             <p><strong><?= esc($display::device($row['user_agent'])) ?></strong> · <?= esc($row['ip_address'] ?? 'IP неизвестен') ?></p>
+            <details><summary>Технические сведения</summary><p style="overflow-wrap:anywhere"><?= esc($row['user_agent'] ?? 'Нет данных') ?></p></details>
             <p>Начало сеанса <?= esc($display->time($row['created_at'])) ?></p>
             <p>Последняя активность <?= esc($display->time($row['last_seen_at'])) ?></p>
             <?php if ($row['is_current']): ?><p>Текущий сеанс</p>

@@ -186,3 +186,9 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('change',event=>{
     if (event.target.matches('.homework-form input[type=checkbox]')) filterAssignmentLinks(event.target.form);
 });
+document.addEventListener('input',event=>{
+    if (!event.target.matches('[data-zone-search]')) return;
+    const select = event.target.form.elements.namedItem('timezone');
+    const query = event.target.value.trim().toLocaleLowerCase('ru');
+    for (const option of select.options) option.hidden = !option.text.toLocaleLowerCase('ru').includes(query);
+});

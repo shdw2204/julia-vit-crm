@@ -26,7 +26,7 @@ $prepField = static function (array $preparations, array $credits = []): void {
             <option value="">Выберите</option>
             <?php foreach ($preparations as $p): ?>
                 <option value="<?= (int) $p['id'] ?>">
-                    <?= esc($p['full_name'] . ' · ' . $p['subject'] . ' · ' . $p['direction'] . ' · ' . $p['exam_year'] . ' · №' . $p['id']) ?>
+                    <?= esc($p['full_name'] . ' · ' . $p['subject'] . ' · ' . $p['direction'] . ' · ' . $p['exam_year'] . ' · ' . ($p['format']==='group'?'Группа':'Индивидуально')) ?>
                     <?= isset($credits[$p['id']]) ? ' · ' . esc(\App\Libraries\Finance\Money::label($credits[$p['id']])) : '' ?>
                 </option>
             <?php endforeach; ?>

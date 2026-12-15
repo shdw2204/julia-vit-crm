@@ -182,7 +182,7 @@ SQL, [$today, $today, $student, $today])->getResultArray();
     public function preparations(?int $student = null, ?ListPage $pager = null): array
     {
         $query = $this->store->db->table('preparations p')
-            ->select('p.id, p.status, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
+            ->select('p.id, p.status, p.format, p.exam_year, s.full_name, sub.name AS subject, d.name AS direction')
             ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
             ->join('directions d', 'd.id=p.direction_id');
         if ($this->teacher !== null) {

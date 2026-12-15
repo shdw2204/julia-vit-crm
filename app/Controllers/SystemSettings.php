@@ -14,7 +14,7 @@ use DomainException;
 
 final class SystemSettings extends BaseController
 {
-    private const SYSTEM_SECTIONS = [
+    public const SYSTEM_SECTIONS = [
         'branding'=>'Общие','registration'=>'Регистрация','security'=>'Безопасность установки',
         'display'=>'Дата и время','mail'=>'Электронная почта','integrations'=>'Интеграции и платежи','files'=>'Файлы установки',
         'backups'=>'Резервные копии',

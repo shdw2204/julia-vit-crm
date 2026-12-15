@@ -27,7 +27,7 @@ $field = static function (string $key, string $fallback): string {
             <label>Подготовка <select name="preparation_id" required><option value="">Выберите</option>
                 <?php foreach ($preparations as $row): ?>
                     <option value="<?= (int) $row['id'] ?>" <?= (string) $row['id'] === $prepId ? 'selected' : '' ?>>
-                        <?= esc($row['full_name'] . ' · ' . $row['subject']) ?> · №<?= (int) $row['id'] ?>
+                        <?= esc(implode(' · ',[$row['full_name'],$row['subject'],$row['direction'],$row['exam_year'],$row['format']==='group'?'Группа':'Индивидуально'])) ?>
                     </option>
                 <?php endforeach; ?>
             </select></label>
