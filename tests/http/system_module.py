@@ -35,7 +35,7 @@ request(student,'settings/branding',404)
 assert 'material.txt' in request(teacher,'settings/storage?source=homework')[0]
 assert 'material.txt' in request(student,'settings/storage?source=homework')[0]
 assert 'material.txt' not in request(foreign,'settings/storage?source=homework')[0]
-assert 'downloaded' in request(teacher,'settings/audit?category=files&source=learning')[0]
+assert 'files.downloaded' in request(teacher,'settings/audit?category=files&source=learning')[0]
 form, _ = request(teacher,'settings/mail')
 post(teacher,'settings/mail',form,{'action':'test','address':'forbidden@example.test'})
 assert 'Укажите разрешённый адрес' in request(teacher,'settings/mail')[0]
@@ -79,6 +79,6 @@ account = login('foreign-pupil@example.test')
 old_session = login('foreign-pupil@example.test')
 form, _ = request(account,'settings/account')
 post(account,'settings/account',form,{'current':'local-calendar-test-password','next':'synthetic-changed-password','confirmation':'synthetic-changed-password'})
-assert 'password_changed' in request(account,'settings/audit?category=security')[0]
+assert 'security.password_changed' in request(account,'settings/audit?category=security')[0]
 request(old_session,'settings/account',302)
 print('OK: system operator scope, CSRF, optimistic versions, profile isolation, audit CSV, SMTP recipient restriction and session revocation')

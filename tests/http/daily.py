@@ -503,9 +503,11 @@ def daily(page, out, teacher_result_path):
     assert '/auth/login' in fresh.url
     second.close()
     page.locator('.settings-nav a[href$="/profile/timezone"]').click()
-    assert page.locator('.settings-nav').count()==1
+    page.locator('.settings-nav a[aria-current=page][href$="/profile/timezone"]').wait_for()
+    assert page.locator('nav.settings-nav').count()==1
     page.get_by_role('button',name='Изменить часовой пояс',exact=True).click()
     panel.locator('[data-zone-search]').fill('Волгоград')
     assert panel.locator('option:not([hidden])').first.get_attribute('value')=='Europe/Volgograd'
     shot('29-zone-search')
     print('OK: teacher audit, file history, current session, timezone navigation and search',flush=True)
+    return avatar

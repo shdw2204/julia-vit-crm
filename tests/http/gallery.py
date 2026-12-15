@@ -654,7 +654,8 @@ with sync_playwright() as pw:
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
             from daily import daily
             try:
-                daily(page,out,teacher_result_path)
+                teacher_avatar = daily(page,out,teacher_result_path)
+                teacher_context = context
             except Exception:
                 print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)
                 page.screenshot(path=out/'teacher-29-error.png')
@@ -682,10 +683,15 @@ with sync_playwright() as pw:
             assert page.evaluate('window.drawerPageIdentity') and page.url == root+'settings/profile'
             assert context.request.get(root+'settings/avatar').body() == image
             audit = 'settings/audit?category=files&source=avatar'
-            assert 'downloaded' in request(student, audit)[0]
-            assert 'downloaded' not in request(teacher, audit)[0]
-            request(teacher, 'settings/avatar', 404)
-        context.close()
+            assert 'files.downloaded' in request(student, audit)[0]
+            assert 'files.downloaded' not in request(learner, audit)[0]
+            assert 'files.downloaded' in request(teacher, audit)[0]
+            assert teacher_avatar != image
+            assert teacher_context.request.get(root+'settings/avatar').body() == teacher_avatar
+            request(learner, 'settings/avatar', 404)
+            teacher_context.close()
+        if role != 'teacher':
+            context.close()
     from reference_capture import capture_references
     capture_references(browser, out.parent / "controls")
     browser.close()

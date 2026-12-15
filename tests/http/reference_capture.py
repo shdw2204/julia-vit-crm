@@ -29,7 +29,7 @@ def capture_references(browser, out):
                 'navigation': '.sidebar', 'header': '.topbar',
                 'toolbar': '.reference-schedule-toolbar', 'grid': '.calendar-scroll',
                 'weekdays': '.schedule-head', 'interval': '[data-calendar-start="2026-12-07T08:00"]',
-                'lesson': '.schedule-event[aria-label="hbhbhbhb"]',
+                'lesson': '.schedule-event[aria-label$="hbhbhbhb"]',
             }),
             ('plan', plan, 1919, {
                 'navigation': '.sidebar', 'header': '.topbar', 'selectors': '.reference-plan-selectors',
