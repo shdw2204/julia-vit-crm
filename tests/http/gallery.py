@@ -206,7 +206,10 @@ def verify_drawers(page, context):
     confirm = page.locator('dialog.workspace-editor[open]').filter(has_text='Подтверждение события')
     assert page.url == calendar
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
-    page.locator('.agenda-mode').get_by_text(participant_name+' · Синтетическое занятие Drawer', exact=True).wait_for()
+    agenda_event = page.locator('.agenda-mode .schedule-event',has_text='Синтетическое занятие Drawer')
+    agenda_event.get_by_text(participant_name,exact=True).wait_for()
+    agenda_event.get_by_text('Синтетическое занятие Drawer',exact=True).wait_for()
+    assert agenda_event.get_attribute('aria-label') == participant_name+' · Синтетическое занятие Drawer'
     assert page.url == calendar
     page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()

@@ -366,12 +366,17 @@ def daily(page, out, teacher_result_path):
         assert page.context.request.get(root+'settings/avatar').body()==avatar
     print('OK: teacher profile and avatar persisted',flush=True)
 
-    page.goto(root+'teacher/learning/plans/new')
-    panel.locator('[name=title]').fill('Совместная практика')
-    target = panel.locator('[name=target] option',has_text='Практикум PR29').first.get_attribute('value')
-    panel.locator('[name=target]').select_option(target)
-    panel.get_by_role('button',name='Создать план',exact=True).click()
-    page.wait_for_url(re.compile('/teacher/learning/plan/[0-9]+$'))
+    def group_plan(name):
+        page.goto(root+'teacher/learning/plans/new')
+        panel.locator('[name=title]').fill('План · '+name)
+        choice = panel.locator('[name=target] option',has_text=name).first.get_attribute('value')
+        panel.locator('[name=target]').select_option(choice)
+        panel.get_by_role('button',name='Создать план',exact=True).click()
+        page.wait_for_url(re.compile('/teacher/learning/plan/[0-9]+$'))
+        assert not rows.count()
+        return page.url, choice
+    control,_ = group_plan('Контрольная группа PR29')
+    practice,target = group_plan('Практикум PR29')
     practice = page.url
     assert not rows.count()
     page.goto(root+'teacher/calendar/create')
@@ -382,16 +387,30 @@ def daily(page, out, teacher_result_path):
     page.wait_for_url(re.compile('/teacher/calendar/[0-9]+$'))
     lesson_url = page.url
     lesson_id = lesson_url.split('/')[-1]
+    page.goto(root+'teacher/calendar?view=week&week=2036-03-10')
+    new_event = page.locator(f'.schedule-event[href="{lesson_url}"]').first
+    assert 'Практикум PR29' in new_event.get_attribute('aria-label')
+    assert 'Практика по растворам' in new_event.get_attribute('aria-label')
+    shot('29-group-calendar')
     def check_link(clock,status):
         page.goto(practice)
         page.reload()
         assert rows.count()==1 and rows.locator('input[type=checkbox]').input_value()==lesson_id
         assert rows.get_attribute('data-status')==status and clock in rows.inner_text()
+        if clock == '12:00':
+            assert '11.03.2036' in rows.inner_text()
         if clock != '10:00':
             assert 'Контрольный комментарий PR29' in rows.inner_text()
         shot('29-group-'+status+'-'+clock.replace(':',''))
+        page.goto(control)
+        assert not rows.count()
         page.goto(plan)
         assert not rows.locator(f'input[value="{lesson_id}"][type=checkbox]').count()
+    check_link('10:00','scheduled')
+    page.goto(lesson_url)
+    with page.expect_navigation():
+        result.locator('button').click()
+    assert_ok()
     check_link('10:00','scheduled')
     cell = rows.first.locator('.sheet-comment')
     page.goto(practice)
@@ -402,8 +421,9 @@ def daily(page, out, teacher_result_path):
     for hour in [11,12]:
         page.goto(lesson_url)
         page.get_by_role('button',name='Перенести событие',exact=True).click()
-        panel.locator('[name=starts_at]').fill(f'2036-03-10T{hour}:00')
-        panel.locator('[name=ends_at]').fill(f'2036-03-10T{hour+1}:00')
+        day = '10' if hour==11 else '11'
+        panel.locator('[name=starts_at]').fill(f'2036-03-{day}T{hour}:00')
+        panel.locator('[name=ends_at]').fill(f'2036-03-{day}T{hour+1}:00')
         panel.locator('[name=reason]').fill('Изменение времени практикума')
         panel.get_by_role('button',name='Сохранить изменение',exact=True).click()
         panel.wait_for(state='hidden')

@@ -33,22 +33,22 @@ final class Audit
         $prep = Ownership::preparation('p',$actor);
         $homework = Ownership::homework('a',$actor);
         $sources[] = "SELECT l.id,l.occurred_at,l.actor_id,'finance',l.kind,COALESCE(l.package_id,l.payment_id,l.preparation_id),
-            NULL,JSON_OBJECT('amount_cents',l.amount_cents,'lessons',l.lesson_count)
+            NULL,JSON_OBJECT('amount_cents',l.amount_cents,'lessons',l.lesson_count,'reason',l.reason)
             FROM finance_ledger l WHERE $finance";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'calendar',h.action,h.entity_id,
-            JSON_OBJECT('status',JSON_EXTRACT(h.before_state,'$.status'),'starts_at',JSON_EXTRACT(h.before_state,'$.starts_at')),
-            JSON_OBJECT('status',JSON_EXTRACT(h.after_state,'$.status'),'starts_at',JSON_EXTRACT(h.after_state,'$.starts_at'))
+            JSON_OBJECT('title',JSON_EXTRACT(h.before_state,'$.title'),'attendance',JSON_EXTRACT(h.before_state,'$.attendance'),'charge_decision',JSON_EXTRACT(h.before_state,'$.charge_decision'),'status',JSON_EXTRACT(h.before_state,'$.status'),'starts_at',JSON_EXTRACT(h.before_state,'$.starts_at')),
+            JSON_OBJECT('reason',h.reason,'title',JSON_EXTRACT(h.after_state,'$.title'),'attendance',JSON_EXTRACT(h.after_state,'$.attendance'),'charge_decision',JSON_EXTRACT(h.after_state,'$.charge_decision'),'status',JSON_EXTRACT(h.after_state,'$.status'),'starts_at',JSON_EXTRACT(h.after_state,'$.starts_at'))
             FROM calendar_history h
             WHERE (h.actor_id IS NULL OR h.actor_id=$actor) AND (
                 (h.entity_type='entry' AND EXISTS (SELECT 1 FROM calendar_entries ce WHERE ce.id=h.entity_id AND ($lesson)))
                 OR (h.entity_type='series' AND EXISTS (SELECT 1 FROM calendar_series cs WHERE cs.id=h.entity_id AND ($series)))
                 OR (h.entity_type='work_hours' AND EXISTS (SELECT 1 FROM calendar_work_hours cw WHERE cw.id=h.entity_id AND cw.teacher_id=$actor)))";
         $sources[] = "SELECT h.id,h.created_at,h.actor_user_id,'accounts',h.action,h.target_user_id,
-            JSON_OBJECT('status',h.old_status),JSON_OBJECT('status',h.new_status)
+            JSON_OBJECT('status',h.old_status),JSON_OBJECT('status',h.new_status,'student',s.full_name,'reason',h.reason)
             FROM account_action_logs h JOIN students s ON s.user_id=h.target_user_id WHERE s.created_by=$actor AND h.actor_user_id=$actor";
-        $sources[] = "SELECT h.id,h.created_at,h.changed_by,'students','profile_changed',h.student_id,NULL,NULL
+        $sources[] = "SELECT h.id,h.created_at,h.changed_by,'students','profile_changed',h.student_id,NULL,JSON_OBJECT('student',s.full_name)
             FROM student_profile_history h JOIN students s ON s.id=h.student_id WHERE s.created_by=$actor AND h.changed_by=$actor";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'homework',h.action,h.assignment_id,NULL,NULL
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'homework',h.action,h.assignment_id,NULL,JSON_OBJECT('title',a.title)
             FROM homework_history h JOIN homework_assignments a ON a.id=h.assignment_id WHERE $homework";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'progress','assessment_changed',h.result_id,
             IF(h.before_state IS NULL,NULL,JSON_OBJECT('score',JSON_EXTRACT(h.before_state,'$.score'),'max_score',JSON_EXTRACT(h.before_state,'$.max_score'))),
