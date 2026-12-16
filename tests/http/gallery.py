@@ -601,10 +601,10 @@ with sync_playwright() as pw:
                 assert page.locator('.directory-tabs [aria-current=page]').count()==1
                 page.screenshot(path=out/('pr30-groups-'+status+'.png'),animations='disabled')
             page.goto(root+'teacher/groups?status=current')
-            group=page.locator('.group-tile').first
-            assert group.count()==1
+            group_tile=page.locator('.group-tile').first
+            assert group_tile.count()==1
             url=page.url
-            group.get_by_role('link',name='Изменить статус').click()
+            group_tile.get_by_role('link',name='Изменить статус').click()
             page.locator('dialog.workspace-editor[open]').wait_for()
             assert page.url==url
             page.keyboard.press('Escape')
