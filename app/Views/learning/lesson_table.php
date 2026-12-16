@@ -8,7 +8,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
     $status = $facet === 'status';
     $label = $status ? 'Статус занятия' : 'Порядок занятий';
     ?>
-    <label<?= $inHeader ? ' class="sheet-header-select"' : '' ?> title="<?= $label ?>">
+    <<?= $inHeader ? 'span class="sheet-header-select"' : 'label' ?> title="<?= $label ?>">
         <?php if ($inHeader): ?>
             <?= view('layouts/icon', ['symbol'=>$status ? 'filter' : 'sort']) ?>
         <?php else: ?><?= $status ? 'Статус' : 'Сортировка' ?><?php endif; ?>
@@ -25,11 +25,11 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                 <option value="date">По дате</option>
             </select>
         <?php endif; ?>
-    </label>
+    </<?= $inHeader ? 'span' : 'label' ?>>
     <?php
 };
 ?>
-<section class="lesson-sheet" data-lesson-sheet>
+<section class="lesson-sheet<?= $teacher ? ' teacher-plan-sheet' : '' ?>" data-lesson-sheet>
     <div class="lesson-sheet-tools" aria-label="Панель занятий">
         <?php if ($editable): ?>
             <?php if ($lessonRows !== []): ?>
@@ -67,12 +67,12 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                             <span><?= esc($label) ?></span>
                             <?php if ($teacher && $label === 'Дата'): $sheetSelect('date', true); endif; ?>
                             <?php if ($teacher && in_array($label, ['Тип','Раздел'], true)): ?>
-                                <label class="sheet-header-select" title="Фильтр · <?= $label ?>">
+                                <span class="sheet-header-select" title="Фильтр · <?= $label ?>">
                                     <?= view('layouts/icon', ['symbol'=>'filter']) ?>
                                     <select data-sheet-column="<?= $label === 'Тип' ? 3 : 4 ?>" aria-label="Фильтр · <?= $label ?>">
                                         <option value="">Все</option>
                                     </select>
-                                </label>
+                                </span>
                             <?php endif; ?>
                             <?php if ($teacher && $label === 'Статус'): $sheetSelect('status', true); endif; ?>
                         </span>

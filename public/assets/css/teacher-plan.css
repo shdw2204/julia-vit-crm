@@ -1,0 +1,135 @@
+/* Teacher plan only: preserve the approved grid and adapt PR30's picker to it. */
+.reference-plan-selectors > .plan-object-select {
+    border: 0;
+    background: transparent;
+}
+
+.reference-plan-selectors .plan-picker-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    position: relative;
+    min-width: 0;
+    font-size: 12px;
+}
+
+.reference-plan-selectors .plan-picker-field > :is(select, button.object-picker-trigger) {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    height: 44px;
+    padding: 0 34px 0 12px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.reference-plan-selectors .plan-picker-field > button.object-picker-trigger {
+    position: relative;
+}
+
+.reference-plan-selectors .plan-picker-field > .object-picker-trigger::after {
+    position: absolute;
+    inset-inline-end: 14px;
+    top: 50%;
+    margin: -5px 0 0;
+    width: 7px;
+}
+
+.reference-plan-selectors .plan-object-select .plan-context-action {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 12px;
+    text-align: start;
+    white-space: normal;
+}
+
+.reference-plan-selectors .action-menu > summary {
+    list-style: none;
+}
+
+.reference-plan-selectors .action-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.reference-plan-selectors .action-menu > summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+
+.reference-plan-selectors .action-menu[open] > summary::after {
+    transform: translateY(2px) rotate(225deg);
+}
+
+.reference-plan-selectors .action-menu-items .button {
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: start;
+}
+
+/* The original sheet uses glyph-sized controls, not full-width text buttons.
+   The enhanced button remains focusable and opens the same searchable popover. */
+.teacher-plan-sheet .sheet-header-select {
+    flex: 0 0 24px;
+}
+
+.teacher-plan-sheet .sheet-header-select > svg {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.teacher-plan-sheet .sheet-header-select > button.object-picker-trigger {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0;
+}
+
+.teacher-plan-sheet .sheet-header-select > .object-picker-trigger::after {
+    content: none;
+}
+
+.teacher-plan-sheet .sheet-header-select > button.object-picker-trigger:hover,
+.teacher-plan-sheet .sheet-header-select > button.object-picker-trigger[aria-expanded=true] {
+    background: var(--accent-soft);
+}
+
+.teacher-plan-sheet .sheet-header-select > button.object-picker-trigger:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Keep long topics/comments from widening the table on desktop. Narrow screens
+   retain the existing scroll region rather than cramming the eight columns. */
+.reference-shell .teacher-plan-sheet .lesson-sheet-scroll {
+    min-width: 0;
+}
+
+.reference-shell .teacher-plan-sheet .lesson-sheet-scroll td:is(:nth-child(5), :nth-child(6), :nth-child(7)) {
+    overflow-wrap: anywhere;
+}

@@ -1,6 +1,9 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('styles') ?>
 <link rel="stylesheet" href="<?= base_url('assets/css/progress.css') ?>">
+<?php if ($teacher): ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/teacher-plan.css') ?>">
+<?php endif; ?>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?php
@@ -52,36 +55,36 @@ $collect();
 <section class="reference-plan-context">
     <div class="reference-plan-selectors">
         <div class="reference-plan-select plan-object-select">
-            <label>Ученик или группа<select data-plan-switch aria-label="Ученик или группа">
+            <div class="plan-picker-field"><span>Ученик или группа</span><select data-plan-switch aria-label="Ученик или группа">
                 <optgroup label="Ученики">
                     <?php foreach ($planSelectors['student'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?student='.(int)$choice['id'] ?>" <?= $plan['group_id']===null && (int)$choice['id']===(int)$plan['student_id']?'selected':'' ?> data-detail="<?= !empty($choice['school_grade'])?(int)$choice['school_grade'].' класс':'' ?>"><?= esc($choice['name']) ?></option><?php endforeach; ?>
                 </optgroup>
                 <optgroup label="Группы">
                     <?php foreach ($planSelectors['group'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?group='.(int)$choice['id'] ?>" <?= $plan['group_id']!==null && (int)$choice['id']===(int)$plan['group_id']?'selected':'' ?>><?= esc($choice['name']) ?></option><?php endforeach; ?>
                 </optgroup>
-            </select></label>
+            </select></div>
         </div>
         <div class="reference-plan-select plan-object-select">
-            <label>Подготовка<select data-plan-switch aria-label="Подготовка">
+            <div class="plan-picker-field"><span>Подготовка</span><select data-plan-switch aria-label="Подготовка">
                 <?php foreach ($prepOptions as $prepId=>$choice): ?><option value="<?= site_url('teacher/learning/plans').'?preparation='.$prepId ?>" <?= (int)$plan['preparation_id']===$prepId?'selected':'' ?>><?= esc($prepNames[$prepId]??($choice['group_name']??$choice['title'])) ?></option><?php endforeach; ?>
-            </select></label>
-            <div class="inline-actions"><a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create').'?student_id='.(int)$plan['student_id'] ?>">Создать подготовку</a>
-            <a class="small-link" href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Управление подготовкой</a></div>
+            </select></div>
+            <div class="inline-actions"><a data-drawer-link class="button secondary plan-context-action" href="<?= site_url('teacher/preparations/create').'?student_id='.(int)$plan['student_id'] ?>">Создать подготовку</a>
+            <a class="button secondary plan-context-action" href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Управление подготовкой</a></div>
         </div>
         <div class="reference-plan-select plan-object-select">
-            <label>Учебный план<select data-plan-switch aria-label="Учебный план">
+            <div class="plan-picker-field"><span>Учебный план</span><select data-plan-switch aria-label="Учебный план">
                 <?php foreach ($otherPlans as $choice): if ((int)$choice['preparation_id']!==(int)$plan['preparation_id']) continue; ?><option value="<?= site_url("$role/learning/plan/".(int)$choice['id']) ?>" <?= (int)$choice['id']===(int)$plan['id']?'selected':'' ?> data-detail="<?= esc(($choice['start_date']??'—').' — '.($choice['target_date']??'—'),'attr') ?>"><?= esc($choice['title'].($choice['archived_at']?' · Архив':'')) ?></option><?php endforeach; ?>
-            </select></label>
-            <details class="action-menu"><summary>Действия</summary><div class="action-menu-items">
-                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?target=<?= esc($plan['group_id']?'group:'.(int)$plan['group_id']:'preparation:'.(int)$plan['preparation_id'],'attr') ?>">Создать план</a>
-                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?copy=<?= (int)$plan['id'] ?>">Дублировать структуру</a>
+            </select></div>
+            <details class="action-menu"><summary class="button secondary plan-context-action">Действия</summary><div class="action-menu-items">
+                <a class="button secondary" data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?target=<?= esc($plan['group_id']?'group:'.(int)$plan['group_id']:'preparation:'.(int)$plan['preparation_id'],'attr') ?>">Создать план</a>
+                <a class="button secondary" data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?copy=<?= (int)$plan['id'] ?>">Дублировать структуру</a>
                 <?php if ($plan['archived_at']===null): ?>
-                    <a data-drawer-link href="<?= site_url($path.'/structure') ?>">Редактировать структуру</a>
-                    <a data-drawer-link href="<?= site_url($path.'/generate') ?>?mode=recalculate">Пересчитать занятия</a>
+                    <a class="button secondary" data-drawer-link href="<?= site_url($path.'/structure') ?>">Редактировать структуру</a>
+                    <a class="button secondary" data-drawer-link href="<?= site_url($path.'/generate') ?>?mode=recalculate">Пересчитать занятия</a>
                 <?php endif; ?>
                 <form data-confirm-plan-activity method="post" action="<?= site_url($path.'/activity') ?>"><?= csrf_field() ?><input type="hidden" name="active" value="<?= $plan['archived_at']===null?'0':'1' ?>"><button type="submit" class="button secondary"><?= $plan['archived_at']===null?'В архив':'Восстановить' ?><?= $plan['group_id']?' (вся группа)':'' ?></button></form>
-                <a href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Открыть подготовку</a>
-                <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
+                <a class="button secondary" href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Открыть подготовку</a>
+                <a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
             </div></details>
         </div>
         <?php if ($plan['archived_at'] === null): ?>
