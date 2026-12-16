@@ -13,7 +13,16 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     <input type="hidden" name="conduct" value="<?= (int)$conduct ?>">
     <?php foreach ($cards as $pid=>$card): $prefix = 'people['.(int)$pid.']'; ?>
     <fieldset>
-        <legend><?= esc($card['full_name']) ?> · Подготовка №<?= (int)$pid ?></legend>
+        <legend><?= esc($card['full_name']) ?></legend>
+        <?php $details = $context[$pid] ?? null; if ($details): ?>
+            <p><a href="<?= site_url('teacher/preparations/'.$pid) ?>"><?= esc($details['subject'].' · '.$details['direction'].' · '.$details['exam_year']) ?></a></p>
+            <?php foreach ($details['plans'] as $plan): ?>
+                <p><a href="<?= site_url('teacher/learning/plan/'.(int)$plan['id']) ?>"><?= esc($plan['title']) ?></a>
+                <?php if ($plan['start_date'] || $plan['target_date']): ?><small><?= esc(($plan['start_date'] ?? '—').' — '.($plan['target_date'] ?? '—')) ?></small><?php endif; ?></p>
+                <?php if ($plan['section']): ?><p>Раздел: <?= esc($plan['section']) ?></p><?php endif; ?>
+                <?php if ($plan['topic']): ?><p>Тема плана: <?= esc($plan['topic']) ?></p><?php endif; ?>
+            <?php endforeach; ?>
+        <?php endif; ?>
         <input type="hidden" name="<?= $prefix ?>[check]" value="<?= esc($card['check']) ?>">
         <label>Стоимость занятия, ₽<input name="<?= $prefix ?>[price]" inputmode="decimal" value="<?= esc($inputFor($pid, 'price', Teaching::rubles($card['price'])), 'attr') ?>"></label>
         <?php if ($conduct): ?>
@@ -26,7 +35,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
             </select></label>
             <label>Оплата занятия<select data-charge data-half="<?= Teaching::rubles($card['half_amount']) ?>" data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
                 <option value="">Выберите</option>
-                <?php foreach (['charge'=>'Списать 100%','half'=>'Списать 50%','unpaid'=>'Не оплачено','no_charge'=>'Не списывать оплату'] as $k=>$label): ?>
+                <?php foreach (['charge'=>'Списать 100%','half'=>'Списать 50%','unpaid'=>'Не оплачено','no_charge'=>'Не списывать (0%)'] as $k=>$label): ?>
                 <option value="<?= $k ?>" <?= $inputFor($pid, 'decision', $card['charge_decision'] ?? '')===$k?'selected':'' ?> <?= in_array($k,['charge','half'],true) && $card['amount']===null?'disabled':'' ?>><?= $label ?></option>
                 <?php endforeach; ?>
             </select></label>
@@ -43,4 +52,5 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     <?php if ($entry['status']==='confirmed'): ?><label>Причина исправления посещаемости или оплаты<input name="reason" maxlength="255" value="<?= esc((string) old('reason', '', false), 'attr') ?>"></label><?php endif; ?>
     <button class="button primary" type="submit"><?= $canConfirm?'Провести занятие':'Сохранить результат' ?></button>
 </form>
+
 

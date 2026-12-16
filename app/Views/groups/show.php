@@ -37,6 +37,13 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         </div>
     </div>
 </section>
+<section class="panel">
+    <div class="page-head"><h3>Успехи группы</h3><a class="button secondary" href="<?= site_url('teacher/progress').'?group='.(int)$group['id'] ?>">Журнал результатов</a></div>
+    <?= view('progress/card_chart',['chart'=>$chart,'groupChart'=>true]) ?>
+    <?= view('finance/card_metrics',compact('finance','income','receiptOptions')+[
+        'financeNote'=>'Баланс и доступные занятия текущего состава. Доход — списания и возвраты по занятиям именно этой группы.',
+    ]) ?>
+</section>
 <details class="group-management" <?= $q !== '' || $pick->number>1 || $pager->number>1 || $targetPage->number>1 ? 'open':'' ?>><summary>Состав, история участия и действия</summary>
 <div class="group-links">
     <nav class="tabs" aria-label="Связанные разделы">

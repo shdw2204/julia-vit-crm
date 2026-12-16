@@ -144,7 +144,13 @@ class Students extends BaseController
         }
         $summary = [];
         if ($preparations) {
-            $summary = $this->summary($owner, $id, (int) $preparations[0]['id']);
+            $requested = filter_var($this->request->getGet('overview'),FILTER_VALIDATE_INT);
+            $overview = $preparations[0];
+            foreach ($preparations as $candidate) {
+                if ((int)$candidate['id'] === $requested) $overview = $candidate;
+            }
+            $summary = $this->summary($owner, $id, (int)$overview['id']);
+            $summary['overview'] = $overview;
         }
         return view('students/show', [
             'summary'=>$summary,
@@ -443,17 +449,11 @@ class Students extends BaseController
         $db = db_connect();
         $store = \App\Libraries\Finance\FinanceStore::connect($db);
         $reader = new \App\Libraries\Finance\FinanceRead($store,$teacher);
-        $balances = $reader->studentBalances($student);
-        $money = $reader->studentMoneyBalances($student);
-        $ledger = \App\Libraries\Finance\FinanceOwnership::ledger('l',$teacher);
-        $earned = \App\Libraries\Finance\FinanceRead::netSql('lesson');
-        $income = $db->query("SELECT $earned AS total,
-            COALESCE(SUM(CASE WHEN l.kind IN ('debit','return') AND l.effective_on BETWEEN ? AND ? THEN l.amount_cents END),0) AS month_sum
-            FROM finance_ledger l WHERE l.preparation_id=? AND ($ledger)",
-            [substr($store->today,0,7).'-01',$store->today,$prep])->getRowArray();
-        $scores = $db->table('progress_results')->select('score,max_score')
-            ->where(['teacher_id'=>$teacher,'student_id'=>$student,'preparation_id'=>$prep])
-            ->where('max_score >',0)->orderBy('assessed_at','DESC')->orderBy('id','DESC')->get(30)->getResultArray();
+        $balances = $reader->preparationBalances([$prep]);
+        $income = $reader->cardIncome($prep);
+        $chart = (new \App\Libraries\Progress\CardProgress($db,$teacher,
+            \App\Libraries\UserTimeZone::forUser($db,$teacher)))->series($prep,null);
+        $receiptOptions = $reader->receiptOptions([$prep]);
         $plan = null;
         if ($db->tableExists('learning_plan_lessons') && $db->tableExists('learning_assignments')
             && $db->tableExists('learning_programs')) {
@@ -467,7 +467,8 @@ class Students extends BaseController
                 WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
                 GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
         }
-        return ['available'=>$balances[$prep] ?? 0,'money_balance'=>$money[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
+        return ['finance'=>$balances[$prep] ?? [],'income'=>$income,'chart'=>$chart,'receiptOptions'=>$receiptOptions,'plan'=>$plan];
     }
 }
+
 

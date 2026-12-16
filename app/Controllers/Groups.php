@@ -94,9 +94,21 @@ final class Groups extends BaseController
         $directory = $this->groups()->where('g.id !=',$id)->whereIn('g.status',['forming','active'])
             ->orderBy('g.name')->orderBy('g.id')->get(18)->getResultArray();
         array_unshift($directory, $group);
-        $balances = (new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($db),(int)session('user_id')))
-            ->preparationBalances(array_column($members,'preparation_id'));
-        return view('groups/show', compact('balances','group','members','pager','pick','q','candidates','destinations','targetPage','directory')
+        $teacher = (int)session('user_id');
+        $reader = new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($db),$teacher);
+        $balances = $reader->preparationBalances(array_column($members,'preparation_id'));
+        $currentIds = array_column($db->table('group_memberships m')->select('m.preparation_id')
+            ->join('preparations p','p.id=m.preparation_id')->where(Ownership::preparation('p',$teacher),null,false)
+            ->where('m.group_id',$id)->where('m.status','active')->distinct()->get()->getResultArray(),'preparation_id');
+        $finance = ['lessons'=>0,'cents'=>0,'retained_cents'=>0];
+        foreach ($reader->preparationBalances($currentIds) as $row) {
+            foreach (array_keys($finance) as $key) $finance[$key] += (int)$row[$key];
+        }
+        $income = $reader->cardIncome(group:$id);
+        $receiptOptions = $currentIds ? $reader->receiptOptions($currentIds) : [];
+        $chart = (new \App\Libraries\Progress\CardProgress($db,$teacher,
+            \App\Libraries\UserTimeZone::forUser($db,$teacher)))->series(null,$id);
+        return view('groups/show', compact('balances','group','members','pager','pick','q','candidates','destinations','targetPage','directory','finance','income','receiptOptions','chart')
             + ['states'=>self::STATES, 'pageTitle'=>'Группы']);
     }
 
@@ -190,4 +202,5 @@ final class Groups extends BaseController
         return redirect()->to(site_url('teacher/groups/' . $saved))->with('success','Группа сохранена.');
     }
 }
+
 

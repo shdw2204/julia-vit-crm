@@ -4,24 +4,29 @@ use App\Libraries\Calendar\Schedule;
 $id = (int)$student['id'];
 $zone = \App\Libraries\UserTimeZone::forUser(db_connect(), (int)session('user_id'));
 $plan = $summary['plan'];
+$overview = $summary['overview'];
 $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total']);
 ?>
 <details open class="course-overview">
-    <summary><?= esc($preparations[0]['subject_name']) ?> · <?= esc($preparations[0]['direction_name']) ?> · <?= (int)$preparations[0]['exam_year'] ?></summary>
+    <summary><?= esc($overview['subject_name']) ?> · <?= esc($overview['direction_name']) ?> · <?= (int)$overview['exam_year'] ?></summary>
+    <?php if (count($preparations)>1): ?>
+        <form method="get" class="filter-bar">
+            <input type="hidden" name="preparations" value="<?= $prepPage->number ?>">
+            <input type="hidden" name="notes" value="<?= $notePage->number ?>">
+            <input type="hidden" name="history" value="<?= $historyPage->number ?>">
+            <select name="overview" aria-label="Подготовка для сводки">
+                <?php foreach ($preparations as $choice): ?><option value="<?= (int)$choice['id'] ?>" <?= (int)$choice['id']===(int)$overview['id']?'selected':'' ?>><?= esc($choice['subject_name'].' · '.$choice['direction_name'].' · '.$choice['exam_year'].' · '.$choice['status']) ?></option><?php endforeach; ?>
+            </select>
+            <button type="submit" class="button secondary">Показать</button>
+        </form>
+    <?php endif; ?>
     <div class="course-grid">
         <section>
-            <h3><a href="<?= site_url('teacher/progress/student/'.$id) ?>">Успехи ученика ↗</a></h3>
-            <div class="score-plot">
-                <?php if (!$summary['scores']): ?>Добавьте первый результат
-                <?php else: ?>
-                    <svg viewBox="0 0 500 140" role="img" aria-label="Последние результаты в процентах">
-                        <?php foreach ($summary['scores'] as $i=>$score):
-                            $value = max(0,min(100,100*$score['score']/$score['max_score'])); ?>
-                            <circle cx="<?= 8+484*$i/max(1,count($summary['scores'])-1) ?>" cy="<?= 132-1.24*$value ?>" r="5" fill="currentColor"><title><?= round($value,1) ?>%</title></circle>
-                        <?php endforeach; ?>
-                    </svg>
-                <?php endif; ?>
+            <div class="page-head"><h3>Успехи ученика</h3>
+                <a class="button secondary" href="<?= site_url('teacher/progress/student/'.$id) ?>?preparation=<?= (int)$overview['id'] ?>">Результаты</a>
+                <a data-drawer-link class="button primary" href="<?= site_url('teacher/progress/create') ?>?preparation=<?= (int)$overview['id'] ?>">＋ Результат</a>
             </div>
+            <?= view('progress/card_chart',['chart'=>$summary['chart']]) ?>
         </section>
         <section>
             <h3><a href="<?= $plan ? site_url('teacher/learning/plan/'.(int)$plan['id']) : site_url('teacher/learning/plans').'?student='.$id ?>">Учебный план ↗</a></h3>
@@ -35,14 +40,11 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
                 <?php endforeach; ?>
             </div>
         </section>
-        <section class="course-cash">
-            <h3>Оплаты <a class="button primary" href="<?= site_url('teacher/finance/payments') ?>?student=<?= $id ?>">＋ Добавить платёж</a></h3>
-            <div class="cash-row">
-                <div class="summary-tile">Доступно занятий<strong><?= (int)$summary['available'] ?></strong>Баланс <?= esc(Money::label($summary['money_balance'])) ?></div>
-                <div class="summary-tile">Общий доход<strong><?= esc(Money::label($summary['income']['total'])) ?></strong>Списания за всё время</div>
-                <div class="summary-tile">Доход за месяц<strong><?= esc(Money::label($summary['income']['month_sum'])) ?></strong>Списания за текущий месяц</div>
-            </div>
-        </section>
+        <div class="course-cash"><?= view('finance/card_metrics',[
+            'finance'=>$summary['finance'],'income'=>$summary['income'],'receiptOptions'=>$summary['receiptOptions'],
+            'selectedPreparation'=>(int)$overview['id'],
+        ]) ?></div>
     </div>
 </details>
+
 

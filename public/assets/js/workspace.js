@@ -169,7 +169,7 @@ function enhanceWorkspace() {
             selectAll.disabled = visible.length === 0;
             edit.disabled = selected().length !== 1;
         }
-        function updateRows() {
+        function updateRows(event) {
             const query = search.value.toLocaleLowerCase('ru').trim();
             const ordered = [...rows].sort((a, b) => {
                 const position = Number(a.dataset.position) - Number(b.dataset.position);
@@ -184,6 +184,7 @@ function enhanceWorkspace() {
             }
             empty.hidden = rows.some(row => !row.hidden);
             updateSelection();
+            if (event) sheet.querySelector('.lesson-sheet-scroll').scrollTop = 0;
         }
         search.addEventListener('input', updateRows);
         status.addEventListener('change', updateRows);

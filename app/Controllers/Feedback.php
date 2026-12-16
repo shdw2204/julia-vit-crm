@@ -82,7 +82,17 @@ final class Feedback extends BaseController
         $rows = $reader->threads($user,$teacher,$filters + compact('start','end'));
         $related = $lesson === 0 && (! $teacher || $student > 0 || $preparation > 0)
             ? $reader->related($user,$teacher,$student,$preparation) : [];
-        return view('feedback/index', compact('role','teacher','zone','students','preparations','groups','lessons','filters','error','rows','related'));
+        $reportData = [];
+        if ($teacher && $db->tableExists('learning_reports')) {
+            $reports = new \App\Libraries\Feedback\LearningReports($db,$user,$zone);
+            $reportSort = in_array($this->param('report_sort'),['recent','oldest','name'],true)?$this->param('report_sort'):'recent';
+            $reportPage = max(1,min(1000,$this->id('report_page')));
+            $reportRows = $reports->listing($student,$preparation,$reportSort,$reportPage);
+            $reportId = $this->id('report');
+            $report = $reportId ? $reports->get($reportId) : null;
+            $reportData = compact('reportRows','reportSort','reportPage','report');
+        }
+        return view('feedback/index', compact('role','teacher','zone','students','preparations','groups','lessons','filters','error','rows','related')+$reportData);
     }
 
     public function form(string $role, int $participant = 0): string
@@ -142,3 +152,4 @@ final class Feedback extends BaseController
         }
     }
 }
+

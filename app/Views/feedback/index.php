@@ -9,6 +9,10 @@ use App\Libraries\Feedback\FeedbackRead;
 $base = "$role/feedback";
 $url = static fn (string $path, array $query = []): string => esc(site_url($path) . ($query === [] ? '' : '?' . http_build_query($query)), 'attr');
 ?>
+<?php if ($teacher && isset($reportRows)): ?>
+    <?= view('feedback/report_list',compact('reportRows','reportSort','reportPage','report','filters','students','preparations','zone')) ?>
+    <details class="feedback-history" <?= $filters['lesson'] || $filters['category'] || $filters['search'] || $filters['origin'] || $filters['status'] ? 'open' : '' ?>><summary>Отзывы, рекомендации и обсуждения</summary>
+<?php endif; ?>
 <section class="feedback-tools">
     <?php if ($error !== null): ?><p role="alert"><?= esc($error) ?></p><?php endif; ?>
     <form method="get" action="<?= site_url($base) ?>" class="thread-tools">
@@ -120,5 +124,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
         <?php endforeach; ?></ul>
     </section>
 <?php endif; ?>
+<?php if ($teacher && isset($reportRows)): ?></details><?php endif; ?>
 <?= $this->endSection() ?>
+
 

@@ -422,9 +422,19 @@
             }
             const state = rememberPage();
             const key = editorKey(trigger);
-            const link = resultUrl === origin ? null : resultUrl;
+            let destination = origin;
+            if (content.hasAttribute('data-open-report')) {
+                const reportId = new URL(resultUrl).searchParams.get('report');
+                const current = new URL(origin);
+                if (reportId && current.pathname.endsWith('/teacher/feedback')) {
+                    current.searchParams.set('report', reportId);
+                    destination = current.href;
+                }
+            }
+            const link = resultUrl === destination ? null : resultUrl;
             try {
-                await refreshWorkspace(origin, state, key, () => dialog.close());
+                await refreshWorkspace(destination, state, key, () => dialog.close());
+                if (destination !== origin) history.replaceState(history.state,'',destination);
                 feedback(message, false, link);
             } catch {
                 if (dialog.open) dialog.close();

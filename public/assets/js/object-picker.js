@@ -324,3 +324,38 @@
         row.querySelector('a[data-object-primary]')?.click();
     });
 })();
+
+// Report form presets use the teacher's local calendar date supplied by the server.
+document.addEventListener('click', event => {
+    const control=event.target.closest('[data-report-period]');
+    if (!control) return;
+    const form=control.form;
+    const today=control.closest('[data-report-today]').dataset.reportToday;
+    const end=new Date(today+'T12:00:00Z');
+    const start=new Date(end);
+    const key=control.dataset.reportPeriod;
+    if (key==='all') {
+        const option=form.querySelector('select[name=preparation_id]').selectedOptions[0];
+        if (!option?.dataset.start) {form.querySelector('select[name=preparation_id]').focus();return;}
+        start.setTime(Date.parse(option.dataset.start+'T12:00:00Z'));
+    } else if (key==='week'||key==='month') start.setUTCDate(start.getUTCDate()-(key==='week'?6:29));
+    else {
+        const day=start.getUTCDate();
+        start.setUTCDate(1);
+        start.setUTCMonth(start.getUTCMonth()-(key==='quarter'?3:12));
+        const last=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
+        start.setUTCDate(Math.min(day,last));
+        start.setUTCDate(start.getUTCDate()+1);
+    }
+    form.elements.from.value=start.toISOString().slice(0,10);
+    form.elements.through.value=today;
+    form.elements.from.dispatchEvent(new Event('input',{bubbles:true}));
+});
+document.addEventListener('change',event=>{
+    if (!event.target.matches('[data-report-form] select[name=preparation_id]')) return;
+    const title=event.target.form.elements.title;
+    if (!title.value || title.value.startsWith('Итоги обучения')) title.value='Итоги обучения — '+(event.target.selectedOptions[0]?.dataset.student||'');
+});
+document.addEventListener('submit',event=>{
+    if (event.target.matches('[data-confirm-report-delete]') && !window.confirm('Удалить сохранённый отчёт? Исходные данные обучения останутся без изменений.')) event.preventDefault();
+});

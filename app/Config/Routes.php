@@ -90,6 +90,13 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('learning/plan/(:num)/topic/([a-f0-9]{32})/(mark|link)', 'Learning::changePlan/$1/$3/$2');
     $routes->get('learning/plan/(:num)/topic/([a-f0-9]{32})/file/(:num)', 'Learning::download/teacher/$1/$2/$3');
     $routes->get('feedback', 'Feedback::index/teacher');
+    $routes->get('feedback/reports/create', 'Reports::form');
+    $routes->post('feedback/reports/create', 'Reports::save');
+    $routes->get('feedback/reports/(:num)/edit', 'Reports::form/$1');
+    $routes->post('feedback/reports/(:num)/edit', 'Reports::save/$1');
+    $routes->post('feedback/reports/(:num)/duplicate', 'Reports::duplicate/$1');
+    $routes->post('feedback/reports/(:num)/delete', 'Reports::delete/$1');
+    $routes->get('feedback/reports/(:num)/print', 'Reports::print/$1');
     $routes->get('feedback/create', 'Feedback::form/teacher');
     $routes->post('feedback/create', 'Feedback::create/teacher');
     $routes->get('feedback/review/(:num)', 'Feedback::form/teacher/$1');
@@ -177,3 +184,4 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->get('accounts/(:num)/sessions', 'AccountManagement::sessions/$1');
     $routes->post('accounts/(:num)/sessions/(:num)/revoke', 'AccountManagement::revokeSession/$1/$2');
 });
+

@@ -590,6 +590,35 @@ with sync_playwright() as pw:
             assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
+            # Report creation is performed in the existing workspace drawer, then opens the saved snapshot.
+            page.goto(root+'teacher/feedback?student=10&preparation=11')
+            page.evaluate('window.reportWorkspaceIdentity = true')
+            page.get_by_role('link',name='＋ Добавить отчёт').click()
+            drawer = page.locator('dialog.workspace-editor[open]')
+            assert drawer.locator('select[name=preparation_id]').input_value() == '11'
+            drawer.locator('[name=title]').fill('Синтетический отчёт PR30')
+            drawer.locator('[name=strengths]').fill('Сильные стороны: проверка кириллицы и переноса текста.')
+            drawer.locator('[name=from]').fill('2020-01-01')
+            drawer.locator('[name=through]').fill('2031-12-31')
+            page.screenshot(path=out/'pr30-report-settings.png',animations='disabled')
+            drawer.get_by_role('button',name='Создать отчёт',exact=True).click()
+            page.locator('.report-preview .report-document').wait_for()
+            assert page.evaluate('window.reportWorkspaceIdentity')
+            assert page.locator('.report-document').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
+            assert 'Сильные стороны: проверка кириллицы' in page.locator('.report-document').inner_text()
+            page.screenshot(path=out/'pr30-report-preview.png',animations='disabled')
+            pdf_link=page.locator('.report-preview').get_by_role('link',name='Скачать PDF')
+            pdf_response=context.request.get(pdf_link.get_attribute('href'))
+            assert pdf_response.status==200 and pdf_response.body().startswith(b'%PDF-1.7')
+            (out/'pr30-report.pdf').write_bytes(pdf_response.body())
+            page.locator('.report-preview').get_by_role('button',name='Дублировать').click()
+            page.wait_for_url(re.compile(r'/teacher/feedback\?report=\d+$'))
+            assert page.locator('.report-document h1').inner_text().startswith('Копия:')
+            page.once('dialog', lambda d:d.accept())
+            page.locator('.report-preview').get_by_role('button',name='Удалить').click()
+            page.wait_for_url(root+'teacher/feedback')
+            assert page.locator('.report-list').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
+            print('OK: synthetic learning-report drawer, snapshot preview, PDF, duplication and confirmed deletion')
             # Match the number of visible rows in the input reference using only synthetic schedules.
             for _ in range(4):
                 form = request(teacher, add_lesson)[0]

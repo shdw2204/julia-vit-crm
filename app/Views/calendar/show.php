@@ -24,11 +24,11 @@ $type = $entry['type'] === 'lesson'
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
-<div class="calendar-event-preview" data-drawer-preview="<?= esc($entry['title'], 'attr') ?>">
+<div class="calendar-event-preview" data-drawer-preview="<?= esc($recipient, 'attr') ?>">
 <div class="panel calendar-panel">
     <div class="calendar-toolbar">
         <div>
-            <p class="muted"><?= esc($type) ?></p>
+            <div class="lesson-recipient"><span class="roster-face"><?= esc(mb_strtoupper(mb_substr($recipient,0,1))) ?></span><div><strong><?= esc($recipient) ?></strong><p class="muted"><?= esc($type) ?></p></div></div>
             <h2><?= esc($displayStart->format($format) . ' – ' . $displayEnd->format($format)) ?></h2>
             <p><?= esc($displayZone->getName()) ?><?= $entry['all_day'] ? ' · Весь день' : '' ?></p>
         </div>
@@ -54,7 +54,7 @@ $type = $entry['type'] === 'lesson'
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>
 
-<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
+<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','context','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
 <?php if ($open): ?>
     <div class="calendar-two">
         <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>
@@ -158,4 +158,5 @@ $type = $entry['type'] === 'lesson'
 <?php endif; ?>
 </div>
 <?= $this->endSection() ?>
+
 

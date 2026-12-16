@@ -270,7 +270,26 @@ class Calendar extends BaseController
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
         $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
-        return $this->render('show', $entry['title'], compact('balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        $context = [];
+        if ($entry['type'] === 'lesson') {
+            $ids = array_unique(array_merge(array_keys($cards),array_column($participants,'preparation_id')));
+            if ($ids) {
+                foreach ($this->db->table('preparations p')->select('p.id,p.exam_year,sub.name AS subject,d.name AS direction')
+                    ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
+                    ->where(Ownership::preparation('p',$this->teacher()),null,false)->whereIn('p.id',$ids)->get()->getResultArray() as $row) {
+                    $context[$row['id']] = $row + ['plans'=>[]];
+                }
+                $links = $this->db->table('learning_plan_lessons r')->select('a.id,a.preparation_id,a.start_date,a.target_date,v.title,n.title AS topic,parent.title AS section')
+                    ->join('learning_assignments a','a.id=r.assignment_id')->join('learning_programs prog','prog.id=a.program_id')
+                    ->join('learning_versions v','v.id=a.version_id')
+                    ->join('learning_nodes n','n.version_id=a.version_id AND n.node_key=r.node_key','left')
+                    ->join('learning_nodes parent','parent.version_id=n.version_id AND parent.node_key=n.parent_key','left')
+                    ->where('prog.teacher_id',$this->teacher())->where('r.entry_id',$id)->whereIn('a.preparation_id',$ids)->get()->getResultArray();
+                foreach ($links as $link) if (isset($context[$link['preparation_id']])) $context[$link['preparation_id']]['plans'][] = $link;
+            }
+        }
+        $recipient = $group['name'] ?? ($cards ? reset($cards)['full_name'] : ($participants[0]['full_name'] ?? $entry['title']));
+        return $this->render('show', $entry['title'], compact('context','recipient','balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string
