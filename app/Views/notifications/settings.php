@@ -1,5 +1,8 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
+<?php if (session('user_role')==='teacher'): ?>
+<div class="settings-layout"><?= view('system/settings_nav',['section'=>'notifications']) ?><div class="settings-content">
+<?php endif; ?>
 <?php use App\Libraries\Notifications\NotificationStore; ?>
 <section class="card">
     <h2>Настройки уведомлений</h2>
@@ -50,4 +53,5 @@
         </table>
     </div>
 </section>
+<?php if (session('user_role')==='teacher'): ?></div></div><?php endif; ?>
 <?= $this->endSection() ?>

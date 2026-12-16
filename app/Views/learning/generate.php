@@ -69,7 +69,7 @@ $label = $proposal === null ? 'Сгенерировать учебный пла�
         <?php else: ?>
             <ul>
                 <?php foreach ($proposal['slots'] as $slot): ?>
-                    <li><?= esc(Schedule::fromUtc($slot['start'],$zone)->format('d.m.Y H:i')) ?>
+                    <li><?= esc(Schedule::fromUtc($slot['start'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                         · <?= $slot['id'] === 0 ? 'Новое занятие в календаре' : 'Существующее занятие' ?>
                         <ul>
                             <?php foreach ($slot['parts'] as $part): ?>
@@ -89,3 +89,4 @@ $label = $proposal === null ? 'Сгенерировать учебный пла�
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+

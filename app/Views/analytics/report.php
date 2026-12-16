@@ -157,7 +157,7 @@ $destinations = ['Ученики'=>'teacher/students','Занятия'=>'teacher
             <?php $target = $row['source'] === 'assessment' ? 'teacher/progress/result/' . (int) $row['source_id']
                 : 'teacher/homework/' . (int) $row['assignment_id'] . '/work/' . (int) $row['recipient_id'] . '#attempt-' . (int) $row['source_id']; ?>
             <li><a href="<?= $href($target) ?>"><?= esc($row['title']) ?></a> · <?= esc($row['full_name']) ?> ·
-                <?= esc(Presentation::percent($row['percentage'])) ?> · <?= esc(Schedule::fromUtc($row['happened_at'],$scope->zone)->format('d.m.Y H:i')) ?></li>
+                <?= esc(Presentation::percent($row['percentage'])) ?> · <?= esc(Schedule::fromUtc($row['happened_at'],$scope->zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></li>
         <?php endforeach; ?></ul>
     </section>
 <?php endif; ?>
@@ -178,9 +178,10 @@ $destinations = ['Ученики'=>'teacher/students','Занятия'=>'teacher
         <?php if ($reports['feedback'] === []): ?><p>За период обсуждений нет.</p><?php endif; ?>
         <ul><?php foreach ($reports['feedback'] as $row): ?>
             <li><a href="<?= $href('teacher/feedback/' . (int) $row['id']) ?>"><?= esc(FeedbackRead::CATEGORIES[$row['category']]) ?></a>
-                · <?= esc(Schedule::fromUtc($row['updated_at'],$scope->zone)->format('d.m.Y H:i')) ?>
+                · <?= esc(Schedule::fromUtc($row['updated_at'],$scope->zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 · <?= $row['processed_at'] === null ? 'Открыто' : 'Обработано' ?></li>
         <?php endforeach; ?></ul>
     </section>
 <?php endif; ?>
 <?= $this->endSection() ?>
+

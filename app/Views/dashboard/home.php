@@ -35,7 +35,7 @@ $actions = $teacher
         <?php foreach (array_slice($entries,0,8) as $entry): ?>
             <?php $start = Schedule::fromUtc($entry['starts_at'],$zone); ?>
             <a class="agenda-event" href="<?= site_url($base.'calendar/'.$entry['id']) ?>">
-                <time><?= $start->format('H:i') ?><small><?= $start->format('d.m') ?></small></time>
+                <time><?= $start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) ?><small><?= $start->format('d.m') ?></small></time>
                 <span><strong><?= esc($entry['title'] ?? 'Занятие') ?></strong>
                     <small><?= esc(CalendarService::STATUSES[$entry['status']] ?? 'Занятие') ?></small></span>
                 <span>→</span>
@@ -68,3 +68,4 @@ $actions = $teacher
     </div>
 </div>
 <?= $this->endSection() ?>
+

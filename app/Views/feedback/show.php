@@ -10,7 +10,7 @@ use App\Libraries\Feedback\FeedbackService;
 use App\Libraries\Progress\ProgressScore;
 $base = "$role/feedback";
 $url = "$base/" . (int) $thread['id'];
-$local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->format('d.m.Y H:i:s');
+$local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('seconds'));
 ?>
 <div class="thread-paper">
 <section class="panel progress-screen">
@@ -84,3 +84,4 @@ $local = static fn (string $time): string => Schedule::fromUtc($time,$zone)->for
 </section>
 </div>
 <?= $this->endSection() ?>
+

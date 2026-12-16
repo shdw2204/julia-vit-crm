@@ -58,3 +58,23 @@ INSERT INTO group_memberships (group_id,preparation_id,student_id,created_by)
     SELECT @reference_group,id,student_id,@reference_teacher FROM preparations
     WHERE created_by=@reference_teacher AND format='group';
 COMMIT;
+
+-- Isolated two-student group for the teacher calendar/plan integration.
+INSERT INTO student_groups (teacher_id,subject_id,direction_id,exam_year,name,status)
+    VALUES (1,1,1,2027,'Практикум PR29','active');
+SET @practice_group = LAST_INSERT_ID();
+INSERT INTO students (created_by,full_name) VALUES (1,'Участник А PR29'),(1,'Участник Б PR29');
+INSERT INTO preparations (student_id,subject_id,direction_id,exam_year,format,created_by)
+    SELECT id,1,1,2027,'group',1 FROM students WHERE created_by=1 AND full_name LIKE 'Участник % PR29';
+INSERT INTO group_memberships (group_id,preparation_id,student_id,joined_at,created_by)
+    SELECT @practice_group,p.id,p.student_id,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,1 FROM preparations p JOIN students s ON s.id=p.student_id
+    WHERE p.created_by=1 AND s.full_name LIKE 'Участник % PR29';
+INSERT INTO student_groups (teacher_id,subject_id,direction_id,exam_year,name,status)
+    VALUES (1,1,1,2027,'Контрольная группа PR29','active');
+SET @control_group = LAST_INSERT_ID();
+INSERT INTO students (created_by,full_name) VALUES (1,'Участник В PR29');
+SET @control_student = LAST_INSERT_ID();
+INSERT INTO preparations (student_id,subject_id,direction_id,exam_year,format,created_by)
+    VALUES (@control_student,1,1,2027,'group',1);
+INSERT INTO group_memberships (group_id,preparation_id,student_id,joined_at,created_by)
+    VALUES (@control_group,LAST_INSERT_ID(),@control_student,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,1);

@@ -1,4 +1,4 @@
-<form method="get" class="form-grid">
+<form method="get" class="form-grid file-filters" style="align-items:end">
     <label>Имя файла <input name="q" value="<?= esc($files['q'],'attr') ?>"></label>
     <label>Тип <select name="source"><option value="">Все</option><option value="homework" <?= $files['source']==='homework' ? 'selected' : '' ?>>Домашние задания</option><option value="learning" <?= $files['source']==='learning' ? 'selected' : '' ?>>Учебные планы</option></select></label>
     <button class="button secondary">Найти</button>
@@ -15,8 +15,8 @@
                     <small>SHA-256 <?= esc($row['sha256'] ?? 'ещё не зафиксирован') ?></small>
                 </details>
             </td>
-            <td><?= (int) $row['byte_count'] ?> байт</td>
-            <td><?= esc($row['uploaded_at'] ?? 'Дата неизвестна') ?></td>
+            <td><?= esc($display::size((int)$row['byte_count'])) ?></td>
+            <td><?= esc($display->time($row['uploaded_at'])) ?></td>
             <td>
                 <a href="<?= site_url($row['path']) ?>"><?= $row['source']==='homework' ? 'Скачать' : 'Открыть связанный объект' ?></a>
                 <a href="<?= site_url('settings/audit').'?'.esc(http_build_query(['category'=>'files','object_id'=>$row['id'],'source'=>$row['source']]),'attr') ?>">История файла</a>

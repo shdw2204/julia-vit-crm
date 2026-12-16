@@ -13,7 +13,7 @@ $endDisplay = $entry['all_day'] ? $editEnd->modify('-1 day') : $editEnd;
 $displayStart = $entry['all_day'] ? $editStart : $start;
 $displayEnd = $entry['all_day'] ? $endDisplay : $end;
 $displayZone = $entry['all_day'] ? $editZone : $zone;
-$format = $entry['all_day'] ? 'd.m.Y' : 'd.m.Y H:i';
+$format = \App\Libraries\System\TeacherDisplay::pattern($entry['all_day'] ? 'date' : 'datetime');
 $type = $entry['type'] === 'lesson'
     ? ($group === null ? 'Индивидуальное занятие' : 'Групповое занятие · ' . $group['name'])
     : CalendarService::BLOCKS[$entry['type']] . ($entry['informational'] ? ' · Информационное' : '');
@@ -105,6 +105,7 @@ $type = $entry['type'] === 'lesson'
         <?php foreach ($participants as $participant): ?>
             <article class="calendar-participant">
                 <h3><a href="<?= site_url('teacher/preparations/' . (int) $participant['preparation_id']) ?>"><?= esc($participant['full_name']) ?></a></h3>
+                <p class="muted"><?= (int)($balances[$participant['preparation_id']]['lessons'] ?? 0) ?> зан. · Баланс <?= esc(\App\Libraries\Finance\Money::label($balances[$participant['preparation_id']]['cents'] ?? 0)) ?></p>
                 <?php if ($entry['status'] === 'confirmed'): ?>
                     <p><a data-drawer-link href="<?= esc(site_url('teacher/progress/create') . '?' . http_build_query([
                         'lesson' => (int) $entry['id'], 'preparation' => (int) $participant['preparation_id'],
@@ -157,3 +158,4 @@ $type = $entry['type'] === 'lesson'
 <?php endif; ?>
 </div>
 <?= $this->endSection() ?>
+

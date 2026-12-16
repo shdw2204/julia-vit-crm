@@ -3,7 +3,7 @@
 <?php
 $path = 'teacher/groups/' . (int) $group['id'];
 $zone = \App\Libraries\UserTimeZone::forUser(db_connect(), (int) session('user_id'));
-$local = static fn ($value) => \App\Libraries\Calendar\Schedule::fromUtc($value,$zone)->format('d.m.Y H:i');
+$local = static fn ($value) => \App\Libraries\Calendar\Schedule::fromUtc($value,$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'));
 $open = in_array($group['status'], ['forming','active'], true);
 $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_members'];
 ?>
@@ -56,6 +56,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
             <p class="muted"><?= $local($member['joined_at']) ?> — <?= $member['left_at'] ? $local($member['left_at']) : 'по настоящее время' ?></p>
             <a href="<?= site_url('teacher/preparations/' . $member['preparation_id']) ?>">Подготовка №<?= (int) $member['preparation_id'] ?></a>
             <?php if ($member['status'] === 'active'): ?>
+                <small class="muted"> · <?= (int)($balances[$member['preparation_id']]['lessons'] ?? 0) ?> зан. · Баланс <?= esc(\App\Libraries\Finance\Money::label($balances[$member['preparation_id']]['cents'] ?? 0)) ?></small>
                 <details><summary>Изменить участие</summary>
                     <?php if ($destinations && $member['card_status'] === 'active' && $member['prep_status'] === 'active'): ?>
                         <form data-drawer-form="Перевести ученика" class="inline-actions" method="post" action="<?= site_url($memberPath . '/move') ?>">
@@ -110,3 +111,4 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
 </div>
 </div>
 <?= $this->endSection() ?>
+

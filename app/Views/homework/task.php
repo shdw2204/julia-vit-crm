@@ -17,6 +17,14 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?php foreach (['success', 'error'] as $kind): ?>
         <?php if ($flash = session()->getFlashdata($kind)): ?><p role="status"><?= esc($flash) ?></p><?php endif; ?>
     <?php endforeach; ?>
+    <?php if ($linked = json_decode($task['plan_topic'] ?? 'null',true)): ?><p><?= esc($linked['label']) ?></p><?php endif; ?>
+    <?php if ($task['status']==='draft'): ?>
+        <form method="post" action="<?= site_url("$url/edit") ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="version" value="<?= (int)$task['version'] ?>">
+            <button type="submit" class="button primary" name="action" value="publish_saved">Опубликовать</button>
+        </form>
+    <?php endif; ?>
     <?php require __DIR__ . '/summary.php'; ?>
     <?php if (in_array($task['status'], ['draft', 'published'], true)): ?>
         <p><a data-drawer-link href="<?= site_url("$url/edit") ?>">Редактировать</a></p>
@@ -51,7 +59,7 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => $url]) ?>
     <h3>Журнал действий</h3>
     <ul><?php foreach ($history as $event): ?>
-        <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>
+        <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('seconds'))) ?>
             · <?= esc($events[$event['action']] ?? $event['action']) ?>
             <?php $change = json_decode($event['details'], true)['material_url'] ?? null; ?>
             <?php if ($change !== null): ?>
@@ -65,3 +73,4 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?php endforeach; ?></ul>
 </section>
 <?= $this->endSection() ?>
+

@@ -102,3 +102,23 @@ if (count($first['rows']) !== 40 || count($other['rows']) !== 40 || $bytes < 100
 }
 printf("OK: 100000 synthetic audit rows, two pages and 1000-row CSV: %.1f ms, %d export bytes, %d PHP peak bytes.\n",
     $ms,$bytes,memory_get_peak_usage(true));
+
+
+$uaCases = [
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0.0.0 Edg/125.0','Edge · Windows · Компьютер'],
+    ['Mozilla/5.0 (Linux; Android 13; SM-A505F) Chrome/125.0 Mobile Safari/537.36','Chrome · Android · Телефон'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1','Safari · iOS · Телефон'],
+    ['Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1','Safari · iOS · Планшет'],
+    ['Mozilla/5.0 (Linux; Android 13) Chrome/125.0 Safari/537.36','Chrome · Android · Тип неизвестен'],
+    ['curl/8.0','Браузер неизвестен · ОС неизвестна · Тип неизвестен'],
+    [null,'Устройство неизвестно'],
+];
+foreach ($uaCases as [$ua,$expected]) {
+    if (App\Libraries\System\TeacherDisplay::device($ua)!==$expected) {
+        throw new RuntimeException('UA classification failed: '.($ua ?? 'empty'));
+    }
+}
+if (App\Libraries\System\TeacherDisplay::size(1048575)!=='1 024 КБ') {
+    throw new RuntimeException('Binary file unit boundary failed.');
+}
+echo "OK: explicit UA evidence and unknown device fallbacks\n";

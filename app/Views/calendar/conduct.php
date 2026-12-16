@@ -24,7 +24,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
                 <option value="<?= $k ?>" <?= $inputFor($pid, 'attendance', $card['attendance'] ?? '')===$k?'selected':'' ?>><?= $label ?></option>
                 <?php endforeach; ?>
             </select></label>
-            <label>Оплата занятия<select data-charge data-half="<?= Teaching::rubles(intdiv((int)$card['amount']+1,2)) ?>" data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
+            <label>Оплата занятия<select data-charge data-half="<?= Teaching::rubles($card['half_amount']) ?>" data-amount="<?= Teaching::rubles($card['amount']) ?>" name="<?= $prefix ?>[decision]" required>
                 <option value="">Выберите</option>
                 <?php foreach (['charge'=>'Списать 100%','half'=>'Списать 50%','unpaid'=>'Не оплачено','no_charge'=>'Не списывать оплату'] as $k=>$label): ?>
                 <option value="<?= $k ?>" <?= $inputFor($pid, 'decision', $card['charge_decision'] ?? '')===$k?'selected':'' ?> <?= in_array($k,['charge','half'],true) && $card['amount']===null?'disabled':'' ?>><?= $label ?></option>
@@ -32,7 +32,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
             </select></label>
         </div>
         <p>Из пакета · <output><?= Teaching::rubles(match($inputFor($pid, 'decision', $card['charge_decision'] ?? '')) {
-            'charge'=>(int)$card['amount'],'half'=>intdiv((int)$card['amount']+1,2),default=>0
+            'charge'=>(int)$card['amount'],'half'=>$card['half_amount'],default=>0
         }) ?> ₽</output>
         <?= $card['amount']===null?' · Нет доступных занятий':' · Одно занятие при 50% или 100%' ?></p>
         <?php endif; ?>
@@ -43,3 +43,4 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     <?php if ($entry['status']==='confirmed'): ?><label>Причина исправления посещаемости или оплаты<input name="reason" maxlength="255" value="<?= esc((string) old('reason', '', false), 'attr') ?>"></label><?php endif; ?>
     <button class="button primary" type="submit"><?= $canConfirm?'Провести занятие':'Сохранить результат' ?></button>
 </form>
+

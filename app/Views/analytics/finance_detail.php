@@ -25,7 +25,7 @@
         <h3>Текущие остатки по подготовкам</h3>
         <ul><?php foreach ($finance['balances'] as $row): ?>
             <li><?= esc($row['full_name'] . ' · ' . $row['subject']) ?> · свободные средства <?= esc(Money::label($row['unspent'])) ?>
-                · занятий <?= (int) $row['available_lessons'] ?> на <?= esc(Money::label($row['available_cents'])) ?>
+                · занятий <?= (int) $row['available_lessons'] ?> · денежный остаток <?= esc(Money::label($row['available_cents'])) ?>
                 · истекло <?= esc(Money::label($row['expired_cents'])) ?></li>
         <?php endforeach; ?></ul>
     <?php endif; ?>
@@ -37,3 +37,4 @@
         <?php endforeach; ?></ul>
     <?php endif; ?>
 </section>
+

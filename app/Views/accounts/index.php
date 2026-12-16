@@ -1,5 +1,6 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
+<?php $display = new \App\Libraries\System\TeacherDisplay((int)session('user_id')); ?>
 <?php if (!empty($success)): ?><div class="notice success"><?= esc($success) ?></div><?php endif; ?>
 <?php if (!empty($error)): ?><div class="notice error"><?= esc($error) ?></div><?php endif; ?>
 <nav class="tabs" aria-label="Управление аккаунтами">
@@ -9,7 +10,7 @@
 <div class="table-card"><table><thead><tr><th>Ученик</th><th>Email</th><th>Email подтверждён</th><th>Дата заявки</th><th>Действия</th></tr></thead><tbody>
 <?php if (empty($pending)): ?><tr><td colspan="5" class="empty-cell">Новых заявок нет.</td></tr><?php endif; ?>
 <?php foreach ($pending as $item): ?><tr>
-<td><?= esc($item['full_name'] ?? '—') ?></td><td><?= esc($item['email']) ?></td><td><?= $item['email_verified_at'] ? 'Да' : 'Нет' ?></td><td><?= esc($item['created_at']) ?></td><td class="actions">
+<td><?= esc($item['full_name'] ?? '—') ?></td><td><?= esc($item['email']) ?></td><td><?= $item['email_verified_at'] ? 'Да' : 'Нет' ?></td><td><?= esc($display->time($item['created_at'])) ?></td><td class="actions">
 <?php if ($item['email_verified_at']): ?><form method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/approve') ?>"><?= csrf_field() ?><button class="small-button positive">Одобрить</button></form><?php endif; ?>
 <form data-drawer-form="Отклонить заявку" method="post" action="<?= site_url('teacher/accounts/'.$item['id'].'/reject') ?>" onsubmit="return confirm('Отклонить заявку?')"><?= csrf_field() ?><input class="reason-input" name="reason" placeholder="Причина (обязательно)" required maxlength="1000"><button class="small-button danger">Отклонить</button></form>
 </td></tr><?php endforeach; ?>

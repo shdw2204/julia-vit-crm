@@ -31,9 +31,9 @@ print('OK: finance routes load and enforce teacher/student scope')
 form, _ = request(teacher, base+'/payments', contains='Robokassa')
 draft = next(f for f in re.findall(r'<form\b[^>]*>.*?</form>', form, flags=re.S)
              if f'action="{root}{base}/action/draft"' in f)
-controls = re.findall(r'<(?:select|input)\b(?![^>]*type="hidden")[^>]*>', draft)
-assert [re.search(r'name="([^"]+)"', c)[1] for c in controls] == ['student_id', 'amount', 'received_on']
-assert all('required' in c for c in controls)
+controls = re.findall(r'<(?:select|input|textarea)\b(?![^>]*type="hidden")[^>]*>', draft)
+assert [re.search(r'name="([^"]+)"', c)[1] for c in controls] == ['preparation_id', 'quantity', 'comment']
+assert all('required' in c for c in controls[:2]) and 'required' not in controls[2]
 assert 'name="reference"' not in draft and 'Номер платежа Robokassa' not in form
 fields = dict(student_id='12', amount='650.01', received_on=today.isoformat())
 for missing in fields:
@@ -238,7 +238,7 @@ for label, expected in {
     'Стоимость использованных занятий':'300,01 ₽',
     'Использовано занятий':'1',
     'Свободные средства на подготовках':'250,00 ₽',
-    'Стоимость оставшихся занятий':'0,00 ₽',
+    'Денежный остаток пакетов':'0,00 ₽',
     'Аннулировано пакетов':'1',
 }.items():
     assert figures['Финансы',label] == expected, (label,figures['Финансы',label],expected)
@@ -274,3 +274,4 @@ submit(teacher, 'auth/logout', form)
 request(teacher, base, 302, location='auth/login')
 request(former_session, base, 302, location='auth/login')
 print('OK: revoked teacher session is rejected even when its former cookie is replayed')
+

@@ -114,12 +114,15 @@ AND action IN ('charge_decision','charge_default') AND CAST(after_state->>'$.id'
 ORDER BY id DESC LIMIT 1
 SQL, [$entry['id'], $participant])->getRowArray();
         $face = (int)$slot['amount_cents'];
-        $amount = $rate === 50 ? intdiv($face+1,2) : $face;
+        $amount = $rate === 50 ? intdiv($face,2) : $face;
+        if ((new PackageBalance($this->store))->amount($package) < $amount) {
+            throw new DomainException('Недостаточно денежных средств для списания в этом пакете.');
+        }
         $id = $this->store->event('debit', $actor, $decision['reason'] ?? 'Решение о списании из календаря.', [
             'amount_cents' => $amount, 'lesson_count' => 1,
             'package_id' => $package, 'preparation_id' => $preparation, 'slot_no' => $slot['slot_no'],
             'participant_id' => $participant, 'entry_id' => $entry['id'],
-            'details' => ['rate'=>$rate,'slot_cents'=>$face,'waived_cents'=>$face-$amount,'attendance' => $row['attendance'], 'source' => $row['charge_source'],
+            'details' => ['rate'=>$rate,'slot_cents'=>$face,'retained_cents'=>$face-$amount,'attendance' => $row['attendance'], 'source' => $row['charge_source'],
                 'decision_history_id' => $decision['id'] ?? null, 'lesson_starts_at' => $entry['starts_at']],
         ]);
         $this->store->update('finance_slots', ['package_id' => $package, 'slot_no' => $slot['slot_no']], [
@@ -173,7 +176,9 @@ SQL, [$entry['id'], $participant])->getRowArray();
         $event = $this->store->event('return', $actor, $reason, $context + [
             'amount_cents' => -(int) $debit['amount_cents'], 'lesson_count' => -1, 'reverses_id' => $debit['id'],
             'details'=>['rate'=>$details['rate'] ?? 100,'slot_cents'=>(int)$slot['amount_cents'],
-                'waived_cents'=>-(int)($details['waived_cents'] ?? 0)],
+                ...(array_key_exists('retained_cents',$details)
+                    ? ['retained_cents'=>-(int)$details['retained_cents']]
+                    : ['waived_cents'=>-(int)($details['waived_cents'] ?? 0)])],
         ]);
         $this->store->update('finance_slots', ['package_id' => $debit['package_id'], 'slot_no' => $debit['slot_no']], [
             'active_debit_id' => null, 'active_participant_id' => null,
@@ -181,3 +186,4 @@ SQL, [$entry['id'], $participant])->getRowArray();
         return $event;
     }
 }
+

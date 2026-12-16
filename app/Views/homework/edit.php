@@ -37,7 +37,7 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
                 <?php foreach ($options['preparations'] as $row): ?>
                     <div><label><input type="checkbox" name="preparations[]" value="<?= (int) $row['id'] ?>"
                         <?= in_array((int) $row['id'], array_map('intval', $preparations), true) ? 'checked' : '' ?>>
-                        <?= esc($row['full_name'] . ' · ' . $row['subject']) ?></label></div>
+                        <?= esc(implode(' · ',[$row['full_name'],$row['subject'],$row['direction'],$row['exam_year'],$row['format']==='group'?'Группа':'Индивидуально'])) ?></label></div>
                 <?php endforeach; ?>
             </fieldset>
             <fieldset><legend>Назначить группам</legend>
@@ -47,9 +47,26 @@ $due = isset($task['due_at']) ? Schedule::fromUtc($task['due_at'], $zone)->forma
                         <?= in_array((int) $row['id'], array_map('intval', $groups), true) ? 'checked' : '' ?>> <?= esc($row['name']) ?></label></div>
                 <?php endforeach; ?>
             </fieldset>
-            <p><label>Номер связанного занятия <input name="lesson_id" type="number" min="1"
-                value="<?= esc((string) old('lesson_id', $task['lesson_id'] ?? '', false), 'attr') ?>"></label>
-                <a href="<?= site_url('teacher/calendar') ?>">Календарь</a></p>
+            <?php
+            $selectedLesson = (int)old('lesson_id',$task['lesson_id'] ?? 0,false);
+            $previous = json_decode($task['plan_topic'] ?? 'null',true);
+            $selectedTopic = old('plan_topic',$previous['key'] ?? '',false);
+            if ($previous) $options['topics'][$previous['key']] ??= $previous;
+            $display = new \App\Libraries\System\TeacherDisplay((int)session('user_id'));
+            ?>
+            <label>Занятие<select data-hw-link name="lesson_id"><option value="">Без привязки</option>
+            <?php foreach ($options['lessons'] as $item): ?>
+                <option data-owner="<?= $item['group_id']?'g'.(int)$item['group_id']:'p'.(int)$item['preparation_id'] ?>" value="<?= (int)$item['id'] ?>" <?= $selectedLesson===(int)$item['id']?'selected':'' ?>><?= esc(implode(' · ',array_filter([$display->time($item['starts_at']),$item['person'],$item['topic'] ?: $item['title']]))) ?></option>
+            <?php endforeach; ?>
+            <?php if ($selectedLesson && !in_array($selectedLesson,array_column($options['lessons'],'id'))): ?>
+                <option selected value="<?= $selectedLesson ?>">Ранее связанное занятие</option>
+            <?php endif; ?>
+            </select></label>
+            <label>Тема учебного плана<select data-hw-link name="plan_topic"><option value="">Без привязки</option>
+            <?php foreach ($options['topics'] as $key=>$item): ?>
+                <option data-owner="<?= esc($item['target'],'attr') ?>" value="<?= esc($key,'attr') ?>" <?= $selectedTopic===$key?'selected':'' ?>><?= esc($item['label']) ?></option>
+            <?php endforeach; ?>
+            </select></label>
         <?php else: ?>
             <p>Список назначений зафиксирован при публикации.</p>
         <?php endif; ?>

@@ -24,7 +24,7 @@ $displayJson = static fn (string $json): string => (string) json_encode(json_dec
     <?php foreach ($records as $record): ?>
         <details class="calendar-row">
             <summary>
-                <?= esc(Schedule::fromUtc($record['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>
+                <?= esc(Schedule::fromUtc($record['occurred_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('seconds'))) ?>
                 · <?= esc($labels[$record['action']] ?? $record['action']) ?>
                 · <?= esc($entities[$record['entity_type']]) ?> №<?= (int) $record['entity_id'] ?>
             </summary>
@@ -46,3 +46,4 @@ $displayJson = static fn (string $json): string => (string) json_encode(json_dec
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+

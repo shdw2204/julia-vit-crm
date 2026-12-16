@@ -163,6 +163,20 @@ SQL, [$teacher])->getResultArray();
         $input = $this->request->getPost();
         $upload = $this->request->getFileMultiple('files') ?? [];
         try {
+            if ($id && ($input['action'] ?? '') === 'publish_saved') {
+                $saved = $this->service()->teacherTask($this->user(),$id);
+                if ($saved['status'] !== 'draft' || (string)$saved['version'] !== ($input['version'] ?? '')) {
+                    throw new DomainException('Задание изменилось. Обновите страницу.');
+                }
+                $input = array_intersect_key($saved,array_flip(['version','title','description','instructions','material_url','lesson_id']));
+                $input = array_map(static fn($v)=>(string)$v,$input);
+                $input['action'] = 'publish';
+                $input['due'] = \App\Libraries\Calendar\Schedule::fromUtc($saved['due_at'],$this->zone())->format('Y-m-d\TH:i');
+                foreach (['groups'=>'group_ids','preparations'=>'preparation_ids'] as $name=>$key) {
+                    $input[$name] = array_map('strval',json_decode($saved[$key] ?? '[]',true,512,JSON_THROW_ON_ERROR));
+                }
+                $upload = [];
+            }
             $id = $this->service()->save($this->user(), $id, $input, $upload, ($input['action'] ?? '') === 'publish');
             return redirect()->to(site_url('teacher/homework/' . $id), 303)->with('success', 'Задание сохранено.');
         } catch (DomainException $error) {

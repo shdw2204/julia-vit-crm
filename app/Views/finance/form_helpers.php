@@ -1,7 +1,7 @@
 <?php
 $openForm = static function (string $action, string $back, ?int $id = null): void {
     $labels = [
-        'draft' => 'Зарегистрировать поступление', 'buy' => 'Создать пакет', 'tariff' => 'Сохранить версию тарифа',
+        'draft' => 'Добавить платёж', 'buy' => 'Создать пакет', 'tariff' => 'Сохранить версию тарифа',
         'confirm' => 'Подтвердить поступление', 'delete_draft' => 'Удалить черновик',
         'allocate' => 'Распределить оплату', 'correct_receipt' => 'Скорректировать сумму',
         'reverse_allocation' => 'Отменить распределение', 'thaw' => 'Разморозить пакет',
@@ -26,7 +26,7 @@ $prepField = static function (array $preparations, array $credits = []): void {
             <option value="">Выберите</option>
             <?php foreach ($preparations as $p): ?>
                 <option value="<?= (int) $p['id'] ?>">
-                    <?= esc($p['full_name'] . ' · ' . $p['subject'] . ' · ' . $p['direction'] . ' · ' . $p['exam_year'] . ' · №' . $p['id']) ?>
+                    <?= esc($p['full_name'] . ' · ' . $p['subject'] . ' · ' . $p['direction'] . ' · ' . $p['exam_year'] . ' · ' . ($p['format']==='group'?'Группа':'Индивидуально')) ?>
                     <?= isset($credits[$p['id']]) ? ' · ' . esc(\App\Libraries\Finance\Money::label($credits[$p['id']])) : '' ?>
                 </option>
             <?php endforeach; ?>

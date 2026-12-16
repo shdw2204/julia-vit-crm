@@ -61,6 +61,7 @@ _, created = post(teacher, 'teacher/progress/create', form, {
 })
 result = created['Location'].removeprefix(root)
 assert re.fullmatch(r'teacher/progress/result/\d+', result), result
+teacher_result_path = result
 routes[3][2].append(result.replace('teacher/', 'student/', 1))
 # Append only, keeping baseline screenshot numbers stable.
 extra = routes[1][2]
@@ -164,9 +165,11 @@ def verify_drawers(page, context):
 
     payments = root + 'teacher/finance/payments'
     page.goto(payments)
-    page.get_by_role('button', name='Зарегистрировать поступление', exact=False).click()
-    panel.locator('select[name=student_id]').select_option('12')
-    panel.locator('input[name=amount]').fill('123.47')
+    page.get_by_role('button', name='Добавить платёж', exact=False).click()
+    panel.locator('select[name=preparation_id]').select_option('11')
+    panel.locator('input[name=quantity]').fill('1')
+    panel.locator('textarea[name=comment]').fill('Тестовый платёж')
+    assert not panel.locator('[name=student_id],[name=amount],[name=received_on]').count()
     panel.get_by_role('button', name='Создать черновик').click()
     page.get_by_role('cell', name='123,47 ₽', exact=True).first.wait_for()
     assert page.url == payments and '/teacher/finance/payment/' in page.locator('.workspace-feedback a').get_attribute('href')
@@ -194,6 +197,7 @@ def verify_drawers(page, context):
     page.get_by_role('link', name='+ Занятие', exact=True).click()
     panel.locator('select[name=target]').wait_for()
     targets = panel.locator('select[name=target] option[value^="preparation:"]')
+    participant_name = targets.first.inner_text().split(' · ')[0].strip()
     panel.locator('select[name=target]').select_option(targets.first.get_attribute('value'))
     panel.locator('input[name=title]').fill('Синтетическое занятие Drawer')
     panel.locator('input[name=starts_at]').fill('2030-01-09T03:00')
@@ -202,7 +206,10 @@ def verify_drawers(page, context):
     confirm = page.locator('dialog.workspace-editor[open]').filter(has_text='Подтверждение события')
     assert page.url == calendar
     confirm.get_by_role('button', name='Сохранить вне рабочих часов').click()
-    page.locator('.agenda-mode').get_by_text('Синтетическое занятие Drawer', exact=True).wait_for()
+    agenda_event = page.locator('.agenda-mode .schedule-event',has_text='Синтетическое занятие Drawer')
+    agenda_event.get_by_text(participant_name,exact=True).wait_for()
+    agenda_event.get_by_text('Синтетическое занятие Drawer',exact=True).wait_for()
+    assert agenda_event.get_attribute('aria-label') == participant_name+' · Синтетическое занятие Drawer'
     assert page.url == calendar
     page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
@@ -581,7 +588,7 @@ with sync_playwright() as pw:
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'toolbar':'.reference-schedule-toolbar',
                     'grid':'.calendar-scroll', 'weekdays':'.schedule-head', 'interval':'[data-calendar-start="2030-01-07T08:00"]',
-                    'lesson':'.schedule-event[aria-label="Контрольный слот 0"]'
+                    'lesson':'.schedule-event[aria-label$=" · Контрольный слот 0"]'
                 }),
                 ('plan', teacher_plan, 1919, 917, {
                     'navigation':'.sidebar', 'header':'.topbar', 'selectors':'.reference-plan-selectors',
@@ -618,10 +625,10 @@ with sync_playwright() as pw:
             page.screenshot(path=out / 'reference-plan-preview.png', animations='disabled')
             preview.get_by_role('button', name='Подтвердить', exact=True).click()
             page.locator('[data-lesson-row] .sheet-topic', has_text='Audit linked topic · 30 мин').wait_for()
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
             plan_html = request(teacher, teacher_plan)[0]
             post(teacher, teacher_plan+'/generate/apply', plan_html, {'preview_ticket':ticket})
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
 
             form_url = teacher_plan + '/generate'
             edit_form = request(teacher, form_url)[0]
@@ -637,7 +644,7 @@ with sync_playwright() as pw:
             page.goto(root + teacher_plan)
             page.locator('[data-lesson-row] .sheet-topic',has_text='45 мин').wait_for()
             page.screenshot(path=out / 'direct-08-calendar.png',animations='disabled')
-            assert request(teacher, calendar_path)[0].count('aria-label="Audit linked topic"') == 1
+            assert len(re.findall(r'aria-label="[^"]+Audit linked topic"',request(teacher, calendar_path)[0])) == 1
             export, headers = request(teacher, teacher_plan + '/export')
             assert headers['Content-Type'].startswith('text/csv')
             assert 'Дата;Время;Тип;Раздел;Тема;Комментарий;Статус' in export
@@ -646,7 +653,15 @@ with sync_playwright() as pw:
             request(learner, form_url, 302)
             print('OK: plan generation previews before creating a calendar slot, replay is rejected and recalculation reuses the event')
             from daily import daily
-            daily(page,out)
+            try:
+                teacher_avatar = daily(page,out,teacher_result_path,teacher)
+                from half_balance_browser import half_balance
+                half_balance(page,out)
+                teacher_context = context
+            except Exception:
+                print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)
+                page.screenshot(path=out/'teacher-29-error.png')
+                raise
 
 
 
@@ -670,10 +685,15 @@ with sync_playwright() as pw:
             assert page.evaluate('window.drawerPageIdentity') and page.url == root+'settings/profile'
             assert context.request.get(root+'settings/avatar').body() == image
             audit = 'settings/audit?category=files&source=avatar'
-            assert 'downloaded' in request(student, audit)[0]
-            assert 'downloaded' not in request(teacher, audit)[0]
-            request(teacher, 'settings/avatar', 404)
-        context.close()
+            assert 'files.downloaded' in request(student, audit)[0]
+            assert 'files.downloaded' not in request(learner, audit)[0]
+            assert 'files.downloaded' in request(teacher, audit)[0]
+            assert teacher_avatar != image
+            assert teacher_context.request.get(root+'settings/avatar').body() == teacher_avatar
+            request(learner, 'settings/avatar', 404)
+            teacher_context.close()
+        if role != 'teacher':
+            context.close()
     from reference_capture import capture_references
     capture_references(browser, out.parent / "controls")
     browser.close()
@@ -732,3 +752,4 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
+

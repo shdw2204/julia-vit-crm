@@ -335,3 +335,137 @@ verified($store($d11)->row('finance_ledger', (int) $posted['id']) === $posted
     && $teaching->entry($lessonId)['starts_at'] === '2027-07-11 19:00:00',
     'changing the teacher profile preserves the posted debit and lesson UTC instant');
 $db->table('crm_time_settings')->where('id', 1)->update(['finance_timezone' => 'Europe/Moscow']);
+
+
+// Separate money and integer lessons, with the original immutable ledger as source.
+$at = '2027-07-13 15:00:00';
+$payment50 = $exec($at,'draft',['amount'=>'15000','received_on'=>'2027-07-13','student_id'=>'1']);
+$exec($at,'confirm',['id'=>(string)$payment50]);
+$fund50 = $allocate($at,$payment50,4,'15000');
+$package50 = $purchase($at,4,'15000','10','90',(string)$fund50);
+$assertBalance = static function (string $now,int $count,int $cents) use ($store,$package50): void {
+    $reader = new FinanceRead($store($now),1);
+    $rows = array_column($reader->packages(1),null,'id');
+    $row = $rows[$package50];
+    verified((int)$row['unused_lessons']===$count && (int)$row['unused_cents']===$cents
+        && (int)$reader->studentMoneyBalances(1)[4]===$cents
+        && (int)$reader->preparationBalances([4])[4]['cents']===$cents,
+        "package and student money balance = $count lessons / $cents cents");
+};
+$assertBalance($at,10,1500000);
+$events50 = [];
+foreach (['half','charge','half','no_charge'] as $i=>$choice) {
+    $day = '2027-07-'.(13+$i);
+    [$entry,[$cp]] = $lesson($day,'preparation:4','10');
+    $events50[] = [$entry,$cp];
+    $decide($day.' 15:00:00',$entry,$cp,'pending',$choice);
+    [$count,$sum] = [[9,1425000],[8,1275000],[7,1200000],[7,1200000]][$i];
+    $assertBalance($day.' 15:00:00',$count,$sum);
+}
+[$entry,$cp] = $events50[0];
+$firstHalf = $debit((int)$cp['id']);
+verified((int)$firstHalf['amount_cents']===75000 && (int)$firstHalf['lesson_count']===1
+    && (int)json_decode($firstHalf['details'],true)['retained_cents']===75000,'half debit is exactly half price and one integer lesson');
+$now = '2027-07-17 15:00:00';
+$decide($now,$entry,$cp,'half','charge');
+$assertBalance($now,7,1125000);
+$decide($now,$entry,$cp,'charge','half');
+$assertBalance($now,7,1200000);
+$decide($now,$entry,$cp,'half','no_charge');
+$assertBalance($now,8,1275000);
+$decide($now,$entry,$cp,'no_charge','charge');
+$assertBalance($now,7,1125000);
+$decide($now,$entry,$cp,'charge','no_charge');
+$assertBalance($now,8,1275000);
+$decide($now,$entry,$cp,'no_charge','half');
+$assertBalance($now,7,1200000);
+$secondHalf = $debit((int)$cp['id']);
+$refund50 = $exec($now,'refund',['id'=>(string)$secondHalf['id']]+$why);
+$assertBalance($now,8,1275000);
+verified($exec($now,'refund',['id'=>(string)$secondHalf['id']]+$why)===$refund50,'half refund idempotent');
+$assertBalance($now,8,1275000);
+for ($i=0;$i<8;$i++) {
+    $day = '2027-07-'.(18+$i);
+    [$entry,[$cp]] = $lesson($day,'preparation:4','10');
+    $decide($day.' 15:00:00',$entry,$cp,'pending','half');
+    $assertBalance($day.' 15:00:00',7-$i,1275000-75000*($i+1));
+}
+$assertBalance('2027-07-25 15:00:00',0,675000);
+verified($integrity('2027-07-25 15:00:00')===[],'half debits and compensating operations reconcile');
+
+// Carry the saved money across purchases on the same preparation, without new debt or a fractional lesson.
+$now = '2027-07-26 15:00:00';
+$db->table('teaching_conditions')->insert(['preparation_id'=>4,'unit_cents'=>150000,'package_count'=>6,
+    'package_cents'=>900000,'minutes'=>90,'revision'=>1]);
+$receiptInput = ['preparation_id'=>'4','quantity'=>'6','comment'=>'Перенос сохранённых средств'];
+$receiptKey = bin2hex(random_bytes(16));
+$db->query("CREATE TRIGGER test_fail_teacher_receipt BEFORE INSERT ON teacher_receipts FOR EACH ROW
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Simulated teacher receipt failure'");
+$before = array_map(fn($t)=>$db->table($t)->countAllResults(),['finance_payments','finance_requests','teacher_receipts']);
+rejected(fn()=>$exec($now,'draft',$receiptInput,$receiptKey),'receipt failure rolls back payment and idempotency key',RuntimeException::class);
+$db->query('DROP TRIGGER test_fail_teacher_receipt');
+verified($before===array_map(fn($t)=>$db->table($t)->countAllResults(),['finance_payments','finance_requests','teacher_receipts']),'payment and teacher_receipts are atomic');
+$nextPay = $exec($now,'draft',$receiptInput,$receiptKey);
+verified((int)$store($now)->row('finance_payments',$nextPay)['amount_cents']===225000
+    && $exec($now,'draft',$receiptInput,$receiptKey)===$nextPay,'6750 rubles reduces new 9000 ruble payment and retry is idempotent');
+$exec($now,'confirm',['id'=>(string)$nextPay]);
+$nextAlloc = $allocate($now,$nextPay,4,'2250');
+$nextPackage = $purchase($now,4,'9000','6','90',(string)$nextAlloc);
+$balances = array_column((new FinanceRead($store($now),1))->packages(1),null,'id');
+verified((int)$balances[$package50]['unused_cents']===0 && (int)$balances[$nextPackage]['unused_cents']===900000
+    && (int)(new FinanceRead($store($now),1))->studentMoneyBalances(1)[4]===900000,'old retained money applied once to next package');
+$lastHalf = $debit((int)$cp['id']);
+$exec($now,'refund',['id'=>(string)$lastHalf['id']]+$why);
+$balances = array_column((new FinanceRead($store($now),1))->packages(1),null,'id');
+verified((int)$balances[$package50]['unused_cents']===75000 && (int)$balances[$package50]['unused_lessons']===1,
+    'refund after transfer restores only actually charged 750 rubles and one lesson');
+[$entry,[$cp]] = $lesson('2027-07-26','preparation:4','10');
+rejected(fn()=>$decide($now,$entry,$cp,'pending','charge'),'100 percent refused if the FIFO package has only 750 rubles after transfer');
+$decide($now,$entry,$cp,'pending','half');
+$balances = array_column((new FinanceRead($store($now),1))->packages(1),null,'id');
+verified((int)$balances[$package50]['unused_cents']===0 && (int)$balances[$package50]['unused_lessons']===0,
+    'half debit from partially funded restored slot uses exactly remaining 750 rubles');
+verified($integrity($now)===[],'retained funding and compensating debit reconcile without overdraft');
+// An odd-cent discounted package and expiration of its last whole slot.
+$oddPay = $exec($now,'draft',['amount'=>'1500.01','received_on'=>'2027-07-26','student_id'=>'3']);
+$exec($now,'confirm',['id'=>(string)$oddPay]);
+$oddAlloc = $allocate($now,$oddPay,3,'1500.01');
+$oddPkg = $purchase($now,3,'1500.01','1','1',(string)$oddAlloc);
+[$entry,[$cp]] = $lesson('2027-07-27','preparation:3','13');
+$decide('2027-07-27 15:00:00',$entry,$cp,'pending','half');
+$oddDebit = $debit((int)$cp['id']);
+verified((int)$oddDebit['amount_cents']===75000 && (int)json_decode($oddDebit['details'],true)['retained_cents']===75001,
+    'odd kopeck stays on balance, no fractional lesson');
+$late = '2027-08-03 15:00:00';
+verified($integrity($late)===[] && (int)(new FinanceRead($store($late),1))->studentMoneyBalances(3)[3]===75001,
+    'retained money survives expiry of all lessons');
+$transferAll = $purchase($late,3,'750.01','1','30','');
+verified((int)(new FinanceRead($store($late),1))->studentMoneyBalances(3)[3]===75001,
+    'a package can be bought entirely from retained money without zero-valued payment');
+$exec($late,'void_package',['id'=>(string)$transferAll]+$why);
+verified((int)(new FinanceRead($store($late),1))->studentMoneyBalances(3)[3]===75001 && $integrity($late)===[],
+    'voiding unfired target package returns source funding without rewriting history');
+
+// Credit is transferable from an active package even if one untouched slot remains.
+$db->table('preparations')->insert(['id'=>5,'student_id'=>3,'subject_id'=>2,'direction_id'=>1,'exam_year'=>2027,'format'=>'individual','created_by'=>1]);
+$now = '2027-08-04 15:00:00';
+$activePay = $exec($now,'draft',['amount'=>'3000','received_on'=>'2027-08-04','student_id'=>'3']);
+$exec($now,'confirm',['id'=>(string)$activePay]);
+$activeAlloc = $allocate($now,$activePay,5,'3000');
+$activePkg = $purchase($now,5,'3000','2','90',(string)$activeAlloc);
+[$entry,[$cp]] = $lesson('2027-08-05','preparation:5','10');
+$now = '2027-08-05 15:00:00';
+$decide($now,$entry,$cp,'pending','half');
+$activePay2 = $exec($now,'draft',['amount'=>'750','received_on'=>'2027-08-05','student_id'=>'3']);
+$exec($now,'confirm',['id'=>(string)$activePay2]);
+$activeAlloc2 = $allocate($now,$activePay2,5,'750');
+$activePkg2 = $purchase($now,5,'1500','1','90',(string)$activeAlloc2);
+$activeBalances = array_column((new FinanceRead($store($now),1))->packages(3),null,'id');
+verified((int)$activeBalances[$activePkg]['unused_cents']===150000 && (int)$activeBalances[$activePkg]['unused_lessons']===1
+    && (int)$activeBalances[$activePkg2]['unused_cents']===150000 && (int)$activeBalances[$activePkg2]['unused_lessons']===1,
+    'active package retained money is transferable while unconsumed slot remains intact');
+verified($integrity($now)===[],'active package transfer reconciles');
+
+require __DIR__ . "/residual_safety.php";
+require __DIR__ . "/group_plan_safety.php";
+require __DIR__ . "/audit_history_safety.php";

@@ -145,7 +145,8 @@ class Preparations extends BaseController
             ->where('s.status','active')->orderBy('s.full_name')->orderBy('p.id')
             ->get($pick->limit(),$pick->offset())->getResultArray();
 
-        return view('preparations/show',['pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
+        $balances = (new \App\Libraries\Finance\FinanceRead(FinanceStore::connect($db),$this->teacher()))->preparationBalances([$id]);
+        return view('preparations/show',['balance'=>$balances[$id] ?? [],'pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
             'members'=>$memberPage->take($members),'eligiblePreparations'=>$pick->take($eligible),'availableGroups'=>$dest->take($available),
             'pick'=>$pick,'dest'=>$dest,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
@@ -388,3 +389,4 @@ class Preparations extends BaseController
     }
 
 }
+

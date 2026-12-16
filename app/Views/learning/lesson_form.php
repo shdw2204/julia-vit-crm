@@ -18,7 +18,7 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
                 <label>Занятие из календаря
                     <select name="<?= $row ? 'calendar_id' : 'entry_id' ?>"><option value="">Запланировать без даты</option>
                         <?php foreach ($available as $entry): ?>
-                            <option value="<?= (int) $entry['id'] ?>"><?= esc(Schedule::fromUtc($entry['starts_at'], $zone)->format('d.m.Y H:i') . ' · ' . $entry['title']) ?></option>
+                            <option value="<?= (int) $entry['id'] ?>"><?= esc(Schedule::fromUtc($entry['starts_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime')) . ' · ' . $entry['title']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
@@ -26,7 +26,7 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
             <?php if ($row): ?>
                 <input type="hidden" name="note_revision" value="<?= (int)$row['note_revision'] ?>">
                 <input type="hidden" name="entry_id" value="<?= (int) $row['id'] ?>">
-                <?php if ($row['starts_at']): ?><p><?= esc($row['title']) ?> · <?= esc(Schedule::fromUtc($row['starts_at'], $zone)->format('d.m.Y H:i')) ?></p><?php endif; ?>
+                <?php if ($row['starts_at']): ?><p><?= esc($row['title']) ?> · <?= esc(Schedule::fromUtc($row['starts_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></p><?php endif; ?>
                 <label>№ занятия <input type="number" min="1" max="200" name="position" value="<?= (int) $row['position'] ?>" required></label>
             <?php endif; ?>
             <label>Тема
@@ -45,3 +45,4 @@ $label = $row === null ? 'Добавить занятие в план' : 'Ред
         </form>
 </section>
 <?= $this->endSection() ?>
+

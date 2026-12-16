@@ -24,7 +24,7 @@ $noticeLabels = [
         <?php if ($preparations === []): ?><p>Подготовок пока нет.</p><?php endif; ?>
         <?php foreach ($preparations as $prep): ?>
             <p class="balance-line"><?= esc($prep['subject'] . ' · ' . $prep['direction'] . ' · ' . $prep['exam_year']) ?>
-                · <strong><?= $balances[(int) $prep['id']] ?? 0 ?> зан.</strong></p>
+                · <strong><?= $balances[(int) $prep['id']] ?? 0 ?> зан.</strong> · Баланс <?= esc(\App\Libraries\Finance\Money::label($moneyBalances[(int)$prep['id']] ?? 0)) ?></p>
         <?php endforeach; ?>
         <?= view('layouts/list_page', ['pager' => $prepPage, 'path' => 'student/finance', 'pageKey' => 'preparations',
             'filters' => array_filter(['page' => $pager->number, 'before' => $journalBefore])]) ?>
@@ -54,3 +54,4 @@ $noticeLabels = [
 <?php endif; ?>
 
 <?= $this->endSection() ?>
+

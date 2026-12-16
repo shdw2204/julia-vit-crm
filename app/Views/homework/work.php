@@ -54,7 +54,7 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
     <?php foreach ($attempts as $attempt): ?>
         <article class="card" id="attempt-<?= (int) $attempt['id'] ?>">
             <h4>Попытка №<?= (int) $attempt['attempt_no'] ?></h4>
-            <p><?= $attempt['submitted_at'] === null ? 'Черновик' : esc(Schedule::fromUtc($attempt['submitted_at'], $zone)->format('d.m.Y H:i')) ?>
+            <p><?= $attempt['submitted_at'] === null ? 'Черновик' : esc(Schedule::fromUtc($attempt['submitted_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 <?php if ($attempt['submitted_at'] !== null && $attempt['submitted_at'] > $attempt['submitted_due_at']): ?> · Сдано после срока<?php endif; ?>
             </p>
             <p style="white-space: pre-wrap; overflow-wrap: anywhere"><?= esc($attempt['answer']) ?></p>
@@ -74,3 +74,4 @@ $url = $teacher ? "teacher/homework/$assignment/work/$recipient" : "student/home
     <?php endforeach; ?>
 </section>
 <?= $this->endSection() ?>
+

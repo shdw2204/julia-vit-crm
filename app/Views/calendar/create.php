@@ -31,14 +31,14 @@ $weeklyData = static fn(string $key): string =>
                 <optgroup label="Индивидуальные подготовки">
                     <?php foreach ($individuals as $p): ?>
                         <option data-minutes="<?= (int)($p['minutes'] ?? 90) ?>" data-price="<?= Teaching::rubles($p['unit_cents'] ?? null) ?>" data-schedule="<?= $weeklyData('preparation:'.$p['id']) ?>" value="preparation:<?= (int) $p['id'] ?>" <?= old('target', '', false) === 'preparation:' . $p['id'] ? 'selected' : '' ?>>
-                            <?= esc(implode(' · ', [$p['full_name'], $p['subject'], $p['direction'], $p['exam_year']])) ?>
+                            <?= esc(implode(' · ', [$p['full_name'], $p['subject'], $p['direction'], $p['exam_year'], 'Индивидуально'])) ?>
                         </option>
                     <?php endforeach; ?>
                 </optgroup>
                 <optgroup label="Группы">
                     <?php foreach ($groups as $g): ?>
                         <option data-minutes="<?= (int) ($weeks['group:'.$g['id']]['minutes'] ?? 90) ?>" data-schedule="<?= $weeklyData('group:'.$g['id']) ?>" value="group:<?= (int) $g['id'] ?>" <?= old('target', '', false) === 'group:' . $g['id'] ? 'selected' : '' ?>>
-                            <?= esc(implode(' · ', [$g['name'], $g['subject'], $g['direction'], $g['exam_year']])) ?>
+                            <?= esc(implode(' · ', [$g['name'], $g['subject'], $g['direction'], $g['exam_year'], 'Группа'])) ?>
                         </option>
                     <?php endforeach; ?>
                 </optgroup>

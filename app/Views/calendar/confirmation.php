@@ -32,8 +32,8 @@ use App\Libraries\Calendar\Schedule;
                 <?php foreach ($warning->lessons as $lesson): ?>
                     <li>
                         <a href="<?= site_url('teacher/calendar/' . (int) $lesson['id']) ?>"><?= esc($lesson['title']) ?></a>
-                        · <?= esc(Schedule::fromUtc($lesson['starts_at'], $zone)->format('d.m.Y H:i')) ?>
-                        – <?= esc(Schedule::fromUtc($lesson['ends_at'], $zone)->format('d.m.Y H:i')) ?>
+                        · <?= esc(Schedule::fromUtc($lesson['starts_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
+                        – <?= esc(Schedule::fromUtc($lesson['ends_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                         · <?= esc(CalendarService::STATUSES[$lesson['status']]) ?>
                     </li>
                 <?php endforeach; ?>
@@ -63,3 +63,4 @@ use App\Libraries\Calendar\Schedule;
 </section>
 </div>
 <?= $this->endSection() ?>
+

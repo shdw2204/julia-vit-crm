@@ -31,8 +31,8 @@ use App\Libraries\Calendar\Schedule;
         <div class="calendar-toolbar calendar-row">
             <div>
                 <a href="<?= site_url('teacher/calendar/' . (int) $entry['id']) ?>">
-                    <?= esc(Schedule::fromUtc($entry['starts_at'], $zone)->format('d.m.Y H:i')) ?>
-                    – <?= esc(Schedule::fromUtc($entry['ends_at'], $zone)->format('d.m.Y H:i')) ?>
+                    <?= esc(Schedule::fromUtc($entry['starts_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
+                    – <?= esc(Schedule::fromUtc($entry['ends_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 </a>
                 <?php if ($entry['conflict_note'] !== null): ?>
                     <p class="muted"><?= esc($entry['conflict_note']) ?></p>
@@ -44,3 +44,4 @@ use App\Libraries\Calendar\Schedule;
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/calendar/series/' . (int) $series['id']]) ?>
 </section>
 <?= $this->endSection() ?>
+

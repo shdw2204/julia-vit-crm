@@ -12,15 +12,19 @@ require __DIR__ . '/form_helpers.php';
     <div class="receipt-action">
             <?php $openForm('draft', $tab); ?>
             <div class="form-grid">
-                <label class="span-2">Ученик
-                    <select name="student_id" required><option value="">Выберите ученика</option>
-                        <?php foreach ($students as $student): ?>
-                            <option value="<?= (int) $student['id'] ?>"<?= $suggestedStudent === (int)$student['id'] ? ' selected' : '' ?>><?= esc($student['full_name']) ?></option>
-                        <?php endforeach; ?>
+                <label class="span-2">Подготовка
+                    <select name="preparation_id" required><option value="">Выберите подготовку</option>
+                    <?php foreach ($receiptOptions as $opt): ?>
+                        <option value="<?= (int)$opt['id'] ?>"><?= esc(implode(' · ',array_filter([$opt['full_name'],$opt['subject'],$opt['direction'],$opt['exam_year'],
+                            $opt['format']==='group'?'Группа':'Индивидуально',
+                            (int)$opt['retained_cents']>0?'Остаток к зачёту '.Money::label($opt['retained_cents']):'']))) ?></option>
+                    <?php endforeach; ?>
                     </select>
                 </label>
-                <label>Сумма в рублях <input name="amount" inputmode="decimal" required></label>
-                <label>Дата поступления <input type="date" name="received_on" max="<?= esc($today, 'attr') ?>" value="<?= esc($today, 'attr') ?>" required></label>
+                <p class="muted">Сохранённые средства этой подготовки уменьшают сумму нового платежа за пакет.</p>
+                <?php if (!$receiptOptions): ?><p>Для добавления платежа укажите стоимость в подготовке.</p><?php endif; ?>
+                <label>Количество занятий<input name="quantity" type="number" min="1" max="10000" required></label>
+                <label class="span-2">Комментарий<textarea name="comment" maxlength="500"></textarea></label>
             </div>
             <button type="submit" class="button primary">Создать черновик</button></form>
     </div>
@@ -36,7 +40,7 @@ require __DIR__ . '/form_helpers.php';
             'Заработано за занятия' => Money::label($totals['earned']),
             'Остаток занятий' => $totals['remaining_lessons'],
             'Из них заморожено' => $totals['frozen_lessons'],
-            'Стоимость оставшихся занятий' => Money::label($totals['remaining_cents']),
+            'Денежный остаток пакетов' => Money::label($totals['remaining_cents']),
             'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
         ] as $label => $value): ?>
             <div><dt><?= esc($label) ?></dt><dd><?= esc((string) $value) ?></dd></div>
@@ -47,7 +51,7 @@ require __DIR__ . '/form_helpers.php';
         <?php if ($check === null): ?>
             <p>Результаты сверки пока отсутствуют.</p>
         <?php else: ?>
-            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?></p>
+            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></p>
             <p>Показана ограниченная выборка. Для полной сверки обратитесь к оператору CRM.</p>
             <?php if ($check['issues'] === []): ?>
                 <p>В этой выборке нет отображаемых записей о расхождениях.</p>
@@ -160,3 +164,4 @@ require __DIR__ . '/form_helpers.php';
     <?php $journalPath = 'teacher/finance/' . $tab; $financialTeacher = true; require __DIR__ . '/journal.php'; ?>
 <?php endif; ?>
 <?= $this->endSection() ?>
+

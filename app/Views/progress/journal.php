@@ -32,7 +32,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
         <label>Подготовка <select name="preparation"><option value="">Все</option>
             <?php foreach ($options['preparations'] as $row): ?>
                 <option value="<?= (int) $row['id'] ?>" <?= $filters['preparation'] === (int) $row['id'] ? 'selected' : '' ?>>
-                    <?= esc($row['subject'] . ' · ' . $row['full_name']) ?> · №<?= (int) $row['id'] ?>
+                    <?= esc(implode(' · ',[$row['full_name'],$row['subject'],$row['direction'],$row['exam_year'],$row['format']==='group'?'Группа':'Индивидуально'])) ?>
                 </option>
             <?php endforeach; ?>
         </select></label>
@@ -113,7 +113,7 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
         <article class="card">
             <h3><a href="<?= site_url($link) ?>"><?= esc($row['title']) ?></a></h3>
             <p>
-                <?= esc(Schedule::fromUtc($row['happened_at'], $zone)->format('d.m.Y H:i')) ?>
+                <?= esc(Schedule::fromUtc($row['happened_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 · <?= $row['source'] === 'assessment' ? 'Проверочная работа' : 'Домашняя работа' ?>
                 <?php if ($teacher && $student === null): ?>
                     · <a href="<?= site_url('teacher/progress/student/' . (int) $row['student_id']) ?>"><?= esc($row['full_name']) ?></a>
@@ -139,3 +139,4 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
     <?php endforeach; ?>
 </section>
 <?= $this->endSection() ?>
+

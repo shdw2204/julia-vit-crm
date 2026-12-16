@@ -97,10 +97,10 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                         <td><?php if ($editable): ?><a data-drawer-link href="<?= site_url($path.'/lessons/'.$entry['id'].'/edit') ?>">Привязать</a><?php else: ?>—<?php endif; ?></td><td>—</td>
                     <?php else: ?>
                     <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия">
-                        <?= esc($start->format('d.m.Y')) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'calendar']) : '' ?>
+                        <?= esc($start->format(\App\Libraries\System\TeacherDisplay::pattern('date'))) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'calendar']) : '' ?>
                     </a></td>
-                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="<?= esc($start->format('H:i') . '–' . $end->format('H:i'),'attr') ?>">
-                        <?= esc($teacher ? $start->format('H:i') : $start->format('H:i') . '–' . $end->format('H:i')) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'clock']) : '' ?>
+                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="<?= esc($start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) . '–' . $end->format(\App\Libraries\System\TeacherDisplay::pattern('time')),'attr') ?>">
+                        <?= esc($teacher ? $start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) : $start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) . '–' . $end->format(\App\Libraries\System\TeacherDisplay::pattern('time'))) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'clock']) : '' ?>
                     </a></td>
                     <?php endif; ?>
                     <td><?= $entry['group_id'] === null ? 'Индивидуальное' : 'Групповое' ?></td>
@@ -172,3 +172,4 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
         </table>
     </div>
 </section>
+

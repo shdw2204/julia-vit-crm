@@ -167,8 +167,8 @@ final class HomeworkService
 
     public function rosterOptions(int $teacher): array
     {
-        $preparations = $this->db->table('preparations p')->select('p.id,p.format,s.full_name,s.id AS student_id,sub.name AS subject')
-            ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')
+        $preparations = $this->db->table('preparations p')->select('p.id,p.format,p.exam_year,d.name AS direction,s.full_name,s.id AS student_id,sub.name AS subject')
+            ->join('students s', 's.id=p.student_id')->join('subjects sub', 'sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
             ->where(['p.created_by' => $teacher, 'p.status' => 'active', 's.status' => 'active'])
             ->where(Ownership::preparation('p',$teacher),null,false)
             ->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
@@ -187,7 +187,40 @@ AND NOT EXISTS (
 )
 ORDER BY g.name,g.id
 SQL, [$teacher, $teacher])->getResultArray();
-        return ['preparations' => $preparations, 'groups' => $groups];
+        $scope = Ownership::lesson('e',$teacher);
+        $lessons = $this->db->query("SELECT e.id,e.starts_at,e.title,e.group_id,e.preparation_id,
+            COALESCE(g.name,s.full_name) AS person,n.topic FROM calendar_entries e
+            LEFT JOIN student_groups g ON g.id=e.group_id LEFT JOIN preparations p ON p.id=e.preparation_id
+            LEFT JOIN students s ON s.id=p.student_id LEFT JOIN teaching_notes n ON n.preparation_id=p.id
+            AND n.reference_key=CONCAT('lesson:',e.id)
+            WHERE ($scope) AND e.type='lesson' AND e.status IN ('scheduled','confirmed') ORDER BY e.starts_at DESC")->getResultArray();
+        $topics = $this->topicChoices($teacher);
+        return compact('preparations','groups','lessons','topics');
+    }
+
+    private function topicChoices(int $teacher): array
+    {
+        if (!$this->db->tableExists('learning_assignments')) return [];
+        $plans = new \App\Libraries\Learning\LearningAssignments(new \App\Libraries\Learning\LearningStore($this->db));
+        $choices = $seen = [];
+        foreach ($plans->list($teacher,true,[],1000,0) as $a) {
+            if ($a['archived_at'] !== null) continue;
+            $target = $a['group_id'] ? 'g'.$a['group_id'] : 'p'.$a['preparation_id'];
+            $key = $target.':'.$a['version_id'];
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $tree = $plans->tree((int)$a['version_id']);
+            $walk = function ($parent,$prefix) use (&$walk,&$choices,$tree,$target,$key) {
+                foreach ($tree[$parent] ?? [] as $node) {
+                    if (!$node['effective']) continue;
+                    $label = $prefix.' › '.$node['title'];
+                    $choices[$key.':'.$node['node_key']] = compact('target','label');
+                    $walk($node['node_key'],$label);
+                }
+            };
+            $walk('',$a['title']);
+        }
+        return $choices;
     }
 
     private function recipients(int $teacher, array $preparations, array $groups): array
@@ -282,6 +315,23 @@ SQL, [$teacher, $teacher])->getResultArray();
                 $lesson = $this->number($input['lesson_id'] ?? null);
                 $recipients = $this->recipients($teacher, $preparations, $groups);
                 $this->checkLesson($teacher, $lesson, $groups, $recipients);
+                $previous = json_decode($task['plan_topic'] ?? 'null',true);
+                $selected = $input['plan_topic'] ?? ($previous['key'] ?? '');
+                if (!is_string($selected)) throw new DomainException('Проверьте выбранную тему.');
+                $next = null;
+                if ($selected !== '') {
+                    $topic = $this->topicChoices($teacher)[$selected] ?? null;
+                    if (!$topic && $selected === ($previous['key'] ?? null)) $topic = $previous;
+                    $targets = array_merge(array_map(fn($v)=>'p'.$v,$preparations),array_map(fn($v)=>'g'.$v,$groups));
+                    if (!$topic || count($targets)!==1 || $targets[0] !== $topic['target']) {
+                        throw new DomainException('Тема должна относиться к выбранной подготовке или группе.');
+                    }
+                    $next = ['key'=>$selected]+$topic;
+                }
+                if ($previous !== $next) {
+                    $data['plan_topic'] = $next ? json_encode($next,JSON_THROW_ON_ERROR) : null;
+                    $details['plan_topic'] = ['before'=>$previous,'after'=>$next];
+                }
                 if ($publish && $recipients === []) {
                     throw new DomainException('Выберите хотя бы одного ученика или группу.');
                 }

@@ -51,7 +51,7 @@ $last = $rows === [] ? null : end($rows)['id'];
             <?php $status = $teacher ? $row['status'] : HomeworkService::displayState($row['status'], $row['work_status'], $row['due_at']); ?>
             <li><a href="<?= site_url("$base/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a>
                 <span class="status-pill"><?= esc(HomeworkService::STATES[$status]) ?></span>
-                <span class="muted">до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format('d.m.Y H:i')) ?></span>
+                <span class="muted">до <?= esc(Schedule::fromUtc($row['due_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></span>
             </li>
         <?php endforeach; ?>
     </ul>
@@ -61,3 +61,4 @@ $last = $rows === [] ? null : end($rows)['id'];
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+

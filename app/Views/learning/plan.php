@@ -181,7 +181,7 @@ $collect();
                         <?php if ($node['due_date'] !== null && $node['due_date'] < $today && in_array($status,['pending','in_progress'],true)): ?><small>· Просрочено</small><?php endif; ?>
                     </td>
                     <td><span class="status-pill plan-<?= esc($status,'attr') ?>"><?= esc(LearningAssignments::STATES[$status]) ?></span></td>
-                    <td><?= $node['completed_at'] === null ? '—' : esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y')) ?></td>
+                    <td><?= $node['completed_at'] === null ? '—' : esc(Schedule::fromUtc($node['completed_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('date'))) ?></td>
                 </tr>
             <?php endforeach; ?>
             <tr data-plan-empty <?= $rows !== [] ? 'hidden' : '' ?>><td colspan="5">Темы по выбранным условиям не найдены.</td></tr>
@@ -217,7 +217,7 @@ $collect();
             $actions = ['assigned'=>'Назначен учебный план','upgrade'=>'Обновлена версия','progress'=>'Изменено прохождение',
                 'dates'=>'Перенесены сроки','linked'=>'Добавлена учебная связь','lesson_move'=>'Изменён порядок занятий','lesson_add'=>'Добавлено занятие','lesson_edit'=>'Изменена строка занятия','lesson_remove'=>'Занятия исключены из плана','lesson_generate'=>'План сгенерирован','lesson_recalculate'=>'План пересчитан'];
             ?>
-            <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
+            <li><?= esc($actions[$event['action']] ?? $event['action']) ?> · <?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 <?php if (! empty($after['title'])): ?> · <?= esc($after['title']) ?><?php endif; ?>
                 <?php if (isset(LearningAssignments::STATES[$after['status'] ?? ''])): ?>
                     · <?= esc(LearningAssignments::STATES[$after['status']]) ?>
@@ -230,3 +230,4 @@ $collect();
     </section>
 <?php endif; ?>
 <?= $this->endSection() ?>
+

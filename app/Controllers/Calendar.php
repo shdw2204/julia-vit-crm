@@ -102,7 +102,13 @@ class Calendar extends BaseController
             }
         }
         foreach ($entries as &$event) {
-            $event['title'] = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? $event['title'];
+            if ($event['type'] !== 'lesson') continue;
+            $name = $event['group_name'] ?? $event['student_name'] ?? '';
+            $topic = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? '';
+            $custom = trim($event['title']);
+            $event['caption'] = implode(' · ',array_unique(array_filter([$custom==='Занятие' || $custom===$name ? '' : $custom,$topic], 'strlen')));
+            $parts = array_filter([$name, $custom === 'Занятие' ? '' : $custom, $topic], 'strlen');
+            if ($parts) $event['title'] = implode(' · ',array_unique($parts));
         }
         unset($event);
 
@@ -139,6 +145,7 @@ class Calendar extends BaseController
                 foreach ($this->db->table('teaching_weeks')->select('target, settings, revision')
                     ->where('teacher_id', $this->teacher())->whereIn('target', $chunk)->get()->getResultArray() as $row) {
                     $settings = json_decode($row['settings'], true, 512, JSON_THROW_ON_ERROR);
+                    $settings['existing'] = array_keys($settings['entries'] ?? []);
                     unset($settings['entries']);
                     $weeks[$row['target']] = $settings + ['revision' => (int)$row['revision']];
                 }
@@ -182,6 +189,9 @@ class Calendar extends BaseController
                 if ($id && ($input['type'] ?? '')==='lesson') {
                     $entry = $this->calendar->entry($id,$actor);
                     $notes = new Teaching($this->db,$actor);
+                    if ($entry['group_id'] && ($input['frequency'] ?? 'once') === 'once') {
+                        $notes->link('group:'.$entry['group_id'], [['id'=>$id]], true);
+                    }
                     foreach ($this->calendar->roster($entry,$entry['starts_at']) as $person) {
                         $pid = (int)$person['preparation_id'];
                         $cost = $entry['group_id'] ? null : Teaching::cents($input['lesson_price'] ?? '');
@@ -216,13 +226,15 @@ class Calendar extends BaseController
                 ->where('cp.entry_id', $id)->orderBy('s.full_name')->orderBy('cp.id')
                 ->get($pager->limit(), $pager->offset())->getResultArray();
         $participants = $pager->take($participants);
+        $balances = (new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($this->db),$this->teacher()))
+            ->preparationBalances(array_column($participants,'preparation_id'));
         $group = $entry['group_id'] === null ? null
             : $this->db->table('student_groups')->select('name')->where('id', $entry['group_id'])->get()->getRowArray();
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
         $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
-        return $this->render('show', $entry['title'], compact('cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        return $this->render('show', $entry['title'], compact('balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string
@@ -385,10 +397,16 @@ class Calendar extends BaseController
             $slot = isset($p['id']) ? $this->db->table('finance_slots')->where('active_participant_id',$p['id'])->get()->getRowArray() : null;
             $candidate = $slot ?? ($packages->debitCandidates($pid,$this->teacher())[0] ?? null);
             $cost = $note['unit_cents'] ?? $terms['unit_cents'] ?? $candidate['amount_cents'] ?? null;
+            $half = intdiv((int)($candidate['amount_cents'] ?? 0),2);
+            if ($slot && ($p['charge_decision'] ?? '')==='half') {
+                $activeDebit = $this->db->table('finance_ledger')->where('id',$slot['active_debit_id'])->get()->getRowArray();
+                if ($activeDebit) $half = (int)$activeDebit['amount_cents'];
+            }
+
             $fingerprint = hash('sha256',json_encode([$entry['starts_at'],$entry['ends_at'],$entry['status'],$p['id'] ?? null,
                 $p['attendance'] ?? null,$p['charge_decision'] ?? null,$p['charge_source'] ?? null,$note['revision'],$cost,
                 $candidate['package_id'] ?? null,$candidate['slot_no'] ?? null,$candidate['amount_cents'] ?? null],JSON_THROW_ON_ERROR));
-            $cards[$pid] = $p + ['note'=>$note,'price'=>$cost,'amount'=>$candidate['amount_cents'] ?? null,'check'=>$fingerprint];
+            $cards[$pid] = $p + ['note'=>$note,'price'=>$cost,'amount'=>$candidate['amount_cents'] ?? null,'half_amount'=>$half,'check'=>$fingerprint];
         }
         return $cards;
     }
@@ -512,3 +530,4 @@ class Calendar extends BaseController
         return $redirect;
     }
 }
+
