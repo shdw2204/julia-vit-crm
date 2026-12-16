@@ -1,6 +1,6 @@
 <?php
 $labels = \App\Libraries\System\EventNames::LABELS;
-$categories = array_intersect_key($labels,array_flip(['security','notifications','finance','settings','calendar','progress','homework','students','accounts','feedback','learning','files','integration']));
+$categories = array_intersect_key($labels,array_flip(['security','notifications','finance','settings','calendar','progress','homework','students','accounts','feedback','learning','files','integration','registration','backup','groups','preparations']));
 $actionOptions = [];
 foreach ($labels as $key=>$name) {
     if (!str_contains($key,'.')) continue;
@@ -16,7 +16,7 @@ $details = static function ($json) use ($labels,$display) {
         if ($k==='byte_count') $v = $display::size((int)$v);
         if (in_array($k,['status','result','source','charge_decision','attendance'],true)) $v = $labels[$v] ?? 'Нет сведений';
         if (in_array($k,['date_format','time_format'],true)) $v = (new DateTimeImmutable('2026-12-15 14:30'))->format($v);
-        if ($k==='amount_cents') $v = number_format($v/100,2,',',' ');
+        if (in_array($k,['amount_cents','retained_cents'],true)) $v = str_replace(' ₽','',\App\Libraries\Finance\Money::label((string)$v));
         if ($k==='starts_at' && is_string($v) && preg_match('/^\d{4}-/', $v)) $v = $display->time($v);
         if ($k==='preparation') $v = strtr($v,['individual'=>'Индивидуально','group'=>'Группа']);
         $parts[] = ($labels[$k] ?? 'Значение').' · '.$v;
@@ -49,10 +49,14 @@ $details = static function ($json) use ($labels,$display) {
 <p><a href="<?= site_url('settings/audit.csv').'?'.esc(http_build_query($audit['filters']),'attr') ?>">CSV · до 1000 записей</a></p>
 <?php if ($audit['rows'] === []): ?><p>Записей нет.</p><?php endif; ?>
 <?php foreach ($audit['rows'] as $row): ?>
-    <details class="activity"><summary><?= esc($display->time($row['at'])) ?> · <?= esc($labels[$row['category']] ?? 'Система') ?> · <?= esc($labels[$row['category'].'.'.$row['action']] ?? $labels[$row['action']] ?? 'Операция') ?></summary>
+    <details class="activity"><summary><?= esc($display->time($row['at'])) ?> · <?= esc($labels[$row['category']] ?? 'Неизвестная категория') ?> · <?= esc(\App\Libraries\System\EventNames::action($row['category'],$row['action'])) ?></summary>
         <p><?= esc($row['actor_id'] === null ? 'Система' : ((int)$row['actor_id']===(int)session('user_id')?'Вы':'Пользователь')) ?></p>
         <?php if ($row['before_state'] !== null): ?><p>Было · <?= esc($details($row['before_state'])) ?></p><?php endif; ?>
         <?php if ($row['after_state'] !== null): ?><p>Стало · <?= esc($details($row['after_state'])) ?></p><?php endif; ?>
+        <?php $states = array_merge(json_decode($row['before_state'] ?? '{}',true) ?? [],json_decode($row['after_state'] ?? '{}',true) ?? []); ?>
+        <?php if ($row['object_id'] !== null && !array_filter(array_intersect_key($states,array_flip(['title','historic_name','current_name','student','object_name'])))): ?>
+            <p class="muted">Название связанного объекта не сохранено или недоступно.</p>
+        <?php endif; ?>
         <details><summary>Технические сведения</summary>
             <p>Запись <?= (int)$row['id'] ?> · объект <?= (int)$row['object_id'] ?> · инициатор <?= (int)$row['actor_id'] ?> · <?= esc($row['category'].'.'.$row['action']) ?> · <?= esc($row['at']) ?> UTC</p>
         </details>
@@ -61,3 +65,4 @@ $details = static function ($json) use ($labels,$display) {
 <?php foreach ([$audit['page']>1 ? $audit['page']-1 : 0,$audit['more'] && $audit['page']<250 ? $audit['page']+1 : 0] as $page): ?>
     <?php if ($page): ?><a class="button secondary" href="?<?= esc(http_build_query(['page'=>$page]+$audit['filters']),'attr') ?>">Страница <?= $page ?></a><?php endif; ?>
 <?php endforeach; ?>
+

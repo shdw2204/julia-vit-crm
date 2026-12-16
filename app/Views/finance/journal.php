@@ -21,7 +21,8 @@ if ($more) {
                 <td><?= esc(Money::label($event['amount_cents'])) ?><br><?= (int) $event['lesson_count'] ?> зан.
                     <?php $rateInfo = json_decode($event['details'] ?? '{}',true); ?>
                     <?php if (($rateInfo['rate'] ?? 100) === 50): ?>
-                        <br><small>50% от <?= esc(Money::label($rateInfo['slot_cents'])) ?> · <?= $event['kind']==='return'?'Отмена скидки':'Скидка' ?> <?= esc(Money::label(abs($rateInfo['waived_cents']))) ?></small>
+                        <br><small>50% от <?= esc(Money::label($rateInfo['slot_cents'])) ?> · <?php if (array_key_exists('retained_cents',$rateInfo)): ?><?= $event['kind']==='return'?'Отмена сохранения остатка':'Сохранено на балансе' ?> <?= esc(Money::label(abs($rateInfo['retained_cents']))) ?>
+                        <?php else: ?><?= $event['kind']==='return'?'Отмена прежней скидки':'Прежняя скидка' ?> <?= esc(Money::label(abs($rateInfo['waived_cents'] ?? 0))) ?><?php endif; ?></small>
                     <?php endif; ?>
                 </td>
                 <td>
@@ -57,3 +58,4 @@ if ($more) {
     </table>
 </div>
 <?php if ($more): ?><a href="<?= site_url($journalPath) ?>?before=<?= (int) end($events)['id'] ?><?= ! $financialTeacher && isset($pager) ? '&amp;page=' . $pager->number . '&amp;preparations=' . $prepPage->number : '' ?>">Более ранние операции</a><?php endif; ?>
+

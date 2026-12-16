@@ -226,13 +226,15 @@ class Calendar extends BaseController
                 ->where('cp.entry_id', $id)->orderBy('s.full_name')->orderBy('cp.id')
                 ->get($pager->limit(), $pager->offset())->getResultArray();
         $participants = $pager->take($participants);
+        $balances = (new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($this->db),$this->teacher()))
+            ->preparationBalances(array_column($participants,'preparation_id'));
         $group = $entry['group_id'] === null ? null
             : $this->db->table('student_groups')->select('name')->where('id', $entry['group_id'])->get()->getRowArray();
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
         $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
-        return $this->render('show', $entry['title'], compact('cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        return $this->render('show', $entry['title'], compact('balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string
@@ -522,3 +524,4 @@ class Calendar extends BaseController
         return $redirect;
     }
 }
+

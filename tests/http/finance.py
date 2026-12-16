@@ -238,7 +238,7 @@ for label, expected in {
     'Стоимость использованных занятий':'300,01 ₽',
     'Использовано занятий':'1',
     'Свободные средства на подготовках':'250,00 ₽',
-    'Стоимость оставшихся занятий':'0,00 ₽',
+    'Денежный остаток пакетов':'0,00 ₽',
     'Аннулировано пакетов':'1',
 }.items():
     assert figures['Финансы',label] == expected, (label,figures['Финансы',label],expected)
@@ -274,3 +274,4 @@ submit(teacher, 'auth/logout', form)
 request(teacher, base, 302, location='auth/login')
 request(former_session, base, 302, location='auth/login')
 print('OK: revoked teacher session is rejected even when its former cookie is replayed')
+

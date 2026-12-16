@@ -442,7 +442,9 @@ class Students extends BaseController
     {
         $db = db_connect();
         $store = \App\Libraries\Finance\FinanceStore::connect($db);
-        $balances = (new \App\Libraries\Finance\FinanceRead($store,$teacher))->studentBalances($student);
+        $reader = new \App\Libraries\Finance\FinanceRead($store,$teacher);
+        $balances = $reader->studentBalances($student);
+        $money = $reader->studentMoneyBalances($student);
         $ledger = \App\Libraries\Finance\FinanceOwnership::ledger('l',$teacher);
         $earned = \App\Libraries\Finance\FinanceRead::netSql('lesson');
         $income = $db->query("SELECT $earned AS total,
@@ -465,6 +467,7 @@ class Students extends BaseController
                 WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
                 GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
         }
-        return ['available'=>$balances[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
+        return ['available'=>$balances[$prep] ?? 0,'money_balance'=>$money[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
     }
 }
+

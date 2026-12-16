@@ -335,3 +335,60 @@ verified($store($d11)->row('finance_ledger', (int) $posted['id']) === $posted
     && $teaching->entry($lessonId)['starts_at'] === '2027-07-11 19:00:00',
     'changing the teacher profile preserves the posted debit and lesson UTC instant');
 $db->table('crm_time_settings')->where('id', 1)->update(['finance_timezone' => 'Europe/Moscow']);
+
+
+// Separate money and integer lessons, with the original immutable ledger as source.
+$at = '2027-07-13 15:00:00';
+$payment50 = $exec($at,'draft',['amount'=>'15000','received_on'=>'2027-07-13','student_id'=>'1']);
+$exec($at,'confirm',['id'=>(string)$payment50]);
+$fund50 = $allocate($at,$payment50,4,'15000');
+$package50 = $purchase($at,4,'15000','10','90',(string)$fund50);
+$assertBalance = static function (string $now,int $count,int $cents) use ($store,$package50): void {
+    $reader = new FinanceRead($store($now),1);
+    $rows = array_column($reader->packages(1),null,'id');
+    $row = $rows[$package50];
+    verified((int)$row['unused_lessons']===$count && (int)$row['unused_cents']===$cents
+        && (int)$reader->studentMoneyBalances(1)[4]===$cents
+        && (int)$reader->preparationBalances([4])[4]['cents']===$cents,
+        "package and student money balance = $count lessons / $cents cents");
+};
+$assertBalance($at,10,1500000);
+$events50 = [];
+foreach (['half','charge','half','no_charge'] as $i=>$choice) {
+    $day = '2027-07-'.(13+$i);
+    [$entry,[$cp]] = $lesson($day,'preparation:4','10');
+    $events50[] = [$entry,$cp];
+    $decide($day.' 15:00:00',$entry,$cp,'pending',$choice);
+    [$count,$sum] = [[9,1425000],[8,1275000],[7,1200000],[7,1200000]][$i];
+    $assertBalance($day.' 15:00:00',$count,$sum);
+}
+[$entry,$cp] = $events50[0];
+$firstHalf = $debit((int)$cp['id']);
+verified((int)$firstHalf['amount_cents']===75000 && (int)$firstHalf['lesson_count']===1
+    && (int)json_decode($firstHalf['details'],true)['retained_cents']===75000,'half debit is exactly half price and one integer lesson');
+$now = '2027-07-17 15:00:00';
+$decide($now,$entry,$cp,'half','charge');
+$assertBalance($now,7,1125000);
+$decide($now,$entry,$cp,'charge','half');
+$assertBalance($now,7,1200000);
+$decide($now,$entry,$cp,'half','no_charge');
+$assertBalance($now,8,1275000);
+$decide($now,$entry,$cp,'no_charge','charge');
+$assertBalance($now,7,1125000);
+$decide($now,$entry,$cp,'charge','no_charge');
+$assertBalance($now,8,1275000);
+$decide($now,$entry,$cp,'no_charge','half');
+$assertBalance($now,7,1200000);
+$secondHalf = $debit((int)$cp['id']);
+$refund50 = $exec($now,'refund',['id'=>(string)$secondHalf['id']]+$why);
+$assertBalance($now,8,1275000);
+verified($exec($now,'refund',['id'=>(string)$secondHalf['id']]+$why)===$refund50,'half refund idempotent');
+$assertBalance($now,8,1275000);
+for ($i=0;$i<8;$i++) {
+    $day = '2027-07-'.(18+$i);
+    [$entry,[$cp]] = $lesson($day,'preparation:4','10');
+    $decide($day.' 15:00:00',$entry,$cp,'pending','half');
+    $assertBalance($day.' 15:00:00',7-$i,1275000-75000*($i+1));
+}
+$assertBalance('2027-07-25 15:00:00',0,675000);
+verified($integrity('2027-07-25 15:00:00')===[],'half debits and compensating operations reconcile');

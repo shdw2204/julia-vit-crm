@@ -20,17 +20,21 @@ final class FinanceRead
         $earned = self::netSql('lesson');
         return $this->store->db->query(<<<SQL
 WITH package_states AS ($states), stock AS (
-    SELECT s.amount_cents, k.frozen, (NOT k.frozen AND COALESCE(k.expires_before <= ?,0)) AS expired
-    FROM finance_slots s JOIN package_states k ON k.id=s.package_id WHERE s.active_debit_id IS NULL
+    SELECT IF(s.active_debit_id IS NULL,s.amount_cents,0) AS unused_cents,
+      s.active_debit_id IS NULL AS unused, COALESCE(CAST(d.details->>'$.retained_cents' AS SIGNED),0) AS retained,
+      k.frozen, (NOT k.frozen AND COALESCE(k.expires_before <= ?,0)) AS expired
+    FROM finance_slots s JOIN package_states k ON k.id=s.package_id
+    LEFT JOIN finance_ledger d ON d.id=s.active_debit_id
 ), cash AS (
     SELECT $cash AS received, $earned AS earned
     FROM finance_ledger l WHERE $ledger
 )
 SELECT cash.*,
-    (SELECT COUNT(*) FROM stock WHERE NOT expired) AS remaining_lessons,
-    (SELECT COUNT(*) FROM stock WHERE frozen) AS frozen_lessons,
-    (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE NOT expired) AS remaining_cents,
-    (SELECT COALESCE(SUM(amount_cents),0) FROM stock WHERE expired) AS expired_cents
+    (SELECT COUNT(*) FROM stock WHERE unused AND NOT expired) AS remaining_lessons,
+    (SELECT COUNT(*) FROM stock WHERE unused AND frozen) AS frozen_lessons,
+    (SELECT COALESCE(SUM(IF(expired,0,unused_cents)+retained),0) FROM stock) AS remaining_cents,
+    (SELECT COALESCE(SUM(retained),0) FROM stock) AS retained_cents,
+    (SELECT COALESCE(SUM(unused_cents),0) FROM stock WHERE expired) AS expired_cents
 FROM cash
 SQL, array_fill(0, 3, $this->store->today))->getRowArray();
     }
@@ -117,7 +121,8 @@ SQL;
         $query = $this->store->db->table('finance_packages k')->select(
             'k.*, p.student_id, s.full_name, sub.name AS subject, f.starts_on AS frozen_since, f.scheduled_end_before,
             (SELECT COUNT(*) FROM finance_slots x WHERE x.package_id=k.id AND x.active_debit_id IS NULL) AS unused_lessons,
-            (SELECT COALESCE(SUM(x.amount_cents),0) FROM finance_slots x WHERE x.package_id=k.id AND x.active_debit_id IS NULL) AS unused_cents',
+            (SELECT COALESCE(SUM(IF(x.active_debit_id IS NULL,x.amount_cents,0)+COALESCE(CAST(d.details->>\'$.retained_cents\' AS SIGNED),0)),0)
+                FROM finance_slots x LEFT JOIN finance_ledger d ON d.id=x.active_debit_id WHERE x.package_id=k.id) AS unused_cents',
             false
         )->join('preparations p', 'p.id=k.preparation_id')->join('students s', 's.id=p.student_id')
             ->join('subjects sub', 'sub.id=p.subject_id')->join('finance_freezes f', 'f.open_package_id=k.id', 'left');
@@ -177,6 +182,51 @@ AND (k.expires_before IS NULL OR k.expires_before>?)
 GROUP BY k.preparation_id
 SQL, [$today, $today, $student, $today])->getResultArray();
         return array_column($rows, 'remaining', 'preparation_id');
+    }
+
+    /** Monetary balance includes conserved money from consumed slots, including exhausted packages. */
+    public function studentMoneyBalances(int $student): array
+    {
+        $scope = FinanceOwnership::package('original', 'card.created_by');
+        if ($this->teacher !== null) {
+            $scope .= ' AND (' . FinanceOwnership::package('original', $this->teacher) . ')';
+        }
+        $states = self::packageStatesSql();
+        $today = $this->store->today;
+        $rows = $this->store->db->query(<<<SQL
+WITH package_states AS ($states)
+SELECT k.preparation_id,
+    SUM(IF(s.active_debit_id IS NULL AND (k.expires_before IS NULL OR k.expires_before>? OR k.frozen),s.amount_cents,0)
+        + COALESCE(CAST(d.details->>'$.retained_cents' AS SIGNED),0)) AS cents
+FROM preparations p JOIN students card ON card.id=p.student_id JOIN package_states k ON k.preparation_id=p.id
+JOIN finance_packages original ON original.id=k.id JOIN finance_slots s ON s.package_id=k.id
+LEFT JOIN finance_ledger d ON d.id=s.active_debit_id
+WHERE p.student_id=? AND ($scope)
+GROUP BY k.preparation_id
+SQL, [$today,$today,$today,$student])->getResultArray();
+        return array_column($rows,'cents','preparation_id');
+    }
+
+    /** Only the teacher's own preparations, using the same definitions as the finance summary. */
+    public function preparationBalances(array $ids): array
+    {
+        if ($this->teacher === null || $ids === []) return [];
+        $ids = array_unique(array_map('intval',$ids));
+        $ids = implode(',', $ids);
+        $states = self::packageStatesSql($this->teacher);
+        $today = $this->store->today;
+        $rows = $this->store->db->query(<<<SQL
+WITH package_states AS ($states)
+SELECT k.preparation_id,
+    SUM(s.active_debit_id IS NULL AND NOT k.frozen AND (k.expires_before IS NULL OR k.expires_before>?)) AS lessons,
+    SUM(IF(s.active_debit_id IS NULL AND (k.expires_before IS NULL OR k.expires_before>? OR k.frozen),s.amount_cents,0)
+        + COALESCE(CAST(d.details->>'$.retained_cents' AS SIGNED),0)) AS cents
+FROM package_states k JOIN finance_slots s ON s.package_id=k.id
+LEFT JOIN finance_ledger d ON d.id=s.active_debit_id
+WHERE k.preparation_id IN ($ids)
+GROUP BY k.preparation_id
+SQL, [$today,$today,$today,$today])->getResultArray();
+        return array_column($rows,null,'preparation_id');
     }
 
     public function preparations(?int $student = null, ?ListPage $pager = null): array
@@ -297,3 +347,4 @@ SQL)->getResultArray();
         return 'l.preparation_id=p.id AND (' . FinanceOwnership::ledger('l','p.created_by') . ')';
     }
 }
+

@@ -17,7 +17,19 @@ final class Audit
     private function sources(int $actor, bool $teacher, bool $operator): array
     {
         $scope = "(e.owner_id=$actor OR e.actor_id=$actor" . ($operator ? ' OR e.owner_id=0' : '') . ')';
-        $sources = ["SELECT e.id,e.occurred_at AS at,e.actor_id,e.category,e.action,e.object_id,e.before_state,e.after_state
+        $sources = ["SELECT e.id,e.occurred_at AS at,e.actor_id,e.category,e.action,e.object_id,e.before_state,
+            CASE WHEN e.category IN ('groups','preparations','registration') THEN JSON_SET(COALESCE(e.after_state,JSON_OBJECT()),'$.current_name',
+              CASE WHEN e.category='groups' AND e.action<>'membership_ended' THEN
+                (SELECT g.name FROM student_groups g WHERE g.id=e.object_id AND g.teacher_id=$actor)
+              WHEN e.category='preparations' THEN
+                (SELECT CONCAT_WS(' · ',s.full_name,sub.name,p.exam_year) FROM preparations p JOIN students s ON s.id=p.student_id
+                 JOIN subjects sub ON sub.id=p.subject_id WHERE p.id=e.object_id AND p.created_by=$actor AND s.created_by=$actor)
+              WHEN e.category='registration' AND e.action LIKE 'invitation_%' THEN
+                (SELECT s.full_name FROM students s WHERE s.id=e.object_id AND s.created_by=$actor)
+              WHEN e.category='registration' AND e.action='registered' THEN
+                (SELECT s.full_name FROM students s WHERE s.user_id=e.object_id AND s.created_by=$actor)
+              ELSE NULL END)
+            ELSE e.after_state END
             FROM system_events e WHERE $scope" . ($teacher ? '' : " AND e.category IN ('security','settings','files')")];
         $notice = \App\Libraries\Notifications\NotificationStore::visibleSql($actor,'n');
         $sources[] = "SELECT d.id,d.occurred_at,NULL,'notifications',d.outcome,n.object_id,NULL,
@@ -33,11 +45,18 @@ final class Audit
         $prep = Ownership::preparation('p',$actor);
         $homework = Ownership::homework('a',$actor);
         $sources[] = "SELECT l.id,l.occurred_at,l.actor_id,'finance',l.kind,COALESCE(l.package_id,l.payment_id,l.preparation_id),
-            NULL,JSON_OBJECT('amount_cents',l.amount_cents,'lessons',l.lesson_count,'reason',l.reason)
+            NULL,JSON_OBJECT('amount_cents',l.amount_cents,'lessons',l.lesson_count,'reason',l.reason,
+                'current_name',COALESCE((SELECT CONCAT_WS(' · ',s.full_name,k.name) FROM finance_packages k
+                    JOIN preparations p ON p.id=k.preparation_id JOIN students s ON s.id=p.student_id WHERE k.id=l.package_id),
+                    (SELECT s.full_name FROM preparations p JOIN students s ON s.id=p.student_id WHERE p.id=l.preparation_id),
+                    (SELECT s.full_name FROM finance_payments pay JOIN students s ON s.id=pay.student_id WHERE pay.id=l.payment_id AND s.created_by=$actor)),
+                'retained_cents',JSON_EXTRACT(l.details,'$.retained_cents'))
             FROM finance_ledger l WHERE $finance";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'calendar',h.action,h.entity_id,
             JSON_OBJECT('title',JSON_EXTRACT(h.before_state,'$.title'),'attendance',JSON_EXTRACT(h.before_state,'$.attendance'),'charge_decision',JSON_EXTRACT(h.before_state,'$.charge_decision'),'status',JSON_EXTRACT(h.before_state,'$.status'),'starts_at',JSON_EXTRACT(h.before_state,'$.starts_at')),
-            JSON_OBJECT('reason',h.reason,'title',JSON_EXTRACT(h.after_state,'$.title'),'attendance',JSON_EXTRACT(h.after_state,'$.attendance'),'charge_decision',JSON_EXTRACT(h.after_state,'$.charge_decision'),'status',JSON_EXTRACT(h.after_state,'$.status'),'starts_at',JSON_EXTRACT(h.after_state,'$.starts_at'))
+            JSON_OBJECT('reason',h.reason,'title',JSON_EXTRACT(h.after_state,'$.title'),
+                'current_name',CASE h.entity_type WHEN 'entry' THEN (SELECT ce.title FROM calendar_entries ce WHERE ce.id=h.entity_id)
+                    WHEN 'series' THEN (SELECT cs.title FROM calendar_series cs WHERE cs.id=h.entity_id) ELSE NULL END,'attendance',JSON_EXTRACT(h.after_state,'$.attendance'),'charge_decision',JSON_EXTRACT(h.after_state,'$.charge_decision'),'status',JSON_EXTRACT(h.after_state,'$.status'),'starts_at',JSON_EXTRACT(h.after_state,'$.starts_at'))
             FROM calendar_history h
             WHERE (h.actor_id IS NULL OR h.actor_id=$actor) AND (
                 (h.entity_type='entry' AND EXISTS (SELECT 1 FROM calendar_entries ce WHERE ce.id=h.entity_id AND ($lesson)))
@@ -46,9 +65,10 @@ final class Audit
         $sources[] = "SELECT h.id,h.created_at,h.actor_user_id,'accounts',h.action,h.target_user_id,
             JSON_OBJECT('status',h.old_status),JSON_OBJECT('status',h.new_status,'student',s.full_name,'reason',h.reason)
             FROM account_action_logs h JOIN students s ON s.user_id=h.target_user_id WHERE s.created_by=$actor AND h.actor_user_id=$actor";
-        $sources[] = "SELECT h.id,h.created_at,h.changed_by,'students','profile_changed',h.student_id,NULL,JSON_OBJECT('student',s.full_name)
+        $sources[] = "SELECT h.id,h.created_at,h.changed_by,'students','profile_changed',h.student_id,JSON_OBJECT('historic_name',JSON_EXTRACT(h.old_values,'$.full_name')),
+            JSON_OBJECT('historic_name',JSON_EXTRACT(h.new_values,'$.full_name'),'current_name',s.full_name)
             FROM student_profile_history h JOIN students s ON s.id=h.student_id WHERE s.created_by=$actor AND h.changed_by=$actor";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'homework',h.action,h.assignment_id,NULL,JSON_OBJECT('title',a.title)
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'homework',h.action,h.assignment_id,NULL,JSON_OBJECT('historic_name',JSON_EXTRACT(h.details,'$.title'),'current_name',a.title)
             FROM homework_history h JOIN homework_assignments a ON a.id=h.assignment_id WHERE $homework";
         $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'progress','assessment_changed',h.result_id,
             IF(h.before_state IS NULL,NULL,JSON_OBJECT('score',JSON_EXTRACT(h.before_state,'$.score'),'max_score',JSON_EXTRACT(h.before_state,'$.max_score'))),
@@ -58,10 +78,13 @@ final class Audit
             JOIN students s ON s.id=p.student_id AND s.created_by=$actor
             JOIN subjects sub ON sub.id=p.subject_id JOIN directions d ON d.id=p.direction_id LEFT JOIN users u ON u.id=h.actor_id
             WHERE r.teacher_id=$actor AND p.student_id=r.student_id AND ($prep)";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'feedback',h.action,h.thread_id,NULL,NULL
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'feedback',h.action,h.thread_id,NULL,JSON_OBJECT('student',(SELECT s.full_name FROM students s WHERE s.id=t.student_id),'status',t.category)
             FROM feedback_history h JOIN feedback_threads t ON t.id=h.thread_id JOIN preparations p ON p.id=t.preparation_id
             WHERE t.teacher_id=$actor AND p.student_id=t.student_id AND ($prep)";
-        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'learning',h.action,h.program_id,NULL,NULL
+        $sources[] = "SELECT h.id,h.occurred_at,h.actor_id,'learning',h.action,h.program_id,
+            JSON_OBJECT('historic_name',JSON_EXTRACT(h.before_state,'$.title')),
+            JSON_OBJECT('historic_name',JSON_EXTRACT(h.after_state,'$.title'),
+                'current_name',(SELECT v.title FROM learning_versions v WHERE v.program_id=h.program_id ORDER BY v.number DESC LIMIT 1))
             FROM learning_history h JOIN learning_programs pr ON pr.id=h.program_id WHERE pr.teacher_id=$actor
             AND (h.assignment_id IS NULL OR EXISTS (SELECT 1 FROM learning_assignments la JOIN preparations p
               ON p.id=la.preparation_id WHERE la.id=h.assignment_id AND la.student_id=p.student_id AND ($prep)))";
@@ -123,8 +146,9 @@ final class Audit
             $fields = array_map(static function (mixed $value): string {
                 $text = (string) $value;
                 return preg_match('/^[\x00-\x20]*[=+@-]/',$text) ? "'".$text : $text;
-            },[$row['at'],$row['category'],$row['action'],$row['actor_id'],$row['object_id']]);
+            },[$row['at'],EventNames::LABELS[$row['category']] ?? $row['category'],EventNames::action($row['category'],$row['action']),$row['actor_id'],$row['object_id']]);
             fputcsv($out,$fields,';', '"', '');
         }
     }
 }
+

@@ -89,11 +89,13 @@ states AS ($packageSql), packages AS (
     FROM states k JOIN current_scope p ON p.id=k.preparation_id
 ), inventory AS (
     SELECT k.preparation_id,
-        COUNT(CASE WHEN NOT k.expired AND slot.slot_no IS NOT NULL THEN 1 END) AS available_lessons,
-        SUM(CASE WHEN NOT k.expired THEN COALESCE(slot.amount_cents,0) ELSE 0 END) AS available_cents,
-        SUM(CASE WHEN k.expired THEN COALESCE(slot.amount_cents,0) ELSE 0 END) AS expired_cents,
+        COUNT(CASE WHEN NOT k.expired AND slot.active_debit_id IS NULL AND slot.slot_no IS NOT NULL THEN 1 END) AS available_lessons,
+        SUM(IF(NOT k.expired AND slot.active_debit_id IS NULL,COALESCE(slot.amount_cents,0),0)
+            + COALESCE(CAST(debit.details->>'$.retained_cents' AS SIGNED),0)) AS available_cents,
+        SUM(CASE WHEN k.expired AND slot.active_debit_id IS NULL THEN COALESCE(slot.amount_cents,0) ELSE 0 END) AS expired_cents,
         COUNT(DISTINCT CASE WHEN k.expired THEN k.id END) AS expired_packages
-    FROM packages k LEFT JOIN finance_slots slot ON slot.package_id=k.id AND slot.active_debit_id IS NULL
+    FROM packages k LEFT JOIN finance_slots slot ON slot.package_id=k.id
+    LEFT JOIN finance_ledger debit ON debit.id=slot.active_debit_id
     GROUP BY k.preparation_id
 ), credit AS (
     SELECT a.preparation_id,SUM($creditSql) AS unspent
@@ -113,7 +115,7 @@ SQL;
             COALESCE(SUM(expired_packages),0) AS expired_packages,COALESCE(SUM(unspent),0) AS unspent FROM balances",$stockArgs)->getRowArray();
         $balances = $db->query("$stockSql SELECT b.*,s.full_name,sub.name AS subject FROM balances b
             JOIN owned p ON p.id=b.id JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
-            WHERE b.unspent<>0 OR b.available_lessons<>0 OR b.expired_packages<>0 ORDER BY s.full_name,b.id LIMIT 100",$stockArgs)->getResultArray();
+            WHERE b.unspent<>0 OR b.available_lessons<>0 OR b.available_cents<>0 OR b.expired_packages<>0 ORDER BY s.full_name,b.id LIMIT 100",$stockArgs)->getResultArray();
         $payments = $cash && $scope->filters['student'] ? $db->query("WITH owned AS ($owned), events AS ($events)
             SELECT pay.id,pay.received_on,pay.reference,$cols FROM events l JOIN finance_payments pay ON pay.id=l.payment_id
             WHERE l.prep IS NULL AND l.effective_on>=? GROUP BY pay.id,pay.received_on,pay.reference
@@ -121,3 +123,4 @@ SQL;
         return compact('cash','series','byPrep','byStudent','stock','balances','payments') + array_column($flow,null,'frame');
     }
 }
+

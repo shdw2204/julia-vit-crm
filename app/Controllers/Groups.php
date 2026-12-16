@@ -94,7 +94,9 @@ final class Groups extends BaseController
         $directory = $this->groups()->where('g.id !=',$id)->whereIn('g.status',['forming','active'])
             ->orderBy('g.name')->orderBy('g.id')->get(18)->getResultArray();
         array_unshift($directory, $group);
-        return view('groups/show', compact('group','members','pager','pick','q','candidates','destinations','targetPage','directory')
+        $balances = (new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($db),(int)session('user_id')))
+            ->preparationBalances(array_column($members,'preparation_id'));
+        return view('groups/show', compact('balances','group','members','pager','pick','q','candidates','destinations','targetPage','directory')
             + ['states'=>self::STATES, 'pageTitle'=>'Группы']);
     }
 
@@ -188,3 +190,4 @@ final class Groups extends BaseController
         return redirect()->to(site_url('teacher/groups/' . $saved))->with('success','Группа сохранена.');
     }
 }
+

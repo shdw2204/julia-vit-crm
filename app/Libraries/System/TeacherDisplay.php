@@ -35,19 +35,23 @@ final class TeacherDisplay
             default => 'Браузер неизвестен',
         };
         $os = match(true) {
-            str_contains($ua,'Android')=>'Android',str_contains($ua,'Windows')=>'Windows',
+            str_contains($ua,'Android')=>'Android',str_contains($ua,'Windows Phone')=>'Windows Phone',str_contains($ua,'Windows')=>'Windows',
+            str_contains($ua,'CrOS')=>'ChromeOS',
             (bool)preg_match('/iPhone|iPad|iPod/',$ua)=>'iOS',str_contains($ua,'Mac OS')=>'macOS',
             str_contains($ua,'Linux')=>'Linux',default=>'ОС неизвестна',
         };
-        $kind = preg_match('/iPad|Tablet|Android(?!.*Mobile)/i',$ua) ? 'Планшет'
-            : (preg_match('/Mobile|iPhone/i',$ua) ? 'Телефон' : ($os==='ОС неизвестна'?'Тип неизвестен':'Компьютер'));
+        $kind = preg_match('/iPad|Tablet/i',$ua) ? 'Планшет'
+            : (preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone/i',$ua) ? 'Телефон'
+            : (preg_match('/Android|Mobile|Mac OS.*Touch/i',$ua) ? 'Тип неизвестен'
+            : (in_array($os,['Windows','macOS','Linux','ChromeOS'],true) && $browser!=='Браузер неизвестен' ? 'Компьютер' : 'Тип неизвестен')));
         return implode(' · ',[$browser,$os,$kind]);
     }
 
     public static function size(int $bytes): string
     {
         if ($bytes < 1024) return $bytes.' Б';
-        $power = $bytes >= 1073741824 ? 3 : ($bytes >= 1000000 ? 2 : 1);
+        $power = $bytes >= 1073741824 ? 3 : ($bytes >= 1048576 ? 2 : 1);
         return rtrim(rtrim(number_format($bytes / (1024 ** $power),2,',',' '),'0'),',').' '.['Б','КБ','МБ','ГБ'][$power];
     }
 }
+

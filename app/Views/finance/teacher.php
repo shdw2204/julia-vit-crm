@@ -38,7 +38,7 @@ require __DIR__ . '/form_helpers.php';
             'Заработано за занятия' => Money::label($totals['earned']),
             'Остаток занятий' => $totals['remaining_lessons'],
             'Из них заморожено' => $totals['frozen_lessons'],
-            'Стоимость оставшихся занятий' => Money::label($totals['remaining_cents']),
+            'Денежный остаток пакетов' => Money::label($totals['remaining_cents']),
             'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
         ] as $label => $value): ?>
             <div><dt><?= esc($label) ?></dt><dd><?= esc((string) $value) ?></dd></div>
@@ -162,3 +162,4 @@ require __DIR__ . '/form_helpers.php';
     <?php $journalPath = 'teacher/finance/' . $tab; $financialTeacher = true; require __DIR__ . '/journal.php'; ?>
 <?php endif; ?>
 <?= $this->endSection() ?>
+

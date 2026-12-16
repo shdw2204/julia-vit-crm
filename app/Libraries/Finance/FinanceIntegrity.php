@@ -76,7 +76,8 @@ JOIN finance_packages k ON k.id=l.package_id JOIN calendar_entries ce ON ce.id=l
 WHERE l.kind='debit' AND (s.package_id IS NULL OR l.amount_cents<>IF(l.details->>'$.rate'='50',(s.amount_cents+1) DIV 2,s.amount_cents)
  OR COALESCE(l.details->>'$.rate','100') NOT IN ('50','100')
  OR COALESCE(l.details->>'$.slot_cents',s.amount_cents)<>s.amount_cents
- OR COALESCE(l.details->>'$.waived_cents',0)<>s.amount_cents-l.amount_cents
+ OR COALESCE(l.details->>'$.retained_cents',l.details->>'$.waived_cents',0)<>s.amount_cents-l.amount_cents
+ OR (l.details->>'$.retained_cents' IS NOT NULL AND l.details->>'$.waived_cents' IS NOT NULL)
  OR cp.preparation_id<>l.preparation_id OR cp.entry_id<>l.entry_id OR ce.type<>'lesson'
  OR ce.status NOT IN ('confirmed','cancelled') OR (r.id IS NULL AND
     (NOT (s.active_debit_id <=> l.id) OR NOT (s.active_participant_id <=> l.participant_id)
@@ -92,6 +93,7 @@ SQL,
 SELECT r.id FROM finance_ledger r LEFT JOIN finance_ledger l ON l.id=r.reverses_id
 WHERE r.kind IN ('return','allocation_reversed','package_voided') AND (l.id IS NULL
  OR (r.kind='return' AND COALESCE(r.details->>'$.waived_cents',0) <> -COALESCE(l.details->>'$.waived_cents',0))
+ OR (r.kind='return' AND COALESCE(r.details->>'$.retained_cents',0) <> -COALESCE(l.details->>'$.retained_cents',0))
  OR r.amount_cents <> -l.amount_cents OR r.lesson_count <> -l.lesson_count
  OR NOT (r.package_id <=> l.package_id) OR NOT (r.payment_id <=> l.payment_id)
  OR NOT (r.allocation_id <=> l.allocation_id) OR NOT (r.preparation_id <=> l.preparation_id)
@@ -113,3 +115,4 @@ SQL,
         return $issues;
     }
 }
+

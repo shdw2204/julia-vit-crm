@@ -194,6 +194,7 @@ class Finance extends BaseController
             'prepPage' => $prepPage,
             'packages' => $student === null ? [] : $reader->packages($student, $pager),
             'balances' => $student === null ? [] : $reader->studentBalances($student),
+            'moneyBalances' => $student === null ? [] : $reader->studentMoneyBalances($student),
             'pager' => $pager, 'journalBefore' => $this->cursor('before'),
             'events' => $student === null ? [] : $reader->journal($this->cursor('before') ?: PHP_INT_MAX, $student),
             'notifications' => $student === null ? [] : $reader->notifications($student),
@@ -237,3 +238,4 @@ SQL, [$store->timestamp, $id, $student]);
         ]);
     }
 }
+
