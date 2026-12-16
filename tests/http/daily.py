@@ -151,7 +151,7 @@ def daily(page, out, teacher_result_path, teacher):
     assert result.locator('textarea').input_value()=='Разобрать примеры'
     result.locator('textarea').fill('Вернуться к заданиям')
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert_ok()
     page.goto(plan)
     assert 'Вернуться к заданиям' in rows.first.inner_text()
@@ -273,7 +273,7 @@ def daily(page, out, teacher_result_path, teacher):
     result.locator('[name="people[11][price]"]').fill('не цена')
     result.locator('[name="people[11][private_note]"]').fill('Не потерять этот комментарий')
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert 'Укажите стоимость' in page.locator('meta[name=crm-error]').get_attribute('content')
     assert result.locator('[name="people[11][price]"]').input_value() == 'не цена'
     assert result.locator('[name="people[11][private_note]"]').input_value() == 'Не потерять этот комментарий'
@@ -291,7 +291,7 @@ def daily(page, out, teacher_result_path, teacher):
             assert '1.67' in result.inner_text()
         shot('08-'+decision)
         with page.expect_navigation():
-            result.locator('button').click()
+            result.locator('button[type=submit]').click()
         assert_ok()
         assert result.locator('[name="people[11][decision]"]').input_value()==decision
     page.goto(root+'teacher/finance/journal')
@@ -457,7 +457,7 @@ def daily(page, out, teacher_result_path, teacher):
     check_link('10:00','scheduled')
     page.goto(lesson_url)
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert_ok()
     check_link('10:00','scheduled')
     cell = rows.first.locator('.sheet-comment')

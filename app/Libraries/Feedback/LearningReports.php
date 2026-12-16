@@ -103,17 +103,26 @@ final class LearningReports
         $now = gmdate('Y-m-d H:i:s');
         if (!$this->db->transBegin()) throw new DomainException('Не удалось начать сохранение.');
         try {
+            // Serialize report mutations per teacher, including simultaneous retries.
+            $this->db->query('SELECT id FROM users WHERE id=? FOR UPDATE',[$this->teacher]);
+            $prep = array_column($this->preparations(),null,'id')[$prepId] ?? null;
+            if (!$prep) throw new DomainException('Выберите доступную подготовку.');
             // Idempotency for retry of a successful creation.
             if ($id === null) {
                 $existing = $this->db->table('learning_reports')->where(['teacher_id'=>$this->teacher,'request_key'=>$key])->get()->getRowArray();
                 if ($existing) {
-                    if ($existing['deleted_at'] || (int)$existing['preparation_id']!==$prepId) throw new DomainException('Устаревшая форма.');
-                    $this->db->transCommit();
+                    if ($existing['deleted_at'] || (int)$existing['preparation_id']!==$prepId ||
+                        $existing['title']!==$title || $existing['period_from']!==$from->format('Y-m-d') ||
+                        $existing['period_through']!==$through->format('Y-m-d') ||
+                        json_decode($existing['settings'],true,512,JSON_THROW_ON_ERROR)!=$settings) {
+                        throw new DomainException('Устаревшая форма.');
+                    }
+                    if (!$this->db->transCommit()) throw new DomainException('Отчёт не сохранён.');
                     return (int)$existing['id'];
                 }
             } else {
                 $old = $this->get($id);
-                if ((int)$old['preparation_id']!==$prepId || (int)($input['revision'] ?? 0)!==(int)$old['revision']) throw new DomainException('Отчёт изменился. Откройте настройки заново.');
+                if ((int)$old['preparation_id']!==$prepId || filter_var($input['revision'] ?? null,FILTER_VALIDATE_INT)!==(int)$old['revision']) throw new DomainException('Отчёт изменился. Откройте настройки заново.');
             }
             $snapshot = $this->snapshot($prep,$from,$through,$settings);
             $row = ['preparation_id'=>$prepId,'title'=>$title,'period_from'=>$from->format('Y-m-d'),'period_through'=>$through->format('Y-m-d'),
@@ -207,15 +216,32 @@ final class LearningReports
     public function duplicate(int $id, string $key): int
     {
         if (!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new DomainException('Обновите страницу.');
-        $old=$this->get($id);
-        $existing=$this->db->table('learning_reports')->where(['teacher_id'=>$this->teacher,'request_key'=>$key])->get()->getRowArray();
-        if ($existing) return (int)$existing['id'];
-        $this->db->table('learning_reports')->insert([
-            'teacher_id'=>$this->teacher,'preparation_id'=>$old['preparation_id'],'request_key'=>$key,
-            'title'=>mb_substr('Копия: '.$old['title'],0,180),'period_from'=>$old['period_from'],'period_through'=>$old['period_through'],
-            'settings'=>$old['settings'],'snapshot'=>$old['snapshot'],'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s'),
-        ]);
-        return (int)$this->db->insertID();
+        if (!$this->db->transBegin()) throw new DomainException('Не удалось начать сохранение.');
+        try {
+            $this->db->query('SELECT id FROM users WHERE id=? FOR UPDATE',[$this->teacher]);
+            $old=$this->get($id);
+            $title=mb_substr('Копия: '.$old['title'],0,180);
+            $existing=$this->db->table('learning_reports')->where(['teacher_id'=>$this->teacher,'request_key'=>$key])->get()->getRowArray();
+            if ($existing) {
+                if ($existing['deleted_at'] || $existing['preparation_id']!==$old['preparation_id'] ||
+                    $existing['title']!==$title || $existing['period_from']!==$old['period_from'] ||
+                    $existing['period_through']!==$old['period_through'] || $existing['settings']!==$old['settings'] ||
+                    $existing['snapshot']!==$old['snapshot']) throw new DomainException('Устаревшая форма.');
+                $copy=(int)$existing['id'];
+            } else {
+                $this->db->table('learning_reports')->insert([
+                    'teacher_id'=>$this->teacher,'preparation_id'=>$old['preparation_id'],'request_key'=>$key,
+                    'title'=>$title,'period_from'=>$old['period_from'],'period_through'=>$old['period_through'],
+                    'settings'=>$old['settings'],'snapshot'=>$old['snapshot'],'created_at'=>gmdate('Y-m-d H:i:s'),'updated_at'=>gmdate('Y-m-d H:i:s'),
+                ]);
+                $copy=(int)$this->db->insertID();
+            }
+            if (!$this->db->transStatus() || !$this->db->transCommit()) throw new DomainException('Отчёт не сохранён.');
+            return $copy;
+        } catch (\Throwable $failure) {
+            $this->db->transRollback();
+            throw $failure;
+        }
     }
 
     public function delete(int $id): void
