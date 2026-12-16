@@ -47,13 +47,28 @@ final class Reports extends BaseController
         }
     }
 
+    private function returnUrl(?int $report=null): string
+    {
+        $raw=$this->request->getPost('context');
+        $filters=[];
+        if (is_array($raw)) {
+            foreach (['student','preparation','report_page'] as $name) {
+                $value=filter_var($raw[$name]??null,FILTER_VALIDATE_INT);
+                if ($value>0) $filters[$name]=$value;
+            }
+            if (in_array($raw['report_sort']??null,['recent','oldest','name'],true)) $filters['report_sort']=$raw['report_sort'];
+        }
+        if ($report!==null) $filters['report']=$report;
+        return site_url('teacher/feedback').($filters?'?'.http_build_query($filters):'');
+    }
+
     public function duplicate(int $id)
     {
         $key=$this->request->getPost('request_key');
         if (!is_string($key)) throw PageNotFoundException::forPageNotFound();
         try {
             $saved=$this->service()->duplicate($id,$key);
-            return redirect()->to(site_url('teacher/feedback').'?report='.$saved,303)->with('success','Создана копия отчёта.');
+            return redirect()->to($this->returnUrl($saved),303)->with('success','Создана копия отчёта.');
         } catch (DomainException $e) {
             return redirect()->to(site_url('teacher/feedback'),303)->with('error',$e->getMessage());
         }
@@ -63,7 +78,7 @@ final class Reports extends BaseController
     {
         if ($this->request->getPost('confirm')!=='1') return redirect()->to(site_url('teacher/feedback'),303)->with('error','Подтвердите удаление.');
         $this->service()->delete($id);
-        return redirect()->to(site_url('teacher/feedback'),303)->with('success','Отчёт удалён.');
+        return redirect()->to($this->returnUrl(),303)->with('success','Отчёт удалён.');
     }
 
     public function print(int $id)

@@ -359,3 +359,26 @@ document.addEventListener('change',event=>{
 document.addEventListener('submit',event=>{
     if (event.target.matches('[data-confirm-report-delete]') && !window.confirm('Удалить сохранённый отчёт? Исходные данные обучения останутся без изменений.')) event.preventDefault();
 });
+
+document.addEventListener('submit',event=>{
+    if (event.target.matches('[data-confirm-plan-activity]') && !window.confirm('Изменить активность плана? История и занятия сохранятся.')) event.preventDefault();
+});
+
+function filterReportPreparations(form) {
+    const student=form.querySelector('select[data-report-student],select[name=student]');
+    const preparation=form.querySelector('select[name=preparation_id],select[name=preparation]');
+    if (!student || !preparation || preparation.disabled) return;
+    let reset=false;
+    for (const option of preparation.options) {
+        const excluded=!!student.value && !!option.value && option.dataset.studentId!==student.value;
+        option.disabled=option.hidden=excluded;
+        if (excluded && option.selected) reset=true;
+    }
+    if (reset) preparation.value='';
+}
+document.addEventListener('focusin',event=>{
+    if (event.target.matches('[data-report-form] select[name=preparation_id],[data-report-filters] select[name=preparation]')) filterReportPreparations(event.target.form);
+});
+document.addEventListener('change',event=>{
+    if (event.target.matches('[data-report-student],[data-report-filters] select[name=student]')) filterReportPreparations(event.target.form);
+});

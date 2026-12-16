@@ -13,7 +13,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
 <div class="reference-directory">
     <aside class="card reference-directory-nav">
         <?= view('layouts/context_directory', ['items'=>$directory,'current'=>(int) $group['id'],
-            'label'=>'Группы','path'=>'teacher/groups']) ?>
+            'label'=>'Группы','path'=>'teacher/groups','counts'=>$directoryCounts,'directoryStatus'=>$group['status']==='archived'?'archived':'current']) ?>
     </aside>
     <div class="reference-directory-content">
 <section class="record-head">

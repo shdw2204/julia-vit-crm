@@ -611,12 +611,20 @@ with sync_playwright() as pw:
             pdf_response=context.request.get(pdf_link.get_attribute('href'))
             assert pdf_response.status==200 and pdf_response.body().startswith(b'%PDF-1.7')
             (out/'pr30-report.pdf').write_bytes(pdf_response.body())
+            assert context.request.get(pdf_link.get_attribute('href')).body()==pdf_response.body()
+            student_ctx=browser.new_context()
+            student_jar=next(h.cookiejar for h in student.handlers if isinstance(h,HTTPCookieProcessor))
+            student_ctx.add_cookies([dict(name=c.name,value=c.value,url=root) for c in student_jar])
+            denied=student_ctx.request.get(pdf_link.get_attribute('href'),max_redirects=0)
+            assert denied.status in (302,303,403,404) and not denied.body().startswith(b'%PDF')
+            student_ctx.close()
+
             page.locator('.report-preview').get_by_role('button',name='Дублировать').click()
-            page.wait_for_url(re.compile(r'/teacher/feedback\?report=\d+$'))
+            page.wait_for_url(re.compile(r'/teacher/feedback\?.*report=\d+$'))
             assert page.locator('.report-document h1').inner_text().startswith('Копия:')
             page.once('dialog', lambda d:d.accept())
             page.locator('.report-preview').get_by_role('button',name='Удалить').click()
-            page.wait_for_url(root+'teacher/feedback')
+            page.wait_for_url(re.compile(r'/teacher/feedback\?.*preparation=11'))
             assert page.locator('.report-list').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
             print('OK: synthetic learning-report drawer, snapshot preview, PDF, duplication and confirmed deletion')
             # Match the number of visible rows in the input reference using only synthetic schedules.
@@ -626,6 +634,20 @@ with sync_playwright() as pw:
                 revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
                 post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision})
 
+            # Activation toggle leaves lesson rows and existing progress/history intact.
+            page.goto(root+teacher_plan)
+            row_count=page.locator('[data-lesson-row]').count()
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.once('dialog',lambda d:d.accept())
+            page.get_by_role('button',name=re.compile('В архив')).click()
+            page.wait_for_load_state('networkidle')
+            assert page.locator('[data-lesson-row]').count()==row_count
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.once('dialog',lambda d:d.accept())
+            page.get_by_role('button',name=re.compile('Восстановить')).click()
+            page.wait_for_load_state('networkidle')
+            assert page.locator('[data-lesson-row]').count()==row_count
+            print('OK: plan archival and restoration preserve the lesson rows')
             measurements = {}
             references = [
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {

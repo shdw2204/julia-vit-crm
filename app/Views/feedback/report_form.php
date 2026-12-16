@@ -15,10 +15,14 @@ $base='teacher/feedback/reports/'.($report?(int)$report['id'].'/edit':'create');
             <?= csrf_field() ?>
             <input type="hidden" name="request_key" value="<?= esc($values('request_key',bin2hex(random_bytes(16))),'attr') ?>">
             <input type="hidden" name="revision" value="<?= (int)($report['revision'] ?? 0) ?>">
-            <label>Ученик и подготовка
+            <label>Ученик<select data-report-student aria-label="Ученик" <?= $report?'disabled':'' ?>>
+                <option value="">Все ученики</option>
+                <?php foreach (array_column($preparations,'full_name','student_id') as $id=>$name): ?><option value="<?= (int)$id ?>" <?= (int)($choice['student_id']??$student)===(int)$id?'selected':'' ?>><?= esc($name) ?></option><?php endforeach; ?>
+            </select></label>
+            <label>Подготовка
                 <select required name="preparation_id" <?= $report?'disabled':'' ?>>
                     <option value="">Выберите подготовку</option>
-                    <?php foreach ($preparations as $p): ?><option value="<?= (int)$p['id'] ?>" data-student="<?= esc($p['full_name'],'attr') ?>" data-start="<?= esc(substr($p['created_at'],0,10),'attr') ?>" <?= (int)$p['id']===$selected?'selected':'' ?>><?= esc(implode(' · ',[$p['full_name'],$p['subject'],$p['direction'],$p['exam_year']])) ?></option><?php endforeach; ?>
+                    <?php foreach ($preparations as $p): ?><option value="<?= (int)$p['id'] ?>" data-student="<?= esc($p['full_name'],'attr') ?>" data-student-id="<?= (int)$p['student_id'] ?>" data-start="<?= esc(\App\Libraries\Calendar\Schedule::fromUtc($p['created_at'],$today->getTimezone())->format('Y-m-d'),'attr') ?>" <?= (int)$p['id']===$selected?'selected':'' ?>><?= esc(implode(' · ',[$p['full_name'],$p['subject'],$p['direction'],$p['exam_year']])) ?></option><?php endforeach; ?>
                 </select>
             </label>
             <?php if ($report): ?><input type="hidden" name="preparation_id" value="<?= $selected ?>"><?php endif; ?>

@@ -200,7 +200,7 @@ function enhanceWorkspace() {
         }
         updateRows();
     }
-    workspace.querySelector('[data-plan-switch]')?.addEventListener('change', event => location.assign(event.target.value));
+    for (const field of workspace.querySelectorAll('[data-plan-switch]')) field.addEventListener('change', event => location.assign(event.target.value));
     const options = workspace.querySelector('.view-options');
     if (options) {
         const calendar = workspace.querySelector('.calendar-week');

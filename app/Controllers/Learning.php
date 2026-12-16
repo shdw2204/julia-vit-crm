@@ -52,6 +52,11 @@ final class Learning extends BaseController
         $plans = new LearningAssignments($store);
         $plan = $id === null ? null : $plans->find($teacher,true,$id);
         $choices = $plan ? [] : (new DirectPlans($store))->choices($teacher);
+        $source = null;
+        $prefill = $this->request->getGet('target');
+        $prefill = is_string($prefill) && isset($choices[$prefill]) ? $prefill : '';
+        $sourceId=$this->param('copy') ?: filter_var(old('source_assignment',null,false),FILTER_VALIDATE_INT);
+        if (!$plan && $sourceId>0) $source=$plans->find($teacher,true,$sourceId);
         $parents = [];
         if ($plan) {
             $tree = $plans->tree((int) $plan['version_id']);
@@ -63,7 +68,7 @@ final class Learning extends BaseController
                 }
             }
         }
-        return view('learning/direct',compact('plan','choices','parents'));
+        return view('learning/direct',compact('plan','choices','parents','source','prefill'));
     }
 
     public function savePlan(?int $id = null)
@@ -88,6 +93,18 @@ final class Learning extends BaseController
         $latest = $assignments->list($teacher, true, [], 1, 0);
         $path = $latest ? 'teacher/learning/plan/' . (int) $latest[0]['id'] : 'teacher/learning/plans';
         return redirect()->to(site_url($path), 302);
+    }
+
+    public function activity(int $id)
+    {
+        $teacher=$this->identity('teacher');
+        $fallback='teacher/learning/plan/'.$id;
+        return $this->run($fallback,function () use ($teacher,$id,$fallback): string {
+            $value=$this->request->getPost('active');
+            if (!in_array($value,['0','1'],true)) throw new DomainException('Некорректное действие.');
+            (new DirectPlans(new LearningStore(db_connect())))->activity($teacher,$id,$value==='1');
+            return $fallback;
+        });
     }
 
     public function plans(string $role): string
@@ -179,7 +196,8 @@ final class Learning extends BaseController
         $lessons = new LearningPlanLessons($store);
         $lessonRows = $lessons->rows($plan, $teacher);
         $referenceShell = $teacher;
-        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','events','older','otherPlans','lessonRows','referenceShell'));
+        $planSelectors=$teacher?$svc->filterChoices($user):[];
+        return view('learning/plan',compact('role','teacher','plan','tree','zone','today','stats','period','rangeError','dynamic','events','older','otherPlans','lessonRows','referenceShell','planSelectors'));
     }
 
     public function exportPlan(int $id)
@@ -350,3 +368,4 @@ final class Learning extends BaseController
             ->setHeader('X-Content-Type-Options','nosniff')->setHeader('Cache-Control','private, no-store');
     }
 }
+

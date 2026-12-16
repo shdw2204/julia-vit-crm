@@ -50,32 +50,37 @@ $collect();
 ?>
 <section class="reference-plan-context">
     <div class="reference-plan-selectors">
-        <a class="reference-plan-select" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $plan['student_id'] ?>">
-            <span class="initial" aria-hidden="true"><?= esc(mb_substr($plan['full_name'],0,1)) ?></span>
-            <span><strong><?= esc($plan['full_name']) ?></strong><small>Планы ученика</small></span><span aria-hidden="true">⌄</span>
-        </a>
-        <details class="reference-plan-select">
-            <summary><span><strong><?= $plan['group_name'] === null ? 'Подготовка' : esc($plan['group_name']) ?></strong><small>Экзамен <?= (int) $plan['exam_year'] ?></small></span><span aria-hidden="true">⌄</span></summary>
-            <div class="reference-selector-options">
-                <?php foreach ($prepOptions as $prepId=>$choice): ?>
-                    <a href="<?= site_url('teacher/learning/plans') ?>?preparation=<?= $prepId ?>"><?= esc($choice['group_name'] ?? $choice['title']) ?></a>
-                <?php endforeach; ?>
-                <a href="<?= site_url('teacher/preparations/' . (int) $plan['preparation_id']) ?>">Открыть подготовку</a>
-            </div>
-        </details>
-        <details class="reference-plan-select">
-            <summary><span><strong><?= esc($plan['title']) ?></strong><small><?= esc($formatDate($plan['start_date'])) ?> — <?= esc($formatDate($plan['target_date'])) ?></small></span><span aria-hidden="true">⌄</span></summary>
-            <div class="reference-selector-options">
-                <?php foreach ($otherPlans as $choice): ?>
-                    <a href="<?= site_url("$role/learning/plan/" . (int) $choice['id']) ?>" <?= (int) $choice['id'] === (int) $plan['id'] ? 'aria-current="page"' : '' ?>><?= esc($choice['title']) ?></a>
-                <?php endforeach; ?>
-                <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
-                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>">Создать план</a>
-                <?php if ($plan['archived_at'] === null): ?>
-                    <a data-drawer-link href="<?= site_url($path . '/generate') ?>?mode=recalculate">Пересчитать занятия</a>
+        <div class="reference-plan-select plan-object-select">
+            <label>Ученик или группа<select data-plan-switch aria-label="Ученик или группа">
+                <optgroup label="Ученики">
+                    <?php foreach ($planSelectors['student'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?student='.(int)$choice['id'] ?>" <?= $plan['group_id']===null && (int)$choice['id']===(int)$plan['student_id']?'selected':'' ?>><?= esc($choice['name']) ?></option><?php endforeach; ?>
+                </optgroup>
+                <optgroup label="Группы">
+                    <?php foreach ($planSelectors['group'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?group='.(int)$choice['id'] ?>" <?= $plan['group_id']!==null && (int)$choice['id']===(int)$plan['group_id']?'selected':'' ?>><?= esc($choice['name']) ?></option><?php endforeach; ?>
+                </optgroup>
+            </select></label>
+        </div>
+        <div class="reference-plan-select plan-object-select">
+            <label>Подготовка<select data-plan-switch aria-label="Подготовка">
+                <?php foreach ($prepOptions as $prepId=>$choice): ?><option value="<?= site_url('teacher/learning/plans').'?preparation='.$prepId ?>" <?= (int)$plan['preparation_id']===$prepId?'selected':'' ?>><?= esc($choice['group_name']??$choice['title']) ?></option><?php endforeach; ?>
+            </select></label>
+        </div>
+        <div class="reference-plan-select plan-object-select">
+            <label>Учебный план<select data-plan-switch aria-label="Учебный план">
+                <?php foreach ($otherPlans as $choice): if ((int)$choice['preparation_id']!==(int)$plan['preparation_id']) continue; ?><option value="<?= site_url("$role/learning/plan/".(int)$choice['id']) ?>" <?= (int)$choice['id']===(int)$plan['id']?'selected':'' ?> data-detail="<?= esc(($choice['start_date']??'—').' — '.($choice['target_date']??'—'),'attr') ?>"><?= esc($choice['title'].($choice['archived_at']?' · Архив':'')) ?></option><?php endforeach; ?>
+            </select></label>
+            <details class="action-menu"><summary>Действия</summary><div class="action-menu-items">
+                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?target=<?= esc($plan['group_id']?'group:'.(int)$plan['group_id']:'preparation:'.(int)$plan['preparation_id'],'attr') ?>">Создать план</a>
+                <a data-drawer-link href="<?= site_url('teacher/learning/plans/new') ?>?copy=<?= (int)$plan['id'] ?>">Дублировать структуру</a>
+                <?php if ($plan['archived_at']===null): ?>
+                    <a data-drawer-link href="<?= site_url($path.'/structure') ?>">Редактировать структуру</a>
+                    <a data-drawer-link href="<?= site_url($path.'/generate') ?>?mode=recalculate">Пересчитать занятия</a>
                 <?php endif; ?>
-            </div>
-        </details>
+                <form data-confirm-plan-activity method="post" action="<?= site_url($path.'/activity') ?>"><?= csrf_field() ?><input type="hidden" name="active" value="<?= $plan['archived_at']===null?'0':'1' ?>"><button type="submit" class="button secondary"><?= $plan['archived_at']===null?'В архив':'Восстановить' ?><?= $plan['group_id']?' (вся группа)':'' ?></button></form>
+                <a href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Открыть подготовку</a>
+                <a href="<?= site_url('teacher/learning/plans') ?>">Все учебные планы</a>
+            </div></details>
+        </div>
         <?php if ($plan['archived_at'] === null): ?>
             <a class="button secondary reference-plan-assign" data-drawer-link href="<?= site_url($path . '/generate') ?>"><?= view('layouts/icon', ['symbol'=>'calendar']) ?> Сгенерировать</a>
         <?php endif; ?>

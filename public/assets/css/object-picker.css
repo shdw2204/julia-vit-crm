@@ -77,3 +77,12 @@ label>.object-picker-trigger {width:100%;}
 .report-document th {background:#e8f4ee;}
 .report-document progress {width:100%;accent-color:#448c71;}
 .report-quick {display:flex;gap:5px;flex-wrap:wrap;}
+.plan-object-select {display:flex;align-items:center;gap:6px;min-width:0;}
+.plan-object-select>label {display:grid;gap:3px;flex:1;min-width:0;font-size:12px;}
+.plan-object-select .object-picker-trigger {font-size:14px;}
+.directory-tabs {margin-bottom:12px;}
+.directory-tabs [aria-current=page],.roster-tabs [aria-current=page] {background:#e8f4ec;color:#215a46;border-color:#97c5ad;}
+.plan-object-select .action-menu {position:relative;flex:0 0 auto;}
+.plan-object-select .action-menu summary {cursor:pointer;font-size:12px;}
+.plan-object-select .action-menu-items {position:absolute;right:0;top:100%;z-index:12;display:grid;min-width:210px;gap:7px;padding:12px;background:var(--surface,#fff);border:1px solid var(--border,#d9e0e8);border-radius:8px;box-shadow:0 5px 15px #0002;}
+.plan-object-select .action-menu:not([open]) .action-menu-items {display:none;}

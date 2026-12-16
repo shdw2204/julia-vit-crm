@@ -46,19 +46,36 @@ final class Groups extends BaseController
         $query = $this->groups();
         $q = $this->search('q');
         $status = $this->search('status');
-        if (isset(self::STATES[$status])) {
-            $query->where('g.status', $status);
-        }
+        if (!$this->request->getGet()) $status='current';
+        $sort=$this->search('sort')==='desc'?'desc':'asc';
+        $counts=$this->directoryCounts();
+        $subject=filter_var($this->request->getGet('subject'),FILTER_VALIDATE_INT) ?: 0;
+        $direction=filter_var($this->request->getGet('direction'),FILTER_VALIDATE_INT) ?: 0;
+        $pairs=db_connect()->table('student_groups g')->select('g.subject_id,g.direction_id,sub.name AS subject,d.name AS direction')
+            ->join('subjects sub','sub.id=g.subject_id')->join('directions d','d.id=g.direction_id')
+            ->where(Ownership::group('g',(int)session('user_id')),null,false)->distinct()->get()->getResultArray();
+        if (isset(self::STATES[$status])) $query->where('g.status',$status);
+        elseif ($status==='current') $query->where('g.status !=','archived');
+        if ($subject) $query->where('g.subject_id',$subject);
+        if ($direction) $query->where('g.direction_id',$direction);
         if ($q !== '') {
             $query->groupStart()->like('g.name', $q)->orLike('sub.name', $q)->orLike('d.name', $q)->groupEnd();
         }
-        $groups = $pager->take($query->orderBy('g.name')->orderBy('g.id')
+        $groups = $pager->take($query->orderBy('g.name',$sort)->orderBy('g.id')
             ->get($pager->limit(), $pager->offset())->getResultArray());
         if ($groups && ! $this->request->getGet()) {
             return $this->show((int) $groups[0]['id']);
         }
-        return view('groups/index', compact('groups', 'pager', 'q', 'status')
+        return view('groups/index', compact('groups', 'pager', 'q', 'status','sort','subject','direction','counts','pairs')
             + ['pageTitle' => 'Группы', 'states' => self::STATES]);
+    }
+
+    private function directoryCounts(): array
+    {
+        $scope=Ownership::group('g',(int)session('user_id'));
+        $rows=db_connect()->table('student_groups g')->select("IF(g.status='archived','archived','current') AS category,COUNT(*) AS total",false)
+            ->where($scope,null,false)->groupBy('category')->get()->getResultArray();
+        return array_column($rows,'total','category');
     }
 
     public function show(int $id): string
@@ -91,9 +108,10 @@ final class Groups extends BaseController
         $targetPage = new ListPage($this->request->getGet('dest'), 20);
         $destinations = $targetPage->take($targets->orderBy('g.name')->orderBy('g.id')
             ->get($targetPage->limit(), $targetPage->offset())->getResultArray());
-        $directory = $this->groups()->where('g.id !=',$id)->whereIn('g.status',['forming','active'])
+        $directory = $this->groups()->where('g.id !=',$id)->where($group['status']==='archived'?'g.status':'g.status !=','archived')
             ->orderBy('g.name')->orderBy('g.id')->get(18)->getResultArray();
         array_unshift($directory, $group);
+        $directoryCounts=$this->directoryCounts();
         $teacher = (int)session('user_id');
         $reader = new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($db),$teacher);
         $balances = $reader->preparationBalances(array_column($members,'preparation_id'));
@@ -108,7 +126,7 @@ final class Groups extends BaseController
         $receiptOptions = $currentIds ? $reader->receiptOptions($currentIds) : [];
         $chart = (new \App\Libraries\Progress\CardProgress($db,$teacher,
             \App\Libraries\UserTimeZone::forUser($db,$teacher)))->series(null,$id);
-        return view('groups/show', compact('balances','group','members','pager','pick','q','candidates','destinations','targetPage','directory','finance','income','receiptOptions','chart')
+        return view('groups/show', compact('balances','group','members','pager','pick','q','candidates','destinations','targetPage','directory','finance','income','receiptOptions','chart','directoryCounts')
             + ['states'=>self::STATES, 'pageTitle'=>'Группы']);
     }
 

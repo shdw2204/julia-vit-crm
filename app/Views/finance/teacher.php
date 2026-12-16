@@ -20,6 +20,7 @@ require __DIR__ . '/form_helpers.php';
         <?php foreach ([
             'Получено средств' => Money::label($totals['received']),
             'Заработано за занятия' => Money::label($totals['earned']),
+            'Доход за текущий месяц' => Money::label($income['month_sum']),
             'Остаток занятий' => $totals['remaining_lessons'],
             'Из них заморожено' => $totals['frozen_lessons'],
             'Денежный остаток пакетов' => Money::label($totals['remaining_cents']),

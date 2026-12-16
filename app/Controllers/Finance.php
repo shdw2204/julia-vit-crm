@@ -34,6 +34,7 @@ class Finance extends BaseController
         $data = match ($tab) {
             'overview' => [
                 'totals' => $reader->totals(),
+                'income' => $reader->cardIncome(),
                 'trend'=>$this->trend($store),
                 'check' => $reader->latestCheck(),
             ],

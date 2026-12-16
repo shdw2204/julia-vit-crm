@@ -2,7 +2,7 @@
 <?= $this->section('content') ?>
 <?php
 $back = $plan ? 'teacher/learning/plan/'.$plan['id'] : 'teacher/learning/plans';
-$title = $plan ? 'Добавить в учебный план' : 'Создать учебный план';
+$title = $plan ? 'Добавить в учебный план' : ($source?'Дублировать учебный план':'Создать учебный план');
 ?>
 <section class="panel" data-drawer-page="<?= $title ?>" data-back="<?= site_url($back) ?>" <?= !$plan ? 'data-open-created-plan' : '' ?>>
     <h2><?= $title ?></h2>
@@ -13,13 +13,14 @@ $title = $plan ? 'Добавить в учебный план' : 'Создать
     <?php else: ?>
     <form method="post" class="student-form" enctype="multipart/form-data" action="<?= site_url($back.($plan ? '/structure' : '/new')) ?>">
         <?= csrf_field() ?>
-        <label>Название<input required maxlength="180" name="title" value="<?= old('title') ?>"></label>
+        <label>Название<input required maxlength="180" name="title" value="<?= esc(old('title',$source ? mb_substr($source['title'],0,165).' (копия)' : '',false),'attr') ?>"></label>
         <?php if (!$plan): ?>
+            <?php if ($source): ?><input type="hidden" name="source_assignment" value="<?= (int)$source['id'] ?>"><p class="muted">Копируется структура плана. История, оценки и проведённые занятия остаются в исходном плане.</p><?php endif; ?>
             <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
             <label>Ученик и подготовка или группа
                 <select required name="target"><option value="">Выберите получателя</option>
                 <?php foreach ($choices as $key=>$choice): ?>
-                    <option value="<?= esc($key,'attr') ?>"><?= esc($choice['label']) ?></option>
+                    <option value="<?= esc($key,'attr') ?>" <?= old('target',$prefill,false)===$key?'selected':'' ?>><?= esc($choice['label']) ?></option>
                 <?php endforeach; ?>
                 </select>
             </label>
@@ -30,7 +31,7 @@ $title = $plan ? 'Добавить в учебный план' : 'Создать
             <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
             <?php if ($plan['group_id']): ?><p>Структура обновится у всех участников этого группового плана.</p><?php endif; ?>
             <label>Где добавить<select name="parent_key"><option value="">Новый раздел</option>
-                <?php foreach ($parents as $key=>$label): ?><option value="<?= esc($key,'attr') ?>"><?= esc($label) ?></option><?php endforeach; ?>
+                <?php foreach ($parents as $key=>$label): ?><option value="<?= esc($key,'attr') ?>" <?= old('target',$prefill,false)===$key?'selected':'' ?>><?= esc($label) ?></option><?php endforeach; ?>
             </select></label>
             <label>Содержание<textarea name="description" maxlength="4000"></textarea></label>
             <label>Длительность, мин<input type="number" required name="duration_minutes" min="0" max="65000" value="60"></label>
@@ -42,3 +43,4 @@ $title = $plan ? 'Добавить в учебный план' : 'Создать
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+

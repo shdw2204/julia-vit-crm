@@ -78,6 +78,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('learning/plan/(:num)/structure', 'Learning::savePlan/$1');
     $routes->get('learning/plans', 'Learning::plans/teacher');
     $routes->get('learning/plan/(:num)', 'Learning::plan/teacher/$1');
+    $routes->post('learning/plan/(:num)/activity', 'Learning::activity/$1');
     $routes->get('learning/plan/(:num)/export', 'Learning::exportPlan/$1');
     $routes->get('learning/plan/(:num)/generate', 'Learning::generationForm/$1');
     $routes->post('learning/plan/(:num)/generate/preview', 'Learning::generationPreview/$1');

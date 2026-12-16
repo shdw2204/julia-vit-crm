@@ -5,9 +5,9 @@ $next=count($reportRows)>30;
 $reportRows=array_slice($reportRows,0,30);
 ?>
 <section class="panel report-list">
-    <form method="get" action="<?= site_url('teacher/feedback') ?>" class="filter-bar">
+    <form method="get" action="<?= site_url('teacher/feedback') ?>" class="filter-bar" data-report-filters>
         <select name="student" aria-label="Ученик отчёта"><option value="">Все ученики</option><?php foreach ($students as $id=>$name): ?><option value="<?= (int)$id ?>" <?= $filters['student']===(int)$id?'selected':'' ?>><?= esc($name) ?></option><?php endforeach; ?></select>
-        <select name="preparation" aria-label="Подготовка отчёта"><option value="">Все подготовки</option><?php foreach ($preparations as $p): if ($filters['student'] && $filters['student']!==(int)$p['student_id']) continue; ?><option value="<?= (int)$p['id'] ?>" <?= $filters['preparation']===(int)$p['id']?'selected':'' ?>><?= esc($p['full_name'].' · '.$p['subject']) ?></option><?php endforeach; ?></select>
+        <select name="preparation" aria-label="Подготовка отчёта"><option value="">Все подготовки</option><?php foreach ($preparations as $p): ?><option value="<?= (int)$p['id'] ?>" data-student-id="<?= (int)$p['student_id'] ?>" <?= $filters['preparation']===(int)$p['id']?'selected':'' ?>><?= esc($p['full_name'].' · '.$p['subject']) ?></option><?php endforeach; ?></select>
         <select name="report_sort" aria-label="Сортировка отчётов"><?php foreach (['recent'=>'Новые первыми','oldest'=>'Старые первыми','name'=>'По ФИО'] as $key=>$name): ?><option value="<?= $key ?>" <?= $reportSort===$key?'selected':'' ?>><?= $name ?></option><?php endforeach; ?></select>
         <button class="button secondary">Показать</button>
         <a data-drawer-link class="button primary" href="<?= esc(site_url('teacher/feedback/reports/create').'?'.http_build_query(array_intersect_key($reportQuery,array_flip(['student','preparation']))),'attr') ?>">＋ Добавить отчёт</a>

@@ -14,12 +14,27 @@ class Students extends BaseController
         $pager = new \App\Libraries\ListPage($this->request->getGet('page'));
         if (! in_array($status, ['active', 'archived', 'all'], true)) $status = 'active';
 
-        $builder = db_connect()->table('students s')
+        $db = db_connect();
+        $owner=(int)session('user_id');
+        $sort=$this->request->getGet('sort')==='desc'?'desc':'asc';
+        $subject=filter_var($this->request->getGet('subject'),FILTER_VALIDATE_INT) ?: 0;
+        $direction=filter_var($this->request->getGet('direction'),FILTER_VALIDATE_INT) ?: 0;
+        $counts=$this->directoryCounts($owner);
+        $pairs=$db->table('preparations p')->select('sub.id AS subject_id,sub.name AS subject,d.id AS direction_id,d.name AS direction')
+            ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
+            ->where(\App\Libraries\Ownership::preparation('p',$owner),null,false)->distinct()->get()->getResultArray();
+        $builder = $db->table('students s')
             ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,
                 (SELECT COUNT(*) FROM preparations p WHERE p.student_id=s.id AND p.created_by=s.created_by) AS preparations_count', false)
             ->join('users u', 'u.id=s.user_id', 'left')
-            ->where('s.created_by', (int) session('user_id'))
-            ->orderBy('s.full_name', 'ASC')->orderBy('s.id');
+            ->where('s.created_by', $owner)
+            ->orderBy('s.full_name', $sort)->orderBy('s.id');
+        if ($subject || $direction) {
+            $filter=$db->table('preparations p')->select('p.student_id')->where(\App\Libraries\Ownership::preparation('p',$owner),null,false);
+            if ($subject) $filter->where('p.subject_id',$subject);
+            if ($direction) $filter->where('p.direction_id',$direction);
+            $builder->whereIn('s.id',$filter);
+        }
 
         if ($status !== 'all') $builder->where('s.status', $status);
         if ($query !== '') {
@@ -31,15 +46,27 @@ class Students extends BaseController
         if ($students && ! $this->request->getGet()) {
             return $this->show((int) $students[0]['id']);
         }
+        $studentPairs=[];
+        if ($students) foreach ($db->table('preparations p')->select('p.student_id,sub.name AS subject,d.name AS direction')
+            ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')->whereIn('p.student_id',array_column($students,'id'))
+            ->where(\App\Libraries\Ownership::preparation('p',$owner),null,false)->distinct()->get()->getResultArray() as $pair) {
+            $studentPairs[$pair['student_id']][]=$pair['subject'].' · '.$pair['direction'];
+        }
         return view('students/index', [
             'pageTitle' => 'Ученики',
             'students' => $students,
             'pager' => $pager,
             'query' => $query,
-            'status' => $status,
+            'status' => $status,'sort'=>$sort,'subject'=>$subject,'direction'=>$direction,'counts'=>$counts,'pairs'=>$pairs,'studentPairs'=>$studentPairs,
             'success' => session()->getFlashdata('success'),
             'error' => session()->getFlashdata('error'),
         ]);
+    }
+
+    private function directoryCounts(int $owner): array
+    {
+        return array_column(db_connect()->table('students')->select('status,COUNT(*) AS total',false)
+            ->where('created_by',$owner)->groupBy('status')->get()->getResultArray(),'total','status');
     }
 
     public function create()
@@ -127,7 +154,7 @@ class Students extends BaseController
             ->get($historyPage->limit(), $historyPage->offset())->getResultArray();
 
         $directory = $db->table('students')->select('id, full_name AS name, status')
-            ->where('created_by', (int) session('user_id'))->where('status','active')->where('id !=',$id)
+            ->where('created_by', (int) session('user_id'))->where('status',$student['status'])->where('id !=',$id)
             ->orderBy('full_name')->orderBy('id')->get(18)->getResultArray();
         array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status']]);
 
@@ -159,7 +186,7 @@ class Students extends BaseController
                 ->where(['m.student_id'=>$id,'m.status'=>'active'])->where($groupScope,null,false)
                 ->distinct()->orderBy('g.name')->orderBy('g.id')->get(25)->getResultArray(),
             'pageTitle' => 'Ученики',
-            'directory' => $directory, 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
+            'directory' => $directory,'directoryCounts'=>$this->directoryCounts($owner), 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
             'notePage' => $notePage, 'prepPage' => $prepPage,
             'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
             'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],

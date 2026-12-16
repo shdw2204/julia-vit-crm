@@ -6,7 +6,7 @@
 <div class="reference-directory">
     <aside class="card reference-directory-nav">
         <?= view('layouts/context_directory', ['items'=>$directory,'current'=>(int) $student['id'],
-            'label'=>'Ученики','path'=>'teacher/students']) ?>
+            'label'=>'Ученики','path'=>'teacher/students','counts'=>$directoryCounts,'directoryStatus'=>$student['status']]) ?>
     </aside>
     <div class="reference-directory-content">
 <section class="record-head">

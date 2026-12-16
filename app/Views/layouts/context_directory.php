@@ -10,12 +10,11 @@
             <button type="button" class="button secondary" data-flip aria-label="Изменить порядок списка"><?= view('layouts/icon',['symbol'=>'sort']) ?></button>
         </div>
     </form>
-    <?php if ($people): ?>
-        <div class="roster-tabs">
-            <a href="<?= site_url($path) ?>?status=active">Активные</a>
-            <a href="<?= site_url($path) ?>?status=archived">Архив</a>
-        </div>
-    <?php endif; ?>
+    <div class="roster-tabs">
+        <?php foreach ([($people?'active':'current')=>($people?'Активные':'Текущие'),'archived'=>'Архив'] as $key=>$name): ?>
+            <a <?= ($directoryStatus??'')===$key?'aria-current="page"':'' ?> href="<?= site_url($path) ?>?status=<?= $key ?>"><?= $name ?> · <?= (int)($counts[$key]??0) ?></a>
+        <?php endforeach; ?>
+    </div>
     <ul>
         <?php foreach ($items as $item): ?>
             <li data-object-row data-pairs="<?= esc(json_encode($item['pairs'] ?? [[$item['subject'] ?? '',$item['direction'] ?? '']],JSON_UNESCAPED_UNICODE),'attr') ?>"

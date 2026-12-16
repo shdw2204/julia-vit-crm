@@ -5,15 +5,21 @@
     <h2>Учебные группы</h2>
     <a data-drawer-link class="button primary" href="<?= site_url('teacher/groups/create') ?>">+ Создать группу</a>
 </div>
+<nav class="tabs directory-tabs" aria-label="Статус групп">
+<?php foreach (['current'=>'Текущие','archived'=>'Архив'] as $key=>$name): ?><a <?= $status===$key?'aria-current="page"':'' ?> href="<?= esc(site_url('teacher/groups').'?'.http_build_query(['status'=>$key,'q'=>$q,'sort'=>$sort,'subject'=>$subject,'direction'=>$direction]),'attr') ?>"><?= $name ?> · <?= (int)($counts[$key]??0) ?></a><?php endforeach; ?>
+</nav>
 <form class="filter-bar" method="get">
     <input type="search" name="q" aria-label="Поиск групп" placeholder="Группа, предмет или направление" value="<?= esc($q, 'attr') ?>">
     <select name="status" aria-label="Статус группы">
-        <option value="">Все статусы</option>
+        <option value="">Все статусы</option><option value="current" <?= $status==='current'?'selected':'' ?>>Не в архиве</option>
         <?php foreach ($states as $key => $label): ?>
             <option value="<?= $key ?>" <?= $key === $status ? 'selected' : '' ?>><?= esc($label) ?></option>
         <?php endforeach; ?>
     </select>
-    <button class="button secondary">Найти</button>
+    <?php foreach (['subject'=>'Предмет','direction'=>'Направление'] as $key=>$name): ?>
+<select name="<?= $key ?>" aria-label="<?= $name ?>"><option value="">Все · <?= $name ?></option><?php foreach (array_column($pairs,$key,$key.'_id') as $id=>$caption): ?><option value="<?= (int)$id ?>" <?= (int)$id===$$key?'selected':'' ?>><?= esc($caption) ?></option><?php endforeach; ?></select><?php endforeach; ?>
+<select name="sort" aria-label="Порядок групп"><option value="asc" <?= $sort==='asc'?'selected':'' ?>>А–Я</option><option value="desc" <?= $sort==='desc'?'selected':'' ?>>Я–А</option></select>
+<button class="button secondary">Найти</button>
     <?php if ($q !== '' || $status !== ''): ?><a href="<?= site_url('teacher/groups') ?>">Сбросить</a><?php endif; ?>
 </form>
 <div class="group-grid">
@@ -36,5 +42,5 @@
         <p>Учеников можно добавить после создания группы.</p>
     </section>
 <?php endif; ?>
-<?= view('layouts/list_page', ['pager'=>$pager,'path'=>'teacher/groups','filters'=>compact('q','status')]) ?>
+<?= view('layouts/list_page', ['pager'=>$pager,'path'=>'teacher/groups','filters'=>compact('q','status','sort','subject','direction')]) ?>
 <?= $this->endSection() ?>

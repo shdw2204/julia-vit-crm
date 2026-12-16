@@ -69,13 +69,15 @@ final class LearningAssignments
             JOIN students s ON s.id=a.student_id JOIN learning_programs pr ON pr.id=a.program_id
             LEFT JOIN learning_groups g ON g.id=a.group_assignment_id';
         $scope = 'WHERE p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?';
+        $groupScope=\App\Libraries\Ownership::group('sg',$teacher);
         return [
             'student' => $db->query("SELECT DISTINCT s.id AS id,s.full_name AS name $owned $scope ORDER BY name,id",
                 [$teacher,$teacher])->getResultArray(),
-            'preparation' => $db->query("SELECT DISTINCT p.id AS id,s.full_name AS name $owned $scope ORDER BY name,id",
+            'preparation' => $db->query("SELECT DISTINCT p.id AS id,CONCAT(s.full_name,' · ',sub.name,' · ',d.name,' · ',p.exam_year) AS name
+                $owned JOIN subjects sub ON sub.id=p.subject_id JOIN directions d ON d.id=p.direction_id $scope ORDER BY name,id",
                 [$teacher,$teacher])->getResultArray(),
             'group' => $db->query("SELECT DISTINCT sg.id AS id,sg.name $owned JOIN student_groups sg ON sg.id=g.group_id
-                $scope ORDER BY name,id", [$teacher,$teacher])->getResultArray(),
+                $scope AND ($groupScope) ORDER BY name,id", [$teacher,$teacher])->getResultArray(),
             'program' => $db->query("SELECT DISTINCT pr.id AS id,v.title AS name $owned JOIN learning_versions v
                 ON v.program_id=pr.id AND v.number=(SELECT MAX(x.number) FROM learning_versions x WHERE x.program_id=pr.id)
                 $scope ORDER BY name,id", [$teacher,$teacher])->getResultArray(),
@@ -308,3 +310,4 @@ final class LearningAssignments
         });
     }
 }
+

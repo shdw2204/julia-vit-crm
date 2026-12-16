@@ -18,7 +18,7 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
                 <label><?= esc($label) ?> <select name="<?= esc($key,'attr') ?>"><option value="">Все</option>
                     <?php foreach ($options[$key] as $choice): ?>
                         <option value="<?= (int) $choice['id'] ?>" <?= $filters[$key] === (int) $choice['id'] ? 'selected' : '' ?>>
-                            <?= esc($choice['name']) ?><?= $key === 'preparation' ? ' · №' . (int) $choice['id'] : '' ?>
+                            <?= esc($choice['name']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select></label>
@@ -35,8 +35,8 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
             <thead><tr><th>Название</th><?php if ($teacher): ?><th>Ученик</th><?php endif; ?><th>Группа</th><th>Версия</th><th>Прогресс</th><th>Просрочено</th></tr></thead>
             <tbody>
             <?php foreach ($rows as $row): ?>
-                <tr>
-                    <th scope="row"><a href="<?= site_url("$role/learning/plan/" . (int) $row['id']) ?>"><?= esc($row['title']) ?></a></th>
+                <tr <?= $teacher?'data-object-row':'' ?>>
+                    <th scope="row"><a href="<?= site_url("$role/learning/plan/" . (int) $row['id']) ?>" <?= $teacher?'data-object-primary':'' ?>><?= esc($row['title']) ?><?= $teacher && $row['archived_at'] ? ' · Архив' : '' ?></a></th>
                     <?php if ($teacher): ?><td><?= esc($row['full_name']) ?></td><?php endif; ?>
                     <td><?php if ($teacher && $row['group_name'] !== null): ?>
                         <a href="<?= site_url($base) ?>?batch=<?= (int) $row['group_assignment_id'] ?>"><?= esc($row['group_name']) ?></a>
@@ -56,3 +56,4 @@ $percent = static fn (array $stats): string => $stats['total'] === 0 ? 'Пока
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => $base, 'filters' => array_filter($filters)]) ?>
 </section>
 <?= $this->endSection() ?>
+
