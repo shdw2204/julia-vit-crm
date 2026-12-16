@@ -525,7 +525,62 @@ with sync_playwright() as pw:
             print('OK: Chromium 1920 × 917 opens teacher calendar in month view and switches to the seven-day grid')
             page.set_viewport_size(dict(width=1920, height=1080))
             verify_drawers(page, context)
+            # PR31: verify the approved teacher grid with the real enhanced controls.
             page.goto(root + teacher_plan)
+            plan_pickers = page.locator('.plan-picker-field > .object-picker-trigger')
+            plan_pickers.last.wait_for()
+            for plan_width, plan_height in ((1920,917), (1280,800), (768,1024), (390,844)):
+                page.set_viewport_size(dict(width=plan_width, height=plan_height))
+                assert plan_pickers.count() == 3
+                boxes = [picker.bounding_box() for picker in plan_pickers.all()]
+                assert all(box and box['height'] == 44 for box in boxes), boxes
+                if plan_width >= 1200:
+                    assert max(box['y'] for box in boxes) - min(box['y'] for box in boxes) <= 1, boxes
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                geometry = page.locator('.teacher-plan-sheet .lesson-sheet-scroll').evaluate('''scroller => {
+                    const header = scroller.querySelector('thead');
+                    const first = scroller.querySelector('[data-lesson-row]');
+                    const controls = Array.from(header.querySelectorAll('.sheet-header-select > button'));
+                    return {
+                        overflow: scroller.scrollWidth - scroller.clientWidth,
+                        controls: controls.length,
+                        contained: controls.every(control => {
+                            const button = control.getBoundingClientRect();
+                            const cell = control.closest('th').getBoundingClientRect();
+                            return button.height <= 26 && button.width <= 24
+                                && button.left >= cell.left - 1 && button.right <= cell.right + 1
+                                && button.top >= cell.top - 1 && button.bottom <= cell.bottom + 1
+                                && button.bottom <= first.getBoundingClientRect().top + 1;
+                        })
+                    };
+                }''')
+                assert geometry['controls'] == 4 and geometry['contained'], (plan_width, geometry)
+                if plan_width == 1920:
+                    assert geometry['overflow'] <= 1, geometry
+                page.screenshot(path=out / f'pr31-plan-after-{plan_width}.png', animations='disabled')
+            page.set_viewport_size(dict(width=1920, height=917))
+            for picker in plan_pickers.all():
+                picker.click()
+                popover = page.locator('.object-picker-popover')
+                assert popover.get_by_role('option').count() >= 1
+                popover.get_by_role('combobox').fill('Нет такого варианта PR31')
+                assert popover.get_by_text('Ничего не найдено').is_visible()
+                page.keyboard.press('Escape')
+                assert not popover.count()
+            for field, text, value, count in (
+                ('[data-lesson-sort]', 'По дате', 'date', 2),
+                ('[data-sheet-column="3"]', 'Индивидуальное', 'Индивидуальное', 2),
+                ('[data-sheet-column="4"]', 'Без раздела', 'Без раздела', 2),
+                ('[data-lesson-filter]', 'Без даты', 'pending', 0),
+                ('[data-lesson-filter]', 'Все', '', 2),
+            ):
+                page.locator(field + ' + .object-picker-trigger').click()
+                page.locator('.object-picker-popover .object-picker-caption').get_by_text(text, exact=True).click()
+                assert page.locator(field).input_value() == value
+                assert page.locator('[data-lesson-row]:visible').count() == count
+            page.goto(root + teacher_plan)
+            page.set_viewport_size(dict(width=1920, height=1080))
+            print('OK: PR31 plan layout at 390 / 768 / 1280 / 1920 px, all three pickers and four header controls')
             page.evaluate('window.sheetPageIdentity = true')
             sheet = page.locator('[data-lesson-sheet]')
             sheet.locator('[data-lesson-search]').fill('NoSuchLessonFixture')
