@@ -730,19 +730,39 @@ with sync_playwright() as pw:
             page.wait_for_load_state('networkidle')
             assert page.locator('[data-lesson-row]').count()==row_count
             print('OK: plan archival and restoration preserve the lesson rows')
+            original_url=page.url
+            original_id=int(re.search(r'/teacher/learning/plan/(\d+)$',original_url)[1])
+            preparation=page.locator('select[aria-label="Подготовка"]').input_value()
+            def lesson_snapshot():
+                return page.locator('[data-lesson-row]').evaluate_all("""rows => rows.map(row => ({
+                    id: row.querySelector('input[name="lessons[]"]')?.value,
+                    position: row.dataset.position, date: row.dataset.date,
+                    status: row.dataset.status, text: row.innerText
+                }))""")
+            original_rows=lesson_snapshot()
+            assert len(original_rows)==row_count and row_count>0
+            assert all(row['id'] for row in original_rows)
             page.locator('.plan-object-select .action-menu summary').click()
             page.get_by_role('link',name='Дублировать структуру').click()
             copy_form=page.locator('dialog.workspace-editor[open]')
             assert copy_form.locator('select[name=target]').input_value()
             copy_form.locator('[name=title]').fill('Синтетическая копия PR30')
             copy_form.get_by_role('button',name='Создать копию').click()
-            page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
-            page.get_by_text('Синтетическая копия PR30',exact=False).first.wait_for()
-            assert page.url!=root+teacher_plan
+            page.wait_for_url(re.compile(r'/teacher/learning/plan/(?!'+str(original_id)+r'$)\d+$'))
+            copy_id=int(re.search(r'/teacher/learning/plan/(\d+)$',page.url)[1])
+            assert copy_id!=original_id
+            copy_button=page.get_by_role('button',name=re.compile(r'^Учебный план: Синтетическая копия PR30(?: · Архив)?$'))
+            copy_button.wait_for(state='visible')
+            assert copy_button.is_visible()
+            assert page.locator('select[aria-label="Подготовка"]').input_value()==preparation
+            assert page.locator('select[aria-label="Учебный план"] option:checked').inner_text()=='Синтетическая копия PR30 · Архив'
+            page.locator('.plan-object-select .action-menu summary').click()
+            assert page.get_by_role('button',name=re.compile('^Восстановить')).is_visible()
+            assert page.locator('form[data-confirm-plan-activity] input[name=active]').input_value()=='1'
             assert page.locator('[data-lesson-row]').count()==0
-            page.goto(root+teacher_plan)
-            assert page.locator('[data-lesson-row]').count()==row_count
-            print('OK: inactive copy on the same preparation leaves original plan, lessons and progress unchanged')
+            page.goto(original_url)
+            assert lesson_snapshot()==original_rows
+            print(f'OK: inactive copy {copy_id} on the same preparation has no lessons; original {original_id} retains all {row_count} lesson IDs, positions, dates, statuses and visible contents')
             measurements = {}
             references = [
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
