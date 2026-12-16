@@ -1,0 +1,44 @@
+/* Native controls remain enabled, named and validated even with the richer presentation. */
+select.object-picker-native {
+    position:absolute!important; width:1px!important; height:1px!important;
+    padding:0!important; margin:0!important; opacity:0!important; pointer-events:none!important;
+    clip-path:inset(50%); overflow:hidden;
+}
+.object-picker-trigger {
+    display:inline-flex; align-items:center; justify-content:space-between; gap:.65rem;
+    min-width:0; max-width:100%; min-height:38px; padding:.55rem .8rem;
+    background:var(--surface,#fff); color:inherit; border:1px solid var(--border,#d9e0e8);
+    border-radius:9px; text-align:left; font:inherit; cursor:pointer;
+    overflow-wrap:anywhere; line-height:1.35;
+}
+.object-picker-trigger::after {content:""; flex:0 0 7px; height:7px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin-right:3px; margin-bottom:4px;}
+.object-picker-trigger[aria-expanded=true], .object-picker-trigger:focus-visible {outline:2px solid #548f91; outline-offset:2px;}
+.object-picker-trigger[aria-invalid=true] {border-color:#be3946;}
+.object-picker-trigger:disabled {opacity:.55; cursor:not-allowed;}
+.object-picker-trigger[hidden],.object-picker-popover [hidden] {display:none!important;}
+label>.object-picker-trigger {width:100%;}
+.object-picker-popover {position:fixed; z-index:9999; box-sizing:border-box; display:flex; flex-direction:column; gap:9px; overflow:hidden; padding:10px; background:var(--surface,#fff); color:var(--text,#1e293b); border:1px solid var(--border,#d6dee6); border-radius:13px; box-shadow:0 12px 35px #0f172a26; font-size:14px; text-align:left;}
+.object-picker-popover .object-picker-search {flex:0 0 auto; box-sizing:border-box; width:100%; min-width:0; padding:9px 10px; border:1px solid var(--border,#d6dee6); border-radius:8px; background:transparent; color:inherit; font:inherit;}
+.object-picker-tabs {display:flex; gap:5px; flex-wrap:wrap; flex:0 0 auto;}
+.object-picker-tab,.object-picker-action {padding:5px 8px; color:inherit; border:1px solid transparent; background:transparent; font:inherit; border-radius:7px; cursor:pointer;}
+.object-picker-tab[aria-pressed=true] {border-color:#7fac9a; background:#e9f5ef; color:#215a46;}
+.object-picker-options {min-height:0; overflow:auto; overscroll-behavior:contain; display:grid; gap:4px;}
+.object-picker-option {display:flex; align-items:center; gap:9px; padding:8px; width:100%; text-align:left; color:inherit; font:inherit; background:none; border:1px solid transparent; border-radius:8px; cursor:pointer;}
+.object-picker-option[aria-selected=true] {color:#215a46; background:#e9f5ef; border-color:#abd0bd;}
+.object-picker-option:not(:disabled):hover,.object-picker-option[data-highlight] {border-color:#75a7a5; box-shadow:inset 0 0 0 1px #75a7a5;}
+.object-picker-option:disabled {opacity:.5; cursor:not-allowed;}
+.object-picker-avatar,.object-picker-check {display:grid; place-items:center; width:29px; height:29px; flex:0 0 29px; background:#edf2f8; border-radius:50%; color:#536784; font-weight:600;}
+.object-picker-check {width:18px;height:18px;flex-basis:18px;border-radius:4px; background:transparent; border:1px solid #8da49e;}
+.object-picker-option[aria-selected=true] .object-picker-check {background:#387d60;color:white;border-color:#387d60;}
+.object-picker-caption {flex:1; min-width:0; overflow-wrap:anywhere; display:grid; gap:2px;}
+.object-picker-caption small,.object-picker-count,.object-picker-empty {font-size:12px; opacity:.75;}
+.object-picker-footer {display:flex; flex-wrap:wrap; gap:5px; align-items:center; border-top:1px solid var(--border,#d6dee6); padding-top:5px;}
+.object-picker-count {margin-right:auto;}
+.object-picker-action:disabled {opacity:.45;cursor:not-allowed;}
+[data-object-row] {cursor:pointer;}
+[data-object-row]:hover {background:#eef6f2;}
+[data-object-row] a[data-object-primary] {text-decoration:none;}
+[data-object-row][aria-current=page] {background:#e8f4ec;border-color:#8abb9d;}
+[data-theme=dark] .object-picker-popover {background:#1e293b;color:#e5e7eb;}
+[data-theme=dark] .object-picker-trigger {background:#1e293b;color:#e5e7eb;}
+[data-theme=dark] [data-object-row]:hover {background:#243d36;}

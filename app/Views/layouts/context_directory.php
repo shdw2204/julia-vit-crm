@@ -18,10 +18,10 @@
     <?php endif; ?>
     <ul>
         <?php foreach ($items as $item): ?>
-            <li data-pairs="<?= esc(json_encode($item['pairs'] ?? [[$item['subject'] ?? '',$item['direction'] ?? '']],JSON_UNESCAPED_UNICODE),'attr') ?>"
+            <li data-object-row data-pairs="<?= esc(json_encode($item['pairs'] ?? [[$item['subject'] ?? '',$item['direction'] ?? '']],JSON_UNESCAPED_UNICODE),'attr') ?>"
                 <?= $current === (int)$item['id'] ? 'aria-current="page"' : '' ?>>
                 <span class="roster-face"><?= $people ? esc(mb_strtoupper(mb_substr($item['name'],0,1))) : view('layouts/icon',['symbol'=>'groups']) ?></span>
-                <div><a href="<?= site_url($path.'/'.(int)$item['id']) ?>"><?= esc($item['name']) ?></a>
+                <div><a data-object-primary href="<?= site_url($path.'/'.(int)$item['id']) ?>"><?= esc($item['name']) ?></a>
                 <small><?= $people ? esc(implode(' · ', $item['pairs'][0] ?? [])) : 'Участников · '.(int)$item['enrolled'] ?></small></div>
             </li>
         <?php endforeach; ?>

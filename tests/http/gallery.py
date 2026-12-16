@@ -566,14 +566,28 @@ with sync_playwright() as pw:
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
 
             page.goto(root + 'teacher/calendar?week=2030-01-09')
-            filter_target = page.locator('[name=target]')
+            filter_target = page.locator('select[name="target[]"]')
             sample = filter_target.locator('optgroup[label="Ученики"] option').first.get_attribute('value')
-            with page.expect_navigation():
-                filter_target.select_option(sample)
+            student_label = filter_target.locator('optgroup[label="Ученики"] option').first.inner_text()
+            page.locator('#calendar-filters .object-picker-trigger').click()
+            picker = page.locator('.object-picker-popover')
+            picker.get_by_role('button', name='Ученики', exact=True).click()
+            picker.get_by_role('combobox').fill(student_label)
+            picker.get_by_role('option', name=student_label, exact=True).click()
             assert filter_target.input_value() == sample
+            picker.get_by_role('combobox').fill('')
+            picker.get_by_role('button', name='Личное', exact=True).click()
+            picker.get_by_role('option', name='Личные события и отпуска').click()
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
+            page.screenshot(path=out/'pr30-calendar-picker.png',animations='disabled')
+            page.keyboard.press('Escape')
+            assert picker.count() == 0
+            with page.expect_navigation():
+                page.locator('.schedule-apply').click()
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             with page.expect_navigation():
                 page.get_by_role('link', name='Следующий период').click()
-            assert filter_target.input_value() == sample
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
             # Match the number of visible rows in the input reference using only synthetic schedules.
@@ -752,4 +766,5 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
+
 

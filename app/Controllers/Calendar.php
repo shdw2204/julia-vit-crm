@@ -80,13 +80,49 @@ class Calendar extends BaseController
                 $studentId = $match[1] === 'student' ? (int) $match[2] : false;
             }
         }
-        if ($groupId) {
-            $query->where('e.group_id', $groupId);
+        // A multi-selection is a union; legacy student+group links retain intersection semantics.
+        $selectedTargets = [];
+        $multi = is_array($target);
+        if ($multi) {
+            foreach (array_slice($target, 0, 1000) as $item) {
+                if (is_string($item) && ($item === 'personal' || $item === 'combined'
+                    || preg_match('/^(group|student):([1-9][0-9]{0,17})$/D', $item))) {
+                    $selectedTargets[$item] = $item;
+                }
+            }
+            $selectedTargets = array_values($selectedTargets);
+            if ($selectedTargets !== ['combined']) {
+                $studentId = $groupId = false;
+                $selectedTargets = array_values(array_diff($selectedTargets, ['combined']));
+            }
         }
-        if ($studentId) {
-            $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
-                ->where('cp.student_id', $studentId);
-            $query->groupStart()->where('p.student_id', $studentId)->orWhereIn('e.id', $participation)->groupEnd();
+        if ($multi && $selectedTargets && $selectedTargets !== ['combined']) {
+            $studentIds = $groupIds = [];
+            foreach ($selectedTargets as $item) {
+                if (str_starts_with($item, 'student:')) $studentIds[] = (int) substr($item, 8);
+                if (str_starts_with($item, 'group:')) $groupIds[] = (int) substr($item, 6);
+            }
+            $query->groupStart();
+            if ($studentIds) {
+                $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
+                    ->whereIn('cp.student_id', $studentIds);
+                $query->groupStart()->whereIn('p.student_id', $studentIds)->orWhereIn('e.id', $participation)->groupEnd();
+            }
+            if ($groupIds) $query->orWhereIn('e.group_id', $groupIds);
+            if (in_array('personal', $selectedTargets, true)) $query->orWhere('e.type !=', 'lesson');
+            $query->groupEnd();
+        } else {
+            if ($groupId) $query->where('e.group_id', $groupId);
+            if ($studentId) {
+                $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
+                    ->where('cp.student_id', $studentId);
+                $query->groupStart()->where('p.student_id', $studentId)->orWhereIn('e.id', $participation)->groupEnd();
+            }
+            if (!$multi) {
+                if ($studentId && $groupId) $selectedTargets[] = 'combined';
+                elseif ($studentId) $selectedTargets[] = 'student:' . $studentId;
+                elseif ($groupId) $selectedTargets[] = 'group:' . $groupId;
+            }
         }
         if ($status !== '') {
             $query->where('e.status', $status);
@@ -120,7 +156,7 @@ class Calendar extends BaseController
             ->where('active', 1)->get()->getResultArray();
 
         return $this->render('workspace', 'Календарь', compact(
-            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours',
+            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours', 'selectedTargets',
         ) + ['referenceShell' => true]);
     }
 
@@ -530,4 +566,5 @@ class Calendar extends BaseController
         return $redirect;
     }
 }
+
 

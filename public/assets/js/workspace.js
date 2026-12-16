@@ -81,9 +81,9 @@ function enhanceWorkspace() {
     const calendarFilters = workspace.querySelector('[data-calendar-filters]');
     if (calendarFilters) {
         const apply = workspace.querySelector('.schedule-apply');
-        apply.hidden = true;
+        apply.hidden = !calendarFilters.querySelector('select[multiple]');
         for (const field of calendarFilters.elements) {
-            if (field.tagName === 'SELECT') field.addEventListener('change', () => calendarFilters.requestSubmit());
+            if (field.tagName === 'SELECT' && !field.multiple) field.addEventListener('change', () => calendarFilters.requestSubmit());
         }
     }
     const calendarScroll = workspace.querySelector('[data-calendar-scroll]');

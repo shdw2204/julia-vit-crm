@@ -4,7 +4,7 @@ use App\Libraries\Calendar\Schedule;
 
 $settings = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id'));
 $path = 'teacher/calendar';
-$filters = array_filter(['status'=>$status, 'group'=>$groupId, 'student'=>$studentId]);
+$filters = array_filter(['status'=>$status, 'group'=>$groupId, 'student'=>$studentId, 'target'=>$selectedTargets]);
 $url = static fn ($date, string $view): string => site_url($path) . '?' . http_build_query([
     'week'=>$date->format('Y-m-d'), 'view'=>$view,
 ] + $filters);
@@ -102,15 +102,16 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                 <input type="hidden" name="student" value="<?= $studentId ?>">
                 <input type="hidden" name="group" value="<?= $groupId ?>">
             <?php endif; ?>
-            <select name="target" aria-label="Ученики и группы">
-                <option value="">Все ученики и группы</option>
+            <input type="hidden" name="target[]" value="">
+            <select name="target[]" multiple aria-label="Ученики, группы и личное" data-picker-placeholder="Все события">
                 <?php if ($studentId && $groupId): ?><option value="combined" selected>Ученик и группа</option><?php endif; ?>
                 <optgroup label="Ученики">
-                    <?php foreach ($students as $student): ?><option value="student:<?= (int) $student['id'] ?>" <?= !$groupId && $studentId === (int) $student['id'] ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
+                    <?php foreach ($students as $student): $value = 'student:'.(int)$student['id']; ?><option value="<?= esc($value,'attr') ?>" <?= in_array($value,$selectedTargets,true) ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
                 </optgroup>
                 <optgroup label="Группы">
-                    <?php foreach ($groups as $group): ?><option value="group:<?= (int) $group['id'] ?>" <?= !$studentId && $groupId === (int) $group['id'] ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
+                    <?php foreach ($groups as $group): $value = 'group:'.(int)$group['id']; ?><option value="<?= esc($value,'attr') ?>" <?= in_array($value,$selectedTargets,true) ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
                 </optgroup>
+                <optgroup label="Личное"><option value="personal" <?= in_array('personal',$selectedTargets,true) ? 'selected' : '' ?>>Личные события и отпуска</option></optgroup>
             </select>
         </form>
         <nav class="schedule-period" aria-label="Период календаря">
@@ -119,7 +120,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                 <summary><h2><?= esc($period) ?></h2></summary>
                 <form method="get" action="<?= site_url($path) ?>">
                     <input type="hidden" name="view" value="<?= esc($mode,'attr') ?>">
-                    <?php foreach ($filters as $field=>$value): ?><input type="hidden" name="<?= esc($field,'attr') ?>" value="<?= esc((string) $value,'attr') ?>"><?php endforeach; ?>
+                    <?php foreach ($filters as $field=>$value): foreach ((array)$value as $item): ?><input type="hidden" name="<?= esc($field . (is_array($value) ? '[]' : ''),'attr') ?>" value="<?= esc((string) $item,'attr') ?>"><?php endforeach; endforeach; ?>
                     <label>Дата <input type="date" name="week" value="<?= esc($selected->format('Y-m-d'),'attr') ?>"></label>
                     <button class="button secondary" type="submit">Перейти</button>
                     <a class="button secondary" href="<?= esc($url($now, $mode),'attr') ?>">Сегодня</a>
