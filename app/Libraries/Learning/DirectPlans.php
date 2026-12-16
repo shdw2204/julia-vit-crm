@@ -21,7 +21,7 @@ final class DirectPlans
             FROM preparations p JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
             JOIN directions d ON d.id=p.direction_id WHERE p.created_by=? AND s.created_by=? AND p.status='active'
             AND s.status='active' ORDER BY s.full_name,p.id",[$teacher,$teacher])->getResultArray() as $row) {
-            $row['label'] = $row['full_name'].' · '.$row['subject'].' · '.$row['direction'].' '.$row['exam_year'].' · '.($row['format'] === 'group' ? 'Группа' : 'Индивидуально').' · №'.$row['id'];
+            $row['label'] = $row['full_name'].' · '.$row['subject'].' · '.$row['direction'].' '.$row['exam_year'].' · '.($row['format'] === 'group' ? 'Группа' : 'Индивидуально');
             $choices['preparation:'.$row['id']] = $row;
         }
         foreach ($db->query("SELECT DISTINCT g.* FROM student_groups g JOIN group_memberships m ON m.group_id=g.id
@@ -48,14 +48,14 @@ final class DirectPlans
             $target = LearningStore::text($input['target'] ?? null,60,true);
             $choice = $this->choices($teacher)[$target] ?? throw new DomainException('Выберите доступную подготовку или группу.');
             [$type,$id] = explode(':',$target);
+            $sourceId=filter_var($input['source_assignment']??null,FILTER_VALIDATE_INT);
             $condition = $type === 'group' ? 'g.group_id=?' : 'a.preparation_id=?';
-            if ($db->query("SELECT a.id FROM learning_assignments a JOIN learning_programs pr ON pr.id=a.program_id
+            if (!$sourceId && $db->query("SELECT a.id FROM learning_assignments a JOIN learning_programs pr ON pr.id=a.program_id
                 LEFT JOIN learning_groups g ON g.id=a.group_assignment_id WHERE pr.teacher_id=? AND pr.archived_at IS NULL
                 AND $condition LIMIT 1",[$teacher,$id])->getRowArray()) {
                 throw new DomainException('Уже есть действующий план. Откройте его в списке учебных планов.');
             }
             $programs = new LearningPrograms($this->store);
-            $sourceId=filter_var($input['source_assignment']??null,FILTER_VALIDATE_INT);
             $sourceProgram=null;
             if ($sourceId) {
                 $source=$plans->find($teacher,true,$sourceId);
@@ -78,10 +78,10 @@ final class DirectPlans
             }
             $programs->change($teacher,$program,'publish',['version_id'=>$version['id'],'revision'=>$version['revision']]);
             $result = $plans->assign($teacher,$program,['target_type'=>$type,$type.'_id'=>$id,
-                'start_date'=>$input['start_date'] ?? '', 'target_date'=>$input['target_date'] ?? '']);
+                'start_date'=>$input['start_date'] ?? '', 'target_date'=>$input['target_date'] ?? ''],$sourceProgram!==null);
             $teaching = new \App\Libraries\Teaching($db,$teacher);
             $week = $db->table('teaching_weeks')->where(['teacher_id'=>$teacher,'target'=>$target])->get()->getRowArray();
-            if ($week) $teaching->link($target,json_decode($week['settings'],true,512,JSON_THROW_ON_ERROR)['entries']);
+            if ($week && $sourceProgram===null) $teaching->link($target,json_decode($week['settings'],true,512,JSON_THROW_ON_ERROR)['entries']);
             return (int) ($result['id'] ?? $db->table('learning_assignments')->where('group_assignment_id',$result['batch'])
                 ->orderBy('id')->get(1)->getRowArray()['id']);
         });

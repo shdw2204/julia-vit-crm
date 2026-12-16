@@ -15,7 +15,7 @@ $title = $plan ? 'Добавить в учебный план' : ($source?'Ду�
         <?= csrf_field() ?>
         <label>Название<input required maxlength="180" name="title" value="<?= esc(old('title',$source ? mb_substr($source['title'],0,165).' (копия)' : '',false),'attr') ?>"></label>
         <?php if (!$plan): ?>
-            <?php if ($source): ?><input type="hidden" name="source_assignment" value="<?= (int)$source['id'] ?>"><p class="muted">Копируется структура плана. История, оценки и проведённые занятия остаются в исходном плане.</p><?php endif; ?>
+            <?php if ($source): ?><input type="hidden" name="source_assignment" value="<?= (int)$source['id'] ?>"><p class="muted">Копия создаётся неактивной, чтобы не было двух действующих планов. История, оценки и проведённые занятия остаются в исходном плане.</p><?php endif; ?>
             <input type="hidden" name="request_key" value="<?= bin2hex(random_bytes(16)) ?>">
             <label>Ученик и подготовка или группа
                 <select required name="target"><option value="">Выберите получателя</option>
@@ -26,7 +26,7 @@ $title = $plan ? 'Добавить в учебный план' : ($source?'Ду�
             </label>
             <label>Дата начала<input type="date" name="start_date"></label>
             <label>Целевая дата<input type="date" name="target_date"></label>
-            <p class="muted">Занятия из настроенного недельного расписания появятся в плане автоматически. Без расписания можно начать с пустого плана.</p>
+            <?php if (!$source): ?><p class="muted">Занятия из настроенного недельного расписания появятся в плане автоматически. Без расписания можно начать с пустого плана.</p><?php endif; ?>
         <?php else: ?>
             <input type="hidden" name="assignment_revision" value="<?= (int) $plan['revision'] ?>">
             <?php if ($plan['group_id']): ?><p>Структура обновится у всех участников этого группового плана.</p><?php endif; ?>
@@ -38,7 +38,7 @@ $title = $plan ? 'Добавить в учебный план' : ($source?'Ду�
             <label>Ссылка на материал<input type="url" name="material_url" maxlength="1000"></label>
             <label>Материалы<input type="file" multiple name="files[]"></label>
         <?php endif; ?>
-        <button type="submit" class="button primary"><?= $plan ? 'Добавить' : 'Создать план' ?></button>
+        <button type="submit" class="button primary"><?= $plan ? 'Добавить' : ($source?'Создать копию':'Создать план') ?></button>
     </form>
     <?php endif; ?>
 </section>

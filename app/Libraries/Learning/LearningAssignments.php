@@ -94,7 +94,7 @@ final class LearningAssignments
         return true;
     }
 
-    public function assign(int $teacher, int $program, array $input): array
+    public function assign(int $teacher, int $program, array $input, bool $inactiveCopy=false): array
     {
         $target = $input['target_type'] ?? '';
         if (! in_array($target,['student','preparation','group'],true)) {
@@ -103,7 +103,7 @@ final class LearningAssignments
         $id = LearningStore::number($input[$target . '_id'] ?? null);
         $dates = LearningStore::dates($input);
         $programs = new LearningPrograms($this->store);
-        return $this->store->transaction(function () use ($teacher,$program,$target,$id,$dates,$programs): array {
+        return $this->store->transaction(function () use ($teacher,$program,$target,$id,$dates,$programs,$inactiveCopy): array {
             $template = $programs->program($teacher,$program,true);
             $published = $programs->version($program,true);
             if ($template['archived_at'] !== null || $published === null) {
@@ -135,7 +135,7 @@ final class LearningAssignments
                         || $row['status'] !== 'active' || $row['student_status'] !== 'active') {
                         throw new DomainException('В группе есть чужая, закрытая или несовместимая подготовка. Назначение не создано.');
                     }
-                    if ($db->query('SELECT a.id FROM learning_assignments a JOIN learning_programs pr ON pr.id=a.program_id
+                    if (!$inactiveCopy && $db->query('SELECT a.id FROM learning_assignments a JOIN learning_programs pr ON pr.id=a.program_id
                         WHERE a.preparation_id=? AND pr.archived_at IS NULL LIMIT 1 FOR UPDATE',[$row['id']])->getRowArray()) {
                         throw new DomainException('У одного из участников уже есть действующий план для этой подготовки.');
                     }
@@ -165,8 +165,9 @@ final class LearningAssignments
                     'created_at'=>$this->store->now()] + $dates;
                 $assignment = $this->store->insert('learning_assignments',$data);
                 $event = $this->store->record($program,$teacher,'assigned',null,$data,$assignment);
-                $this->store->notify(['id'=>$assignment,'student_user'=>$row['student_user']],$event,'assigned');
+                if (!$inactiveCopy) $this->store->notify(['id'=>$assignment,'student_user'=>$row['student_user']],$event,'assigned');
             }
+            if ($inactiveCopy) $programs->change($teacher,$program,'archive',[]);
             return $batch === null ? ['id'=>$assignment] : ['batch'=>$batch];
         });
     }

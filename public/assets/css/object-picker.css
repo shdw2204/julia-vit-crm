@@ -96,3 +96,5 @@ label>.object-picker-trigger {width:100%;}
 .chart-goal-legend{display:flex;align-items:center;gap:7px;font-size:.83rem;margin:4px 0;color:inherit}
 .chart-goal-legend span{width:24px;border-top:2px dashed #c47a21;flex:none}
 .chart-goal-legend[data-goal-legend=desired] span{border-color:#4270be}
+
+.lesson-decision-table{overflow-x:auto;margin:8px 0 16px}.lesson-decision-table table{border-collapse:collapse;width:100%;font-size:.82rem;min-width:420px}.lesson-decision-table td,.lesson-decision-table th{padding:7px 5px;text-align:left;border-bottom:1px solid #dfe9e5;vertical-align:middle}.lesson-decision-table td small{display:block;color:#60756f}.lesson-decision-table .object-picker-trigger{font-size:.78rem;min-width:85px;max-width:145px;white-space:normal;text-align:left}.lesson-decision-table output{white-space:nowrap}

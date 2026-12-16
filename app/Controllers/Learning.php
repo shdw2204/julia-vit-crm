@@ -56,7 +56,11 @@ final class Learning extends BaseController
         $prefill = $this->request->getGet('target');
         $prefill = is_string($prefill) && isset($choices[$prefill]) ? $prefill : '';
         $sourceId=$this->param('copy') ?: filter_var(old('source_assignment',null,false),FILTER_VALIDATE_INT);
-        if (!$plan && $sourceId>0) $source=$plans->find($teacher,true,$sourceId);
+        if (!$plan && $sourceId>0) {
+            $source=$plans->find($teacher,true,$sourceId);
+            $target=$source['group_id']?'group:'.(int)$source['group_id']:'preparation:'.(int)$source['preparation_id'];
+            if (!$prefill && isset($choices[$target])) $prefill=$target;
+        }
         $parents = [];
         if ($plan) {
             $tree = $plans->tree((int) $plan['version_id']);

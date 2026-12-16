@@ -278,8 +278,19 @@ def daily(page, out, teacher_result_path, teacher):
         shot('pr30-group-lesson-panel')
         if lesson.locator('[data-conduct-choice]').count():
             lesson.locator('[data-conduct-choice]').select_option('1')
-        lesson.locator('form[action$="/complete"] fieldset').last.scroll_into_view_if_needed()
+        assert page.get_by_role('button',name='Сохранить и закрыть',exact=True).is_visible()
+        table=lesson.get_by_role('table',name='Посещаемость и списание участников')
+        if table.count():
+            table.scroll_into_view_if_needed()
+            table.locator('[name="people[11][attendance]"]').select_option('present')
+            table.locator('[name="people[12][attendance]"]').select_option('excused')
+            table.locator('[name="people[11][decision]"]').select_option('half')
+            table.locator('[name="people[12][decision]"]').select_option('no_charge')
+        else: lesson.locator('form[action$="/complete"] fieldset').last.scroll_into_view_if_needed()
         shot('pr30-group-attendance-panel')
+        page.keyboard.press('Escape')
+        if page.locator('.discard-dialog[open]').count(): page.get_by_role('button',name='Закрыть без сохранения',exact=True).click()
+        page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
         page.goto(root+'teacher/calendar/100')
     choice=result.locator('[data-conduct-choice]')
     if choice.count():

@@ -726,6 +726,19 @@ with sync_playwright() as pw:
             page.wait_for_load_state('networkidle')
             assert page.locator('[data-lesson-row]').count()==row_count
             print('OK: plan archival and restoration preserve the lesson rows')
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.get_by_role('link',name='Дублировать структуру').click()
+            copy_form=page.locator('dialog.workspace-editor[open]')
+            assert copy_form.locator('select[name=target]').input_value()
+            copy_form.locator('[name=title]').fill('Синтетическая копия PR30')
+            copy_form.get_by_role('button',name='Создать копию').click()
+            page.wait_for_url(re.compile(r'/teacher/learning/plan/\d+$'))
+            page.get_by_text('Синтетическая копия PR30',exact=False).first.wait_for()
+            assert page.url!=root+teacher_plan
+            assert page.locator('[data-lesson-row]').count()==0
+            page.goto(root+teacher_plan)
+            assert page.locator('[data-lesson-row]').count()==row_count
+            print('OK: inactive copy on the same preparation leaves original plan, lessons and progress unchanged')
             measurements = {}
             references = [
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {

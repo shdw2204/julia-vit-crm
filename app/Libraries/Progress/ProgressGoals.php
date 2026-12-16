@@ -28,6 +28,17 @@ final class ProgressGoals
             ->orderBy('h.id','DESC')->get()->getResultArray();
     }
 
+    /** Latest approved state per exact scale; do not load the complete history for charts. */
+    public function approved(int $preparation,int $teacher): array
+    {
+        $scope=Ownership::preparation('p',$teacher);
+        return $this->db->query("SELECT h.* FROM progress_goal_history h JOIN preparations p ON p.id=h.preparation_id
+            WHERE h.preparation_id=? AND ($scope) AND h.kind='approval' AND NOT EXISTS (
+                SELECT 1 FROM progress_goal_history newer WHERE newer.preparation_id=h.preparation_id
+                AND newer.kind='approval' AND newer.scale=h.scale AND newer.max_score=h.max_score AND newer.id>h.id)
+            ORDER BY h.id",[$preparation])->getResultArray();
+    }
+
     public static function latest(array $history): array
     {
         $scales=[];

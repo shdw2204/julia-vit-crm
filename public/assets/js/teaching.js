@@ -156,7 +156,7 @@
         if (f.matches('[data-calendar-lesson]')) lesson(f,e.target);
         else if (f.querySelector('[data-teaching]')) terms(f,e.target);
         if (e.target.matches('[data-charge]')) {
-            e.target.closest('fieldset').querySelector('output').textContent =
+            e.target.closest('[data-charge-row],fieldset, [data-conduct-fields]').querySelector('output').textContent =
                 e.target.value === 'charge' ? e.target.dataset.amount+' ₽' : e.target.value === 'half' ? e.target.dataset.half+' ₽' : '0.00 ₽';
         }
     });

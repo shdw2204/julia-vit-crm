@@ -58,9 +58,9 @@ final class CardProgress
             }
         }
         if ($preparation !== null) {
-            $goals=ProgressGoals::latest((new ProgressGoals($this->db))->history($preparation,$this->teacher,true));
-            foreach ($goals as $key=>$kinds) {
-                $approved=$kinds['approval']??null;
+            $goals=(new ProgressGoals($this->db))->approved($preparation,$this->teacher);
+            foreach ($goals as $approved) {
+                $key=$approved['scale'].':'.$approved['max_score'];
                 if (!$approved || ($approved['minimum_score']===null && $approved['desired_score']===null)) continue;
                 $series[$key] ??= ['scale'=>ProgressScore::SCALES[$approved['scale']],'maximum'=>(float)$approved['max_score'],'points'=>[]];
                 $series[$key]['goals']=[
