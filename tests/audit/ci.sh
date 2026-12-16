@@ -324,6 +324,10 @@ sql "INSERT INTO calendar_work_hours (teacher_id,weekday,starts_at,ends_at,activ
 sql "INSERT INTO teaching_conditions(preparation_id,unit_cents,minutes,revision) VALUES(11,12347,90,1)
     ON DUPLICATE KEY UPDATE unit_cents=12347" "$db_name" >> "$raw" 2>&1
 mysql_admin "$db_name" < tests/http/reference_fixture.sql >> "$raw" 2>&1
+sql "INSERT INTO system_events (owner_id,actor_id,category,action,object_id,occurred_at,before_state,after_state) VALUES
+(1,NULL,'settings','historical_unknown_fixture',NULL,'2024-02-29 12:34:56.123456',NULL,JSON_OBJECT('date_format','d/m/Y','time_format','g:i A')),
+(1,NULL,'groups','group_updated',999999,'2024-02-29 12:34:57.123456',NULL,NULL);" "$db_name" >> "$raw" 2>&1
+
 python3 -m pip install --disable-pip-version-check --target "$scratch/visual" playwright==1.56.0 Pillow==11.3.0 >> "$raw" 2>&1
 # Changes of teaching prices and weekly schedules must not rewrite purchased package terms.
 package_max=$(sql 'SELECT COALESCE(MAX(id),0) FROM finance_packages' -BN "$db_name")

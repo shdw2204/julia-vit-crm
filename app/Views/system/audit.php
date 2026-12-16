@@ -15,7 +15,10 @@ $details = static function ($json) use ($labels,$display) {
         if (!isset($labels[$k])) continue;
         if ($k==='byte_count') $v = $display::size((int)$v);
         if (in_array($k,['status','result','source','charge_decision','attendance'],true)) $v = $labels[$v] ?? 'Нет сведений';
-        if (in_array($k,['date_format','time_format'],true)) $v = (new DateTimeImmutable('2026-12-15 14:30'))->format($v);
+        if (in_array($k,['date_format','time_format'],true)) {
+            $allowed = $k === 'date_format' ? ['d.m.Y','Y-m-d','d/m/Y'] : ['H:i','g:i A'];
+            $v = in_array($v,$allowed,true) ? (new DateTimeImmutable('2026-12-15 14:30'))->format($v) : 'Неизвестный исторический формат';
+        }
         if (in_array($k,['amount_cents','retained_cents'],true)) $v = str_replace(' ₽','',\App\Libraries\Finance\Money::label((string)$v));
         if ($k==='starts_at' && is_string($v) && preg_match('/^\d{4}-/', $v)) $v = $display->time($v);
         if ($k==='preparation') $v = strtr($v,['individual'=>'Индивидуально','group'=>'Группа']);
@@ -57,8 +60,9 @@ $details = static function ($json) use ($labels,$display) {
         <?php if ($row['object_id'] !== null && !array_filter(array_intersect_key($states,array_flip(['title','historic_name','current_name','student','object_name'])))): ?>
             <p class="muted">Название связанного объекта не сохранено или недоступно.</p>
         <?php endif; ?>
+        <?php if ($row['object_id'] === null): ?><p class="muted">Связанный объект не указан.</p><?php endif; ?>
         <details><summary>Технические сведения</summary>
-            <p>Запись <?= (int)$row['id'] ?> · объект <?= (int)$row['object_id'] ?> · инициатор <?= (int)$row['actor_id'] ?> · <?= esc($row['category'].'.'.$row['action']) ?> · <?= esc($row['at']) ?> UTC</p>
+            <p>Запись <?= (int)$row['id'] ?> · объект <?= $row['object_id'] === null ? '—' : (int)$row['object_id'] ?> · инициатор <?= $row['actor_id'] === null ? '—' : (int)$row['actor_id'] ?> · <?= esc($row['category'].'.'.$row['action']) ?> · <?= esc($row['at']) ?> UTC</p>
         </details>
     </details>
 <?php endforeach; ?>

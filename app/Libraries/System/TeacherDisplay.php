@@ -18,7 +18,15 @@ final class TeacherDisplay
 
     public function time(?string $utc): string
     {
-        return $utc ? (new \DateTimeImmutable($utc,new \DateTimeZone('UTC')))->setTimezone($this->zone)->format($this->pattern) : '—';
+        if ($utc === null || !preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?$/D', $utc)) return '—';
+        try {
+            $value = new \DateTimeImmutable($utc,new \DateTimeZone('UTC'));
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($errors !== false && ($errors['warning_count'] || $errors['error_count'])) return '—';
+            return $value->setTimezone($this->zone)->format($this->pattern);
+        } catch (\Exception) {
+            return '—';
+        }
     }
 
     /** Display-only patterns; never use for form inputs, UTC storage or sorting. */

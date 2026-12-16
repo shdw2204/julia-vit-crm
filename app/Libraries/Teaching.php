@@ -251,7 +251,7 @@ final class Teaching
         $plans = new LearningAssignments($store);
         $lessons = new LearningPlanLessons($store);
         $assignments = $plans->list($this->teacher,true,[$type=>(int)$id],1000,0);
-        if ($singleGroupLesson) {
+        if ($type === 'group') {
             $active = array_filter($assignments,static fn($a)=>$a['archived_at'] === null);
             if (count($assignments) === 1000 || count(array_unique(array_column($active,'group_assignment_id'))) !== 1) return;
         }
@@ -277,3 +277,4 @@ final class Teaching
         }
     }
 }
+

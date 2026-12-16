@@ -60,6 +60,7 @@ final class EventNames
         'calendar.cancelled' => 'Занятие отменено',
         'calendar.charge_decision' => 'Принято решение о списании',
         'integration' => 'Интеграции',
+        'integration.mail_test' => 'Проверка отправки письма',
         'mail_test' => 'Проверка отправки письма',
         'accounts.approve' => 'Аккаунт одобрен',
         'accounts.reject' => 'Регистрация отклонена',

@@ -465,3 +465,7 @@ verified((int)$activeBalances[$activePkg]['unused_cents']===150000 && (int)$acti
     && (int)$activeBalances[$activePkg2]['unused_cents']===150000 && (int)$activeBalances[$activePkg2]['unused_lessons']===1,
     'active package retained money is transferable while unconsumed slot remains intact');
 verified($integrity($now)===[],'active package transfer reconciles');
+
+require __DIR__ . "/residual_safety.php";
+require __DIR__ . "/group_plan_safety.php";
+require __DIR__ . "/audit_history_safety.php";

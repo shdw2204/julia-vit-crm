@@ -529,6 +529,25 @@ def daily(page, out, teacher_result_path, teacher):
     assert 'Оценка' in event.inner_text() and 'Подготовка' in event.inner_text()
     assert all(v in event.inner_text() for v in ['20','21','Перепроверка задания PR29','Анна'])
     shot('29-grade')
+    page.goto(root+'settings/audit?action=historical_unknown_fixture')
+    event = page.locator('details.activity')
+    assert event.count()==1
+    event.locator('summary').first.click()
+    assert 'Неизвестное историческое действие' in event.inner_text()
+    assert 'Связанный объект не указан' in event.inner_text()
+    assert '15/12/2026' in event.inner_text() and '2:30 PM' in event.inner_text()
+    event.locator('details summary').click()
+    assert 'settings.historical_unknown_fixture' in event.inner_text()
+    assert 'объект — · инициатор —' in event.inner_text()
+    shot('29-historical-unknown')
+    page.goto(root+'settings/audit?category=groups&action=group_updated&object_id=999999')
+    event = page.locator('details.activity')
+    assert event.count()==1
+    event.locator('summary').first.click()
+    assert 'Группа изменена' in event.inner_text()
+    assert 'Название связанного объекта не сохранено или недоступно.' in event.inner_text()
+    shot('29-historical-missing-object')
+
     page.goto(root+'settings/storage')
     page.get_by_role('link',name='История файла').first.click()
     assert 'settings/audit?' in page.url
