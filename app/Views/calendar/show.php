@@ -32,7 +32,7 @@ $type = $entry['type'] === 'lesson'
             <h2><?= esc($displayStart->format($format) . ' – ' . $displayEnd->format($format)) ?></h2>
             <p><?= esc($displayZone->getName()) ?><?= $entry['all_day'] ? ' · Весь день' : '' ?></p>
         </div>
-        <span class="status-pill"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
+        <span class="status-pill lesson-status-<?= esc($entry['status'],'attr') ?>"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
     </div>
     <?php if ($series !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Повторяющаяся серия</a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
@@ -158,5 +158,6 @@ $type = $entry['type'] === 'lesson'
 <?php endif; ?>
 </div>
 <?= $this->endSection() ?>
+
 
 

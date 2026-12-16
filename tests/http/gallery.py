@@ -573,6 +573,10 @@ with sync_playwright() as pw:
             page.locator('#calendar-filters .object-picker-trigger').click()
             picker = page.locator('.object-picker-popover')
             picker.get_by_role('button', name='Ученики', exact=True).click()
+            if filter_target.locator('optgroup[label="Ученики"] option').count()>80:
+                assert picker.get_by_role('option').count()==80
+                picker.get_by_role('button',name=re.compile('Показать ещё')).click()
+                assert picker.get_by_role('option').count()>80
             picker.get_by_role('combobox').fill(student_label)
             picker.get_by_role('option', name=student_label, exact=True).click()
             assert filter_target.input_value() == sample
@@ -580,6 +584,7 @@ with sync_playwright() as pw:
             picker.get_by_role('button', name='Личное', exact=True).click()
             picker.get_by_role('option', name='Личные события и отпуска').click()
             assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
+            picker.get_by_role('button', name='Ученики', exact=True).click()
             page.screenshot(path=out/'pr30-calendar-picker.png',animations='disabled')
             page.keyboard.press('Escape')
             assert picker.count() == 0
@@ -592,6 +597,18 @@ with sync_playwright() as pw:
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
             # Reference screenshots: active/archive lists and each plan selector.
+            _, grade_created = post(teacher, 'teacher/students/create', request(teacher,'teacher/students/create')[0],
+                                    {'full_name':'Синтетический класс PR30','school_grade':'10'})
+            grade_path = grade_created['Location'].removeprefix(root)
+            assert re.fullmatch(r'teacher/students/\d+',grade_path), grade_path
+            page.goto(root+grade_path)
+            assert page.locator('.details-grid').get_by_text('10',exact=True).count()==1
+            post(teacher,grade_path+'/archive',request(teacher,grade_path)[0],{'reason':'Синтетическая проверка архива'})
+            page.goto(root+'teacher/students?status=archived&q='+quote('Синтетический класс PR30'))
+            assert page.get_by_text('Синтетический класс PR30',exact=True).count()>=1
+            assert page.get_by_text('10 класс',exact=False).count()>=1
+            page.screenshot(path=out/'pr30-archived-grade.png',animations='disabled')
+            print('OK: recorded school grade survives archive and is visible in the list')
             for status in ('active','archived'):
                 page.goto(root+'teacher/students?status='+status)
                 assert page.locator('.directory-tabs [aria-current=page]').count()==1
@@ -612,6 +629,8 @@ with sync_playwright() as pw:
             page.goto(root+teacher_plan)
             for i, caption in enumerate(('Ученик или группа','Подготовка','Учебный план'),1):
                 picker_trigger=page.locator('.plan-object-select .object-picker-trigger').nth(i-1)
+                box=picker_trigger.bounding_box()
+                assert box and box['width']>=150 and box['height']<=100, (caption,box)
                 picker_trigger.click()
                 menu=page.locator('.object-picker-popover')
                 assert menu.get_by_role('combobox').count()==1
@@ -633,6 +652,8 @@ with sync_playwright() as pw:
             assert page.locator('[data-goal=minimum]').count()==1
             assert page.locator('[data-goal=desired]').count()==1
             page.screenshot(path=out/'pr30-student-goal-chart.png',animations='disabled')
+            page.locator('.card-finance-grid').first.scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-student-finance.png',animations='disabled')
             export=page.get_by_role('link',name='Экспорт CSV',exact=True)
             response=context.request.get(export.get_attribute('href'))
             assert response.ok and 'text/csv' in response.headers['content-type']
@@ -642,6 +663,12 @@ with sync_playwright() as pw:
             page.screenshot(path=out/'pr30-group-average.png',animations='disabled')
             print('OK: teacher-approved independent target lines, group average without goal lines')
 
+            # Persist a grade on the synthetic report recipient and verify it is included in the snapshot.
+            page.goto(root+'teacher/students/10/edit')
+            page.locator('select[name=school_grade]').select_option('9')
+            page.get_by_role('button',name='Сохранить карточку').click()
+            page.wait_for_url(re.compile(r'/teacher/students/10$'))
+            assert page.locator('.details-grid').get_by_text('9',exact=True).count()==1
             # Report creation is performed in the existing workspace drawer, then opens the saved snapshot.
             page.goto(root+'teacher/feedback?student=10&preparation=11')
             page.evaluate('window.reportWorkspaceIdentity = true')
@@ -663,6 +690,7 @@ with sync_playwright() as pw:
             assert page.evaluate('window.reportWorkspaceIdentity')
             assert page.locator('.report-document').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
             assert 'Сильные стороны: проверка кириллицы' in page.locator('.report-document').inner_text()
+            assert '9 класс' in page.locator('.report-document').inner_text()
             assert page.locator('.report-document [data-goal=desired]').count()==1
             page.screenshot(path=out/'pr30-report-preview.png',animations='disabled')
             pdf_link=page.locator('.report-preview').get_by_role('link',name='Скачать PDF')
@@ -932,5 +960,6 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
+
 
 

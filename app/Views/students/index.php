@@ -18,7 +18,7 @@
 <div class="table-card"><table><thead><tr><th>Ученик</th><th>Телефон</th><th>Email аккаунта</th><th>Подготовки</th><th>Статус</th><th></th></tr></thead><tbody>
 <?php if (empty($students)): ?><tr><td colspan="6" class="empty-cell">Ученики не найдены.</td></tr><?php endif; ?>
 <?php foreach ($students as $student): ?><tr data-object-row>
-<td><span class="avatar monogram" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,1))) ?></span><a class="student-name" data-object-primary href="<?= site_url('teacher/students/'.$student['id']) ?>"><?= esc($student['full_name']) ?></a><small class="muted"><?= esc(implode(' · ',$studentPairs[$student['id']]??[])) ?></small></td>
+<td><span class="avatar monogram" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,1))) ?></span><a class="student-name" data-object-primary href="<?= site_url('teacher/students/'.$student['id']) ?>"><?= esc($student['full_name']) ?></a><small class="muted"><?= !empty($student['school_grade'])?(int)$student['school_grade'].' класс · ':'' ?><?= esc(implode(' · ',$studentPairs[$student['id']]??[])) ?></small></td>
 <td><?= esc($student['phone'] ?? '—') ?></td><td><?= esc($student['email'] ?? 'Нет аккаунта') ?></td><td><?= (int)$student['preparations_count'] ?></td>
 <td><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></td>
 <td><div class="inline-actions"><a class="button secondary" href="<?= site_url('teacher/students/'.$student['id']) ?>">Открыть</a>
@@ -27,3 +27,4 @@
 </tbody></table></div>
 <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/students', 'filters' => ['q' => $query, 'status' => $status,'sort'=>$sort,'subject'=>$subject,'direction'=>$direction]]) ?>
 <?= $this->endSection() ?>
+

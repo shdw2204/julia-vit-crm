@@ -60,7 +60,7 @@ final class LearningReports
 
     public function preparations(): array
     {
-        return $this->db->table('preparations p')->select('p.id,p.student_id,p.created_at,p.exam_year,s.full_name,sub.name AS subject,d.name AS direction')
+        return $this->db->table('preparations p')->select('p.id,p.student_id,p.created_at,p.exam_year,s.full_name,s.school_grade,sub.name AS subject,d.name AS direction')
             ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
             ->where(Ownership::preparation('p',$this->teacher),null,false)->orderBy('s.full_name')->orderBy('p.id')->get()->getResultArray();
     }
@@ -148,7 +148,7 @@ final class LearningReports
         $pid = (int)$prep['id'];
         $start = Schedule::utc($from);
         $end = Schedule::utc($through->modify('+1 day'));
-        $snapshot = ['person'=>array_intersect_key($prep,array_flip(['full_name','subject','direction','exam_year'])),
+        $snapshot = ['person'=>array_intersect_key($prep,array_flip(['full_name','school_grade','subject','direction','exam_year'])),
             'zone'=>$this->zone->getName(),'captured_at'=>gmdate('Y-m-d H:i:s')];
         if (in_array('lessons',$settings['sections'],true)) {
             $scope=Ownership::lesson('e',$this->teacher);
@@ -250,3 +250,4 @@ final class LearningReports
         $this->db->table('learning_reports')->where(['id'=>$id,'teacher_id'=>$this->teacher,'deleted_at'=>null])->update(['deleted_at'=>gmdate('Y-m-d H:i:s')]);
     }
 }
+

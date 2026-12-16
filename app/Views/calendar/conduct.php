@@ -14,8 +14,8 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     <h3><?= $conduct ? 'Проведение занятия' : 'Тема и комментарий' ?> · <?= (int)(($displayEnd->getTimestamp()-$displayStart->getTimestamp())/60) ?> мин</h3>
     <?php if ($canConfirm): ?>
     <label>Статус занятия<select name="conduct" data-conduct-choice required>
-        <option value="0" data-icon="○" <?= !$selectedConduct?'selected':'' ?>>Запланировано</option>
-        <option value="1" data-icon="✓" <?= $selectedConduct?'selected':'' ?>>Проведено</option>
+        <option value="0" data-icon="○" data-tone="planned" <?= !$selectedConduct?'selected':'' ?>>Запланировано</option>
+        <option value="1" data-icon="✓" data-tone="confirmed" <?= $selectedConduct?'selected':'' ?>>Проведено</option>
     </select></label>
     <?php else: ?><input type="hidden" name="conduct" value="<?= (int)$conduct ?>"><?php endif; ?>
     <?php if ($conduct && $groupMode): ?>
@@ -35,7 +35,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
         <legend><?= esc($card['full_name']) ?></legend>
         <p class="muted"><?= (int)($balances[$pid]['lessons']??0) ?> доступных занятий · Баланс <?= esc(\App\Libraries\Finance\Money::label($balances[$pid]['cents']??0)) ?></p>
         <?php $details = $context[$pid] ?? null; if ($details): ?>
-            <p><a href="<?= site_url('teacher/preparations/'.$pid) ?>"><?= esc($details['subject'].' · '.$details['direction'].' · '.$details['exam_year']) ?></a></p>
+            <p><a href="<?= site_url('teacher/preparations/'.$pid) ?>"><?= !empty($details['school_grade'])?(int)$details['school_grade'].' класс · ':'' ?><?= esc($details['subject'].' · '.$details['direction'].' · '.$details['exam_year']) ?></a></p>
             <?php foreach ($details['plans'] as $plan): ?>
                 <p><a href="<?= site_url('teacher/learning/plan/'.(int)$plan['id']) ?>"><?= esc($plan['title']) ?></a>
                 <?php if ($plan['start_date'] || $plan['target_date']): ?><small><?= esc(($plan['start_date'] ?? '—').' — '.($plan['target_date'] ?? '—')) ?></small><?php endif; ?></p>
@@ -58,5 +58,6 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     <?php if ($entry['status']==='confirmed'): ?><label>Причина исправления посещаемости или оплаты<input name="reason" maxlength="255" value="<?= esc((string) old('reason', '', false), 'attr') ?>"></label><?php endif; ?>
     <button class="button primary" type="submit" data-drawer-primary-label="Сохранить и закрыть"><?= $canConfirm?'Провести занятие':'Сохранить результат' ?></button>
 </form>
+
 
 

@@ -21,9 +21,10 @@
                 <?= $current === (int)$item['id'] ? 'aria-current="page"' : '' ?>>
                 <span class="roster-face"><?= $people ? esc(mb_strtoupper(mb_substr($item['name'],0,1))) : view('layouts/icon',['symbol'=>'groups']) ?></span>
                 <div><a data-object-primary href="<?= site_url($path.'/'.(int)$item['id']) ?>"><?= esc($item['name']) ?></a>
-                <small><?= $people ? esc(implode(' · ', $item['pairs'][0] ?? [])) : 'Участников · '.(int)$item['enrolled'] ?></small></div>
+                <small><?= $people && !empty($item['school_grade'])?(int)$item['school_grade'].' класс · ':'' ?><?= $people ? esc(implode(' · ', $item['pairs'][0] ?? [])) : 'Участников · '.(int)$item['enrolled'] ?></small></div>
             </li>
         <?php endforeach; ?>
     </ul>
     <a class="small-link" href="<?= site_url($path) ?>?list=1">Открыть весь список</a>
 </nav>
+

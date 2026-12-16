@@ -44,6 +44,7 @@ $collect();
         $schedule[] = implode(', ', array_map(static fn ($day) => $day . ' ' . $time, array_intersect_key($days, $weekdays)));
     }
     $prepOptions = [];
+    $prepNames = array_column($planSelectors['preparation'],'name','id');
     foreach ($otherPlans as $choice) {
         $prepOptions[(int) $choice['preparation_id']] ??= $choice;
     }
@@ -53,7 +54,7 @@ $collect();
         <div class="reference-plan-select plan-object-select">
             <label>Ученик или группа<select data-plan-switch aria-label="Ученик или группа">
                 <optgroup label="Ученики">
-                    <?php foreach ($planSelectors['student'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?student='.(int)$choice['id'] ?>" <?= $plan['group_id']===null && (int)$choice['id']===(int)$plan['student_id']?'selected':'' ?>><?= esc($choice['name']) ?></option><?php endforeach; ?>
+                    <?php foreach ($planSelectors['student'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?student='.(int)$choice['id'] ?>" <?= $plan['group_id']===null && (int)$choice['id']===(int)$plan['student_id']?'selected':'' ?> data-detail="<?= !empty($choice['school_grade'])?(int)$choice['school_grade'].' класс':'' ?>"><?= esc($choice['name']) ?></option><?php endforeach; ?>
                 </optgroup>
                 <optgroup label="Группы">
                     <?php foreach ($planSelectors['group'] as $choice): ?><option value="<?= site_url('teacher/learning/plans').'?group='.(int)$choice['id'] ?>" <?= $plan['group_id']!==null && (int)$choice['id']===(int)$plan['group_id']?'selected':'' ?>><?= esc($choice['name']) ?></option><?php endforeach; ?>
@@ -62,7 +63,7 @@ $collect();
         </div>
         <div class="reference-plan-select plan-object-select">
             <label>Подготовка<select data-plan-switch aria-label="Подготовка">
-                <?php foreach ($prepOptions as $prepId=>$choice): ?><option value="<?= site_url('teacher/learning/plans').'?preparation='.$prepId ?>" <?= (int)$plan['preparation_id']===$prepId?'selected':'' ?>><?= esc($choice['group_name']??$choice['title']) ?></option><?php endforeach; ?>
+                <?php foreach ($prepOptions as $prepId=>$choice): ?><option value="<?= site_url('teacher/learning/plans').'?preparation='.$prepId ?>" <?= (int)$plan['preparation_id']===$prepId?'selected':'' ?>><?= esc($prepNames[$prepId]??($choice['group_name']??$choice['title'])) ?></option><?php endforeach; ?>
             </select></label>
             <div class="inline-actions"><a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create').'?student_id='.(int)$plan['student_id'] ?>">Создать подготовку</a>
             <a class="small-link" href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Управление подготовкой</a></div>
@@ -237,4 +238,5 @@ $collect();
     </section>
 <?php endif; ?>
 <?= $this->endSection() ?>
+
 

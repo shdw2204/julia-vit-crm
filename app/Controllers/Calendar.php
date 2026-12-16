@@ -150,7 +150,7 @@ class Calendar extends BaseController
 
         $groups = $this->db->table('student_groups g')->select('g.id,g.name')
             ->where(Ownership::group('g', $this->teacher()), null, false)->orderBy('g.name')->get()->getResultArray();
-        $students = $this->db->table('students')->select('id,full_name')
+        $students = $this->db->table('students')->select('id,full_name,school_grade')
             ->where('created_by', $this->teacher())->where('status', 'active')->orderBy('full_name')->get()->getResultArray();
         $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())
             ->where('active', 1)->get()->getResultArray();
@@ -274,7 +274,7 @@ class Calendar extends BaseController
         if ($entry['type'] === 'lesson') {
             $ids = array_unique(array_merge(array_keys($cards),array_column($participants,'preparation_id')));
             if ($ids) {
-                foreach ($this->db->table('preparations p')->select('p.id,p.exam_year,sub.name AS subject,d.name AS direction')
+                foreach ($this->db->table('preparations p')->select('p.id,p.exam_year,s.school_grade,sub.name AS subject,d.name AS direction')->join('students s','s.id=p.student_id')
                     ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
                     ->where(Ownership::preparation('p',$this->teacher()),null,false)->whereIn('p.id',$ids)->get()->getResultArray() as $row) {
                     $context[$row['id']] = $row + ['plans'=>[]];
@@ -589,5 +589,6 @@ class Calendar extends BaseController
         return $redirect;
     }
 }
+
 
 

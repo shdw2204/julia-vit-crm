@@ -31,7 +31,7 @@
             </div>
             <h3><a data-object-primary href="<?= site_url('teacher/groups/' . $group['id']) ?>"><?= esc($group['name']) ?></a></h3>
             <p class="muted"><?= esc($group['subject']) ?> · <?= esc($group['direction']) ?> · <?= (int) $group['exam_year'] ?></p>
-            <div class="capacity"><span>Участники</span><strong><?= (int) $group['enrolled'] ?><?= $group['max_members'] ? ' из ' . (int) $group['max_members'] : '' ?></strong></div>
+            <?php if (!empty($group['school_grades'])): ?><small>Классы участников: <?= esc($group['school_grades']) ?></small><?php endif; ?><div class="capacity"><span>Участники</span><strong><?= (int) $group['enrolled'] ?><?= $group['max_members'] ? ' из ' . (int) $group['max_members'] : '' ?></strong></div>
             <?php if ($group['max_members']): ?><progress aria-label="Заполнение группы" max="<?= (int) $group['max_members'] ?>" value="<?= (int) $group['enrolled'] ?>"></progress><?php endif; ?>
             <a data-drawer-link class="button secondary" href="<?= site_url('teacher/groups/' . $group['id'].'/edit') ?>">Изменить статус</a>
         </article>
@@ -45,3 +45,4 @@
 <?php endif; ?>
 <?= view('layouts/list_page', ['pager'=>$pager,'path'=>'teacher/groups','filters'=>compact('q','status','sort','subject','direction')]) ?>
 <?= $this->endSection() ?>
+

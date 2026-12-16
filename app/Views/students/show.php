@@ -35,7 +35,7 @@
 <a href="<?= site_url('teacher/students') ?>?list=1">← Все ученики</a>
 <?= $this->include('students/invitation') ?>
 <div class="profile-grid"><section class="panel"><div class="panel-head"><h3>Основная информация</h3><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></div>
-<dl class="details-grid"><div><dt>ФИО</dt><dd><?= esc($student['full_name']) ?></dd></div><div><dt>Дата рождения</dt><dd><?= esc($student['birth_date']??'—') ?></dd></div><div><dt>Телефон</dt><dd><?= esc($student['phone']??'—') ?></dd></div><div><dt>Email аккаунта</dt><dd><?= esc($student['email']??'Не создан') ?></dd></div><div><dt>Статус аккаунта</dt><dd><?= esc($student['account_status']??'—') ?></dd></div><div><dt>Создана карточка</dt><dd><?= esc($student['created_at']) ?></dd></div></dl></section>
+<dl class="details-grid"><div><dt>ФИО</dt><dd><?= esc($student['full_name']) ?></dd></div><div><dt>Дата рождения</dt><dd><?= esc($student['birth_date']??'—') ?></dd></div><div><dt>Класс</dt><dd><?= !empty($student['school_grade'])?(int)$student['school_grade']:'Не указан' ?></dd></div><div><dt>Телефон</dt><dd><?= esc($student['phone']??'—') ?></dd></div><div><dt>Email аккаунта</dt><dd><?= esc($student['email']??'Не создан') ?></dd></div><div><dt>Статус аккаунта</dt><dd><?= esc($student['account_status']??'—') ?></dd></div><div><dt>Создана карточка</dt><dd><?= esc($student['created_at']) ?></dd></div></dl></section>
 <section class="panel"><div class="panel-head"><h3>Родители и представители</h3><?php if($student['status']==='active'): ?><a data-drawer-link class="small-link" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>">Изменить</a><?php endif; ?></div>
 <?php if(empty($contacts)): ?><p class="muted">Контакты пока не добавлены.</p><?php endif; ?>
 <?php foreach($contacts as $contact): ?><div class="contact-row"><div><b><?= esc($contact['full_name']) ?></b><?php if($contact['is_primary']): ?><span class="primary-tag">Основной</span><?php endif; ?><small><?= esc($contact['relationship']??'Представитель') ?></small></div><div><?= esc($contact['phone']??'—') ?><small><?= esc($contact['email']??'') ?></small></div></div><?php endforeach; ?></section></div>
@@ -86,3 +86,4 @@
 </div>
 </div>
 <?= $this->endSection() ?>
+

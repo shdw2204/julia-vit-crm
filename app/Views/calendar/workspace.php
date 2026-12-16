@@ -106,7 +106,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
             <select name="target[]" multiple aria-label="Ученики, группы и личное" data-picker-placeholder="Все события">
                 <?php if ($studentId && $groupId): ?><option value="combined" selected>Ученик и группа</option><?php endif; ?>
                 <optgroup label="Ученики">
-                    <?php foreach ($students as $student): $value = 'student:'.(int)$student['id']; ?><option value="<?= esc($value,'attr') ?>" <?= in_array($value,$selectedTargets,true) ? 'selected' : '' ?>><?= esc($student['full_name']) ?></option><?php endforeach; ?>
+                    <?php foreach ($students as $student): $value = 'student:'.(int)$student['id']; ?><option value="<?= esc($value,'attr') ?>" <?= in_array($value,$selectedTargets,true) ? 'selected' : '' ?> data-detail="<?= !empty($student['school_grade'])?(int)$student['school_grade'].' класс':'' ?>"><?= esc($student['full_name']) ?></option><?php endforeach; ?>
                 </optgroup>
                 <optgroup label="Группы">
                     <?php foreach ($groups as $group): $value = 'group:'.(int)$group['id']; ?><option value="<?= esc($value,'attr') ?>" <?= in_array($value,$selectedTargets,true) ? 'selected' : '' ?>><?= esc($group['name']) ?></option><?php endforeach; ?>
@@ -244,3 +244,4 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+

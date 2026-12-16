@@ -71,7 +71,7 @@ final class LearningAssignments
         $scope = 'WHERE p.created_by=? AND s.created_by=p.created_by AND pr.teacher_id=?';
         $groupScope=\App\Libraries\Ownership::group('sg',$teacher);
         return [
-            'student' => $db->query("SELECT DISTINCT s.id AS id,s.full_name AS name $owned $scope ORDER BY name,id",
+            'student' => $db->query("SELECT DISTINCT s.id AS id,s.full_name AS name,s.school_grade $owned $scope ORDER BY name,id",
                 [$teacher,$teacher])->getResultArray(),
             'preparation' => $db->query("SELECT DISTINCT p.id AS id,CONCAT(s.full_name,' · ',sub.name,' · ',d.name,' · ',p.exam_year) AS name
                 $owned JOIN subjects sub ON sub.id=p.subject_id JOIN directions d ON d.id=p.direction_id $scope ORDER BY name,id",
@@ -311,4 +311,5 @@ final class LearningAssignments
         });
     }
 }
+
 

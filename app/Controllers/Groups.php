@@ -25,7 +25,8 @@ final class Groups extends BaseController
             ->join('users u', 'u.id=g.teacher_id')
             ->where(Ownership::group('g', (int) session('user_id')), null, false)
             ->select("g.*,sub.name AS subject,d.name AS direction,u.email AS teacher,
-                (SELECT COUNT(*) FROM group_memberships m WHERE m.group_id=g.id AND m.status='active') AS enrolled", false);
+                (SELECT COUNT(*) FROM group_memberships m WHERE m.group_id=g.id AND m.status='active') AS enrolled,
+                (SELECT GROUP_CONCAT(DISTINCT s.school_grade ORDER BY s.school_grade SEPARATOR ', ') FROM group_memberships m JOIN students s ON s.id=m.student_id WHERE m.group_id=g.id AND m.status='active' AND s.created_by=g.teacher_id) AS school_grades", false);
     }
 
     private function group(int $id): array
@@ -220,5 +221,6 @@ final class Groups extends BaseController
         return redirect()->to(site_url('teacher/groups/' . $saved))->with('success','Группа сохранена.');
     }
 }
+
 
 

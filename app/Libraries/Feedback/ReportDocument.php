@@ -16,7 +16,7 @@ final class ReportDocument
         $person=$snapshot['person'];
         $blocks=[
             ['type'=>'title','text'=>$report['title']],
-            ['type'=>'paragraph','text'=>$person['full_name'].' · '.$person['subject'].' · '.$person['direction'].' · '.$person['exam_year']],
+            ['type'=>'paragraph','text'=>$person['full_name'].(!empty($person['school_grade'])?' · '.(int)$person['school_grade'].' класс':'').' · '.$person['subject'].' · '.$person['direction'].' · '.$person['exam_year']],
             ['type'=>'paragraph','text'=>$report['period_from'].' — '.$report['period_through'].' · '.$snapshot['zone']],
         ];
         $heading=static fn($name)=>['type'=>'heading','text'=>$name];
@@ -80,3 +80,4 @@ final class ReportDocument
         return $blocks;
     }
 }
+

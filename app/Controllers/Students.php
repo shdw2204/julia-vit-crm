@@ -24,7 +24,7 @@ class Students extends BaseController
             ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
             ->where(\App\Libraries\Ownership::preparation('p',$owner),null,false)->distinct()->get()->getResultArray();
         $builder = $db->table('students s')
-            ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,
+            ->select('s.id,s.full_name,s.phone,s.birth_date,s.school_grade,s.status,s.created_at,s.archived_at,u.email,
                 (SELECT COUNT(*) FROM preparations p WHERE p.student_id=s.id AND p.created_by=s.created_by) AS preparations_count', false)
             ->join('users u', 'u.id=s.user_id', 'left')
             ->where('s.created_by', $owner)
@@ -81,6 +81,7 @@ class Students extends BaseController
         if (! $this->validate([
             'full_name' => 'required|min_length[2]|max_length[255]',
             'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'school_grade' => 'permit_empty|in_list[1,2,3,4,5,6,7,8,9,10,11]',
             'phone' => 'permit_empty|max_length[32]',
         ])) {
             return view('students/form', [
@@ -95,6 +96,7 @@ class Students extends BaseController
             'full_name' => trim((string) $this->request->getPost('full_name')),
             'birth_date' => $this->request->getPost('birth_date') ?: null,
             'phone' => trim((string) $this->request->getPost('phone')) ?: null,
+            'school_grade' => $this->request->getPost('school_grade') ? (int) $this->request->getPost('school_grade') : null,
             'status' => 'active',
             'created_by' => (int) session('user_id'),
         ];
@@ -153,10 +155,10 @@ class Students extends BaseController
             ->where('h.student_id', $id)->orderBy('h.created_at', 'DESC')->orderBy('h.id', 'DESC')
             ->get($historyPage->limit(), $historyPage->offset())->getResultArray();
 
-        $directory = $db->table('students')->select('id, full_name AS name, status')
+        $directory = $db->table('students')->select('id, full_name AS name, status, school_grade')
             ->where('created_by', (int) session('user_id'))->where('status',$student['status'])->where('id !=',$id)
             ->orderBy('full_name')->orderBy('id')->get(18)->getResultArray();
-        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status']]);
+        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status'], 'school_grade'=>$student['school_grade']]);
 
         $owner = (int) session('user_id');
         $pairs = [];
@@ -214,6 +216,7 @@ class Students extends BaseController
         if (! $this->validate([
             'full_name' => 'required|min_length[2]|max_length[255]',
             'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'school_grade' => 'permit_empty|in_list[1,2,3,4,5,6,7,8,9,10,11]',
             'phone' => 'permit_empty|max_length[32]',
         ])) {
             return view('students/form', [
@@ -244,6 +247,9 @@ class Students extends BaseController
                 'birth_date' => $student['birth_date'],
                 'phone' => $student['phone'],
             ];
+            $grade = $this->request->getPost('school_grade');
+            $before['school_grade'] = $student['school_grade'] === null ? null : (int) $student['school_grade'];
+            $after['school_grade'] = $grade === null ? $before['school_grade'] : ($grade === '' ? null : (int) $grade);
             $oldContacts = $this->contactSnapshot($db, $id);
             if (! $db->table('students')->where('id', $id)->update($after)) {
                 throw new \RuntimeException('Student update failed.');
@@ -497,5 +503,6 @@ class Students extends BaseController
         return ['finance'=>$balances[$prep] ?? [],'income'=>$income,'chart'=>$chart,'receiptOptions'=>$receiptOptions,'plan'=>$plan];
     }
 }
+
 
 

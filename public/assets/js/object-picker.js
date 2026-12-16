@@ -68,6 +68,7 @@
             this.select.dispatchEvent(new FocusEvent('focusin', {bubbles:true}));
             open = this;
             this.category = null;
+            this.limit = 80;
             this.index = -1;
             this.panel = element('section', 'object-picker-popover');
             this.panel.id = 'object-picker-' + ++serial;
@@ -75,7 +76,7 @@
             this.search.type = 'search';
             this.search.placeholder = 'Поиск';
             this.search.setAttribute('aria-label', 'Поиск вариантов');
-            this.search.addEventListener('input', () => { this.index = -1; this.render(); });
+            this.search.addEventListener('input', () => { this.limit = 80; this.index = -1; this.render(); });
             this.tabs = element('div','object-picker-tabs');
             this.tabs.setAttribute('aria-label', 'Категории');
             this.options = element('div','object-picker-options');
@@ -122,7 +123,7 @@
                 for (const group of [null, ...groups]) {
                     const tab = button('object-picker-tab', group?.label || 'Все');
                     tab.setAttribute('aria-pressed', String(this.category === group));
-                    tab.addEventListener('click', () => { this.category = group; this.index = -1; this.render(); this.search.focus(); });
+                    tab.addEventListener('click', () => { this.category = group; this.limit = 80; this.index = -1; this.render(); this.search.focus(); });
                     this.tabs.append(tab);
                 }
             }
@@ -135,10 +136,11 @@
             this.options.replaceChildren();
             this.index = -1;
             this.search.removeAttribute('aria-activedescendant');
-            for (const option of this.visible) {
+            for (const option of this.visible.slice(0,this.limit)) {
                 const row = button('object-picker-option');
                 row.id = this.panel.id + '-item-' + option.index;
                 row.setAttribute('role', 'option');
+                if (option.dataset.tone) row.dataset.tone = option.dataset.tone;
                 row.setAttribute('aria-selected', String(option.selected));
                 row.disabled = !available(option);
                 row.tabIndex = -1;
@@ -156,6 +158,17 @@
             if (!this.visible.length) this.options.append(element('p','object-picker-empty', query ? 'Ничего не найдено' : 'Нет доступных вариантов'));
             this.footer.replaceChildren();
             const count = [...select.selectedOptions].filter(o => o.value !== '').length;
+            if (this.visible.length > this.limit) {
+                const more = button('object-picker-action','Показать ещё (' + (this.visible.length-this.limit) + ')');
+                more.addEventListener('click', () => {
+                    const previous = this.limit;
+                    this.limit += 80;
+                    this.render();
+                    this.search.focus({preventScroll:true});
+                    this.options.querySelectorAll('[role=option]')[previous]?.scrollIntoView({block:'nearest'});
+                });
+                this.footer.append(more);
+            }
             if (select.multiple) {
                 const all = button('object-picker-action','Выбрать все');
                 all.disabled = !this.visible.some(option => available(option) && !option.selected);
@@ -393,3 +406,4 @@ document.addEventListener('change',event=>{
         for (const select of fields.querySelectorAll('select')) select.disabled=!conduct;
     }
 });
+
