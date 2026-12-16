@@ -7,6 +7,7 @@ namespace App\Libraries\Analytics;
 use App\Libraries\Finance\FinanceRead;
 use App\Libraries\Finance\FinanceOwnership;
 use App\Libraries\Finance\FinanceStore;
+use App\Libraries\Finance\PackageBalance;
 
 final class FinanceReport
 {
@@ -82,6 +83,9 @@ SQL;
         $packageSql = FinanceRead::packageStatesSql($scope->teacher);
         $creditSql = FinanceRead::availableCreditSql();
         $todayGroup = $scope->groupAt('p.id','UTC_TIMESTAMP(6)');
+        $count = PackageBalance::count('k.id');
+        $amount = PackageBalance::money('k.id');
+        $residual = PackageBalance::residual('k.id');
         $stockSql = <<<SQL
 WITH owned AS ($owned), current_scope AS (SELECT p.id FROM owned p WHERE $todayGroup),
 states AS ($packageSql), packages AS (
@@ -89,13 +93,11 @@ states AS ($packageSql), packages AS (
     FROM states k JOIN current_scope p ON p.id=k.preparation_id
 ), inventory AS (
     SELECT k.preparation_id,
-        COUNT(CASE WHEN NOT k.expired AND slot.active_debit_id IS NULL AND slot.slot_no IS NOT NULL THEN 1 END) AS available_lessons,
-        SUM(IF(NOT k.expired AND slot.active_debit_id IS NULL,COALESCE(slot.amount_cents,0),0)
-            + COALESCE(CAST(debit.details->>'$.retained_cents' AS SIGNED),0)) AS available_cents,
-        SUM(CASE WHEN k.expired AND slot.active_debit_id IS NULL THEN COALESCE(slot.amount_cents,0) ELSE 0 END) AS expired_cents,
-        COUNT(DISTINCT CASE WHEN k.expired THEN k.id END) AS expired_packages
-    FROM packages k LEFT JOIN finance_slots slot ON slot.package_id=k.id
-    LEFT JOIN finance_ledger debit ON debit.id=slot.active_debit_id
+        SUM(IF(NOT k.expired,$count,0)) AS available_lessons,
+        SUM(IF(k.expired,$residual,$amount)) AS available_cents,
+        SUM(IF(k.expired,($amount)-$residual,0)) AS expired_cents,
+        SUM(k.expired) AS expired_packages
+    FROM packages k
     GROUP BY k.preparation_id
 ), credit AS (
     SELECT a.preparation_id,SUM($creditSql) AS unspent

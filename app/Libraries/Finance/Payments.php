@@ -28,6 +28,9 @@ final class Payments
             $sum = $count === (int)$terms['package_count'] && $terms['package_cents'] !== null
                 ? (int)$terms['package_cents'] : $count*(int)$terms['unit_cents'];
             if ($sum<=0) throw new DomainException('Для этого количества занятий нет цены. Проверьте подготовку.');
+            $credit = array_sum(array_column((new PackageBalance($this->store))->transferable($pid,$actor),'cents'));
+            $sum -= min($sum,$credit);
+            if ($sum <= 0) throw new DomainException('Пакет полностью покрыт сохранёнными средствами. Создайте пакет без нового платежа.');
             $input = ['student_id'=>(string)$terms['student_id'],'amount'=>\App\Libraries\Teaching::rubles($sum),
                 'received_on'=>$this->store->today];
         }
@@ -189,3 +192,4 @@ SQL, [$preparation])->getResultArray();
         }
     }
 }
+

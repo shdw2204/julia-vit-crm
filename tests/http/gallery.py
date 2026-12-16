@@ -655,6 +655,8 @@ with sync_playwright() as pw:
             from daily import daily
             try:
                 teacher_avatar = daily(page,out,teacher_result_path,teacher)
+                from half_balance_browser import half_balance
+                half_balance(page,out)
                 teacher_context = context
             except Exception:
                 print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)
@@ -750,3 +752,4 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
+

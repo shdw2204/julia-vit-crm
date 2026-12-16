@@ -54,7 +54,8 @@ SQL,
 SELECT k.id FROM finance_packages k
 WHERE (SELECT COUNT(*) FROM finance_slots s WHERE s.package_id=k.id) <> k.lesson_count
  OR (SELECT COALESCE(SUM(s.amount_cents),0) FROM finance_slots s WHERE s.package_id=k.id) <> k.price_cents
- OR (SELECT COALESCE(SUM(f.amount_cents),0) FROM finance_funding f WHERE f.package_id=k.id) <> k.price_cents
+ OR (SELECT COALESCE(SUM(f.amount_cents),0) FROM finance_funding f WHERE f.package_id=k.id)
+    + (SELECT COALESCE(SUM(t.amount_cents),0) FROM finance_residual_funding t WHERE t.package_id=k.id) <> k.price_cents
  OR (SELECT COUNT(*) FROM finance_ledger l WHERE l.package_id=k.id AND l.kind='package_created'
      AND l.amount_cents=k.price_cents AND l.lesson_count=k.lesson_count) <> 1
  OR (SELECT COUNT(*) FROM finance_ledger l WHERE l.package_id=k.id AND l.kind='package_voided') <> (k.voided_at IS NOT NULL)
@@ -73,7 +74,7 @@ LEFT JOIN finance_slots s ON s.package_id=l.package_id AND s.slot_no=l.slot_no
 LEFT JOIN finance_ledger r ON r.reverses_id=l.id
 JOIN calendar_participants cp ON cp.id=l.participant_id
 JOIN finance_packages k ON k.id=l.package_id JOIN calendar_entries ce ON ce.id=l.entry_id
-WHERE l.kind='debit' AND (s.package_id IS NULL OR l.amount_cents<>IF(l.details->>'$.rate'='50',(s.amount_cents+1) DIV 2,s.amount_cents)
+WHERE l.kind='debit' AND (s.package_id IS NULL OR l.amount_cents<>IF(l.details->>'$.rate'='50',IF(l.details->>'$.retained_cents' IS NULL,(s.amount_cents+1) DIV 2,s.amount_cents DIV 2),s.amount_cents)
  OR COALESCE(l.details->>'$.rate','100') NOT IN ('50','100')
  OR COALESCE(l.details->>'$.slot_cents',s.amount_cents)<>s.amount_cents
  OR COALESCE(l.details->>'$.retained_cents',l.details->>'$.waived_cents',0)<>s.amount_cents-l.amount_cents
@@ -101,6 +102,10 @@ WHERE r.kind IN ('return','allocation_reversed','package_voided') AND (l.id IS N
  OR l.kind <> CASE r.kind WHEN 'return' THEN 'debit' WHEN 'allocation_reversed' THEN 'allocated' ELSE 'package_created' END)
 SQL,
         ];
+        $money = PackageBalance::money('k.id');
+        $queries['residuals'] = "SELECT k.id FROM finance_packages k WHERE
+            (k.voided_at IS NULL AND ($money)<0) OR (k.voided_at IS NOT NULL AND "
+            . PackageBalance::transferred('k.id') . ">0)";
         $issues = [];
         foreach ($queries as $name => $sql) {
             $result = $this->store->db->query($sql . ' LIMIT 101');

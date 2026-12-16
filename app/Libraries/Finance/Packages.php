@@ -75,6 +75,13 @@ final class Packages
         }
         $remaining = (int) $terms['price_cents'];
         $funding = [];
+        $residualFunding = [];
+        foreach ((new PackageBalance($this->store))->transferable($preparation,$actor) as $source) {
+            $use = min($remaining,(int)$source['cents']);
+            if ($use <= 0) break;
+            $residualFunding[] = ['source_package_id'=>$source['id'],'amount_cents'=>$use];
+            $remaining -= $use;
+        }
         $allocations = $this->payments->availableAllocations($preparation, $actor);
         $selected = trim($input['funding_ids'] ?? '');
         if ($selected !== '') {
@@ -109,6 +116,9 @@ final class Packages
         foreach ($funding as $row) {
             $this->store->insert('finance_funding', $row + ['package_id' => $id, 'preparation_id' => $preparation]);
         }
+        foreach ($residualFunding as $row) {
+            $this->store->insert('finance_residual_funding',$row + ['package_id'=>$id,'preparation_id'=>$preparation]);
+        }
         $slots = [];
         for ($number = 1; $number <= (int) $terms['lesson_count']; $number++) {
             $slots[] = [
@@ -123,7 +133,7 @@ final class Packages
         }
         $this->store->event('package_created', $actor, $this->store->text($input, 'reason'), [
             'package_id' => $id, 'preparation_id' => $preparation, 'amount_cents' => $terms['price_cents'],
-            'lesson_count' => $terms['lesson_count'], 'details' => ['terms' => $package, 'funding' => $funding],
+            'lesson_count' => $terms['lesson_count'], 'details' => ['terms' => $package, 'funding' => $funding,'retained_funding'=>$residualFunding],
         ]);
         return $id;
     }
@@ -201,6 +211,10 @@ final class Packages
             ->where('active_debit_id IS NOT NULL')->countAllResults()) {
             throw new DomainException('Перед аннулированием верните списания и завершите заморозку.');
         }
+        $used = PackageBalance::transferred((string)$id);
+        if ((int)$this->store->db->query("SELECT $used AS cents")->getRowArray()['cents'] > 0) {
+            throw new DomainException('Остаток этого пакета уже использован для другого пакета. Сначала отмените связанный пакет.');
+        }
         $purchase = $ledger->where(['kind' => 'package_created', 'package_id' => $id])->get()->getRowArray();
         if ($purchase === null) {
             throw new RuntimeException('Package has no purchase event.');
@@ -249,6 +263,9 @@ final class Packages
             }
             if ($this->expired($package) && $package['expired_recorded_on'] !== $package['expires_before']) {
                 $unused = $this->unused($id);
+                $balance = PackageBalance::money((string)$id);
+                $residual = PackageBalance::residual((string)$id);
+                $unused['cents'] = (int)$this->store->db->query("SELECT ($balance)-$residual AS cents")->getRowArray()['cents'];
                 $this->store->update('finance_packages', ['id' => $id], ['expired_recorded_on' => $package['expires_before']]);
                 $this->lifecycle('expiry', $package, null, 'Истечение срока действия пакета.', [
                     'effective_on' => $package['expires_before'],
@@ -320,3 +337,4 @@ final class Packages
         return $package;
     }
 }
+

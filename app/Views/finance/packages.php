@@ -13,6 +13,7 @@
                 <td>
                     <?php if ($package['state'] === 'voided'): ?>—
                     <?php else: ?><?= (int) $package['unused_lessons'] ?> зан. · <?= esc(Money::label($package['unused_cents'])) ?>
+                        <?php if ($package['state']==='expired'): ?><br><small>Доступный денежный остаток <?= esc(Money::label($package['retained_cents'])) ?></small><?php elseif ((int)$package['retained_cents'] > 0): ?><br><small>Сохранено <?= esc(Money::label($package['retained_cents'])) ?></small><?php endif; ?>
                     <?php endif; ?>
                 </td>
                 <td>
@@ -53,3 +54,4 @@
         </tbody>
     </table>
 </div>
+

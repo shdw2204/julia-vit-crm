@@ -57,8 +57,12 @@ class Finance extends BaseController
         if (in_array($tab,['payments','overview','journal'],true)) {
             $actor = (int)session('user_id');
             $scope = Ownership::preparation('p',$actor);
+            $retained = \App\Libraries\Finance\PackageBalance::residual('k.id');
+            $packageScope = FinanceOwnership::package('k',$actor);
             $data['receiptOptions'] = $store->db->query("SELECT p.id,p.student_id,p.format,p.exam_year,s.full_name,
-                sub.name AS subject,d.name AS direction,c.unit_cents,c.package_count,c.package_cents
+                sub.name AS subject,d.name AS direction,c.unit_cents,c.package_count,c.package_cents,
+                (SELECT COALESCE(SUM($retained),0) FROM finance_packages k WHERE k.preparation_id=p.id
+                    AND k.voided_at IS NULL AND ($packageScope)) AS retained_cents
                 FROM preparations p JOIN students s ON s.id=p.student_id JOIN subjects sub ON sub.id=p.subject_id
                 JOIN directions d ON d.id=p.direction_id JOIN teaching_conditions c ON c.preparation_id=p.id
                 WHERE ($scope) AND (c.unit_cents>0 OR c.package_cents>0) ORDER BY s.full_name,p.exam_year")->getResultArray();

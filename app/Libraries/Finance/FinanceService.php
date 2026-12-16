@@ -114,7 +114,10 @@ AND action IN ('charge_decision','charge_default') AND CAST(after_state->>'$.id'
 ORDER BY id DESC LIMIT 1
 SQL, [$entry['id'], $participant])->getRowArray();
         $face = (int)$slot['amount_cents'];
-        $amount = $rate === 50 ? intdiv($face+1,2) : $face;
+        $amount = $rate === 50 ? intdiv($face,2) : $face;
+        if ((new PackageBalance($this->store))->amount($package) < $amount) {
+            throw new DomainException('Недостаточно денежных средств для списания в этом пакете.');
+        }
         $id = $this->store->event('debit', $actor, $decision['reason'] ?? 'Решение о списании из календаря.', [
             'amount_cents' => $amount, 'lesson_count' => 1,
             'package_id' => $package, 'preparation_id' => $preparation, 'slot_no' => $slot['slot_no'],

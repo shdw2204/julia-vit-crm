@@ -397,10 +397,16 @@ class Calendar extends BaseController
             $slot = isset($p['id']) ? $this->db->table('finance_slots')->where('active_participant_id',$p['id'])->get()->getRowArray() : null;
             $candidate = $slot ?? ($packages->debitCandidates($pid,$this->teacher())[0] ?? null);
             $cost = $note['unit_cents'] ?? $terms['unit_cents'] ?? $candidate['amount_cents'] ?? null;
+            $half = intdiv((int)($candidate['amount_cents'] ?? 0),2);
+            if ($slot && ($p['charge_decision'] ?? '')==='half') {
+                $activeDebit = $this->db->table('finance_ledger')->where('id',$slot['active_debit_id'])->get()->getRowArray();
+                if ($activeDebit) $half = (int)$activeDebit['amount_cents'];
+            }
+
             $fingerprint = hash('sha256',json_encode([$entry['starts_at'],$entry['ends_at'],$entry['status'],$p['id'] ?? null,
                 $p['attendance'] ?? null,$p['charge_decision'] ?? null,$p['charge_source'] ?? null,$note['revision'],$cost,
                 $candidate['package_id'] ?? null,$candidate['slot_no'] ?? null,$candidate['amount_cents'] ?? null],JSON_THROW_ON_ERROR));
-            $cards[$pid] = $p + ['note'=>$note,'price'=>$cost,'amount'=>$candidate['amount_cents'] ?? null,'check'=>$fingerprint];
+            $cards[$pid] = $p + ['note'=>$note,'price'=>$cost,'amount'=>$candidate['amount_cents'] ?? null,'half_amount'=>$half,'check'=>$fingerprint];
         }
         return $cards;
     }

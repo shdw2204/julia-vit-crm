@@ -120,6 +120,10 @@ export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_T
 env_for planupgrade
 undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
 mv "$undated" "$scratch/034.php"
+upgrade37=app/Database/Migrations/2026-01-01-000037_TeacherLinks.php
+upgrade38=app/Database/Migrations/2026-01-01-000038_KeepPackageMoney.php
+mv "$upgrade37" "$scratch/upgrade37.php"
+mv "$upgrade38" "$scratch/upgrade38.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
 sql "INSERT INTO learning_programs(id,teacher_id,request_key,created_at,updated_at)
@@ -137,6 +141,34 @@ mv "$scratch/034.php" "$undated"
 migrate
 [[ "$(sql "$snapshot_plan" -BN "$db_name")" == "$prior_plan" ]]
 echo 'OK: migration 034 preserved prior plan, calendar link, topic minutes and comment.' >> "$raw"
+sql "UPDATE calendar_entries SET status='confirmed',confirmed_by=1,confirmed_at=UTC_TIMESTAMP() WHERE id=100;
+    INSERT INTO calendar_participants(id,entry_id,preparation_id,student_id,attendance,charge_decision,charge_source)
+    VALUES(100,100,11,10,'present','half','manual');
+    INSERT INTO finance_payments(id,student_id,amount_cents,received_on,created_by,created_at,confirmed_by,confirmed_at)
+    VALUES(1,10,150001,CURDATE(),1,UTC_TIMESTAMP(),1,UTC_TIMESTAMP());
+    INSERT INTO finance_allocations(id,payment_id,preparation_id,amount_cents) VALUES(1,1,11,150001);
+    INSERT INTO finance_packages(id,preparation_id,name,lesson_count,price_cents,validity_days,purchased_at,activated_on,expires_before)
+    VALUES(1,11,'Legacy half',1,150001,30,UTC_TIMESTAMP(),CURDATE(),CURDATE()+INTERVAL 30 DAY);
+    INSERT INTO finance_funding(package_id,allocation_id,preparation_id,amount_cents) VALUES(1,1,11,150001);
+    INSERT INTO finance_ledger(kind,actor_id,occurred_at,effective_on,amount_cents,lesson_count,payment_id,allocation_id,package_id,preparation_id,participant_id,entry_id,slot_no,reason,details)
+    VALUES('debit',1,UTC_TIMESTAMP(),CURDATE(),75001,1,NULL,NULL,1,11,100,100,1,'Legacy half',JSON_OBJECT('rate',50,'slot_cents',150001,'waived_cents',75000));
+    INSERT INTO finance_slots(package_id,slot_no,amount_cents,active_participant_id,active_debit_id)
+    VALUES(1,1,150001,100,LAST_INSERT_ID());
+    INSERT INTO homework_assignments(teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
+    VALUES(1,'Legacy 036','Keep','',JSON_ARRAY(11),JSON_ARRAY(),'draft',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP());" "$db_name" >> "$raw" 2>&1
+old_links=$(sql 'CHECKSUM TABLE homework_assignments,finance_payments,finance_ledger,finance_slots,finance_packages' -BN "$db_name")
+mv "$scratch/upgrade37.php" "$upgrade37"
+migrate
+[[ "$(sql 'SELECT COUNT(*) FROM homework_assignments WHERE title="Legacy 036" AND plan_topic IS NULL' -BN "$db_name")" == 1 ]]
+[[ "$(sql 'SELECT COUNT(*) FROM teacher_receipts' -BN "$db_name")" == 0 ]]
+before_money=$(sql 'CHECKSUM TABLE homework_assignments,finance_payments,finance_ledger,finance_slots,finance_packages' -BN "$db_name")
+mv "$scratch/upgrade38.php" "$upgrade38"
+migrate
+[[ "$(sql 'CHECKSUM TABLE homework_assignments,finance_payments,finance_ledger,finance_slots,finance_packages' -BN "$db_name")" == "$before_money" ]]
+[[ "$(sql 'SELECT COUNT(*) FROM finance_residual_funding' -BN "$db_name")" == 0 ]]
+[[ "$(sql "SELECT amount_cents FROM finance_ledger WHERE details->>'$.waived_cents'=75000 AND details->>'$.retained_cents' IS NULL" -BN "$db_name")" == 75001 ]]
+echo 'OK: 037 preserves existing homework and 038 leaves legacy half-charge and package records untouched.' >> "$raw"
+
 
 env_for bootstrap
 migrate
@@ -526,7 +558,7 @@ tar -C writable -czf "$fixtures/uploads.tar.gz" uploads
 mysql_admin "$restore_schema" < "$fixtures/db.sql" >> "$raw" 2>&1
 tar -C "$fixtures/restored" -xzf "$fixtures/uploads.tar.gz"
 diff -r writable/uploads "$fixtures/restored/uploads" >> "$raw" 2>&1
-restored_snapshot="$snapshot_sql,finance_payments,finance_allocations,finance_packages,finance_slots,finance_freezes,migrations,learning_assignments,learning_states,learning_history"
+restored_snapshot="$snapshot_sql,finance_payments,finance_allocations,finance_packages,finance_slots,finance_freezes,finance_residual_funding,teacher_receipts,migrations,learning_assignments,learning_states,learning_history"
 [[ "$(sql "$restored_snapshot" -BN "$db_name" | cut -f2-)" == "$(sql "$restored_snapshot" -BN "$restore_schema" | cut -f2-)" ]]
 [[ "$(sql 'CALL audit_restore_probe()' -BN "$restore_schema")" == 1 ]]
 for spec in 'TRIGGERS TRIGGER_SCHEMA TRIGGER_NAME' 'ROUTINES ROUTINE_SCHEMA ROUTINE_NAME' 'EVENTS EVENT_SCHEMA EVENT_NAME'; do
@@ -739,3 +771,4 @@ EOF
     echo 'OK: restored the exact payment history for the same schema that recovered a callback during backup.' >> "$raw"
 
 fi
+
