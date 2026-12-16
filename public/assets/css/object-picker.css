@@ -86,3 +86,13 @@ label>.object-picker-trigger {width:100%;}
 .plan-object-select .action-menu summary {cursor:pointer;font-size:12px;}
 .plan-object-select .action-menu-items {position:absolute;right:0;top:100%;z-index:12;display:grid;min-width:210px;gap:7px;padding:12px;background:var(--surface,#fff);border:1px solid var(--border,#d9e0e8);border-radius:8px;box-shadow:0 5px 15px #0002;}
 .plan-object-select .action-menu:not([open]) .action-menu-items {display:none;}
+
+.report-tone{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.report-tone label{display:flex;align-items:center;gap:5px;border:1px solid #cbd9d3;border-radius:8px;padding:7px 10px;cursor:pointer}
+.report-tone label:has(input:checked){background:#e5f1e9;border-color:#76a891;color:#245b51}
+.report-tone input{accent-color:#448c71;width:auto}
+[data-theme=dark] .report-tone label:has(input:checked){background:#1d443b;color:#e3f6ea}
+
+.chart-goal-legend{display:flex;align-items:center;gap:7px;font-size:.83rem;margin:4px 0;color:inherit}
+.chart-goal-legend span{width:24px;border-top:2px dashed #c47a21;flex:none}
+.chart-goal-legend[data-goal-legend=desired] span{border-color:#4270be}

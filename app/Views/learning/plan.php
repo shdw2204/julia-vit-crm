@@ -64,6 +64,8 @@ $collect();
             <label>Подготовка<select data-plan-switch aria-label="Подготовка">
                 <?php foreach ($prepOptions as $prepId=>$choice): ?><option value="<?= site_url('teacher/learning/plans').'?preparation='.$prepId ?>" <?= (int)$plan['preparation_id']===$prepId?'selected':'' ?>><?= esc($choice['group_name']??$choice['title']) ?></option><?php endforeach; ?>
             </select></label>
+            <div class="inline-actions"><a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create').'?student_id='.(int)$plan['student_id'] ?>">Создать подготовку</a>
+            <a class="small-link" href="<?= site_url('teacher/preparations/'.(int)$plan['preparation_id']) ?>">Управление подготовкой</a></div>
         </div>
         <div class="reference-plan-select plan-object-select">
             <label>Учебный план<select data-plan-switch aria-label="Учебный план">

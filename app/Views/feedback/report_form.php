@@ -6,6 +6,8 @@ $settings = $report ? json_decode($report['settings'],true,flags:JSON_THROW_ON_E
 $values = static function ($key,$fallback='') { $value=old($key,$fallback,false); return is_string($value)||is_int($value)?(string)$value:''; };
 $selected=(int)$values('preparation_id',$report['preparation_id'] ?? $prep);
 $choice=array_column($preparations,null,'id')[$selected] ?? null;
+$chosenSections=old('sections_present',null,false)!==null?old('sections',[],false):($settings['sections']??[]);
+if (!is_array($chosenSections)) $chosenSections=[];
 $base='teacher/feedback/reports/'.($report?(int)$report['id'].'/edit':'create');
 ?>
 <div data-open-report data-drawer-page="<?= $report?'Настройки отчёта':'Новый отчёт' ?>" data-back="<?= site_url('teacher/feedback') ?>">
@@ -37,12 +39,15 @@ $base='teacher/feedback/reports/'.($report?(int)$report['id'].'/edit':'create');
                 </div>
             </fieldset>
             <fieldset><legend>Стиль и общая оценка</legend>
-                <?php foreach (['tone'=>'Тон','level'=>'Уровень ученика','dynamic'=>'Динамика обучения','homework'=>'Домашняя работа'] as $key=>$label): ?>
+                <div class="report-tone" role="group" aria-label="Тон отчёта">
+                <?php foreach (LearningReports::OPTIONS['tone'] as $value=>$name): ?><label><input type="radio" name="tone" value="<?= esc($value,'attr') ?>" <?= $values('tone',$settings['tone']??'calm')===$value?'checked':'' ?>><?= esc($name) ?></label><?php endforeach; ?></div>
+                <?php foreach (['level'=>'Уровень ученика','dynamic'=>'Динамика обучения','homework'=>'Домашняя работа'] as $key=>$label): ?>
                     <label><?= $label ?><select name="<?= $key ?>"><?php foreach (LearningReports::OPTIONS[$key] as $value=>$name): ?><option value="<?= esc($value,'attr') ?>" <?= $values($key,$settings[$key] ?? '')===$value?'selected':'' ?>><?= esc($name) ?></option><?php endforeach; ?></select></label>
                 <?php endforeach; ?>
             </fieldset>
             <fieldset><legend>Показатели в отчёте</legend>
-                <?php foreach (LearningReports::SECTIONS as $key=>$name): ?><label class="check-label"><input type="checkbox" name="sections[]" value="<?= $key ?>" <?= in_array($key,$settings['sections'] ?? [],true)?'checked':'' ?>><?= $name ?></label><?php endforeach; ?>
+                <input type="hidden" name="sections_present" value="1">
+                <?php foreach (LearningReports::SECTIONS as $key=>$name): ?><label class="check-label"><input type="checkbox" name="sections[]" value="<?= $key ?>" <?= in_array($key,$chosenSections,true)?'checked':'' ?>><?= $name ?></label><?php endforeach; ?>
             </fieldset>
             <fieldset><legend>Наблюдения преподавателя</legend>
                 <?php foreach (LearningReports::NOTES as $key=>$name): ?><label><?= $name ?><textarea rows="3" maxlength="3000" name="<?= $key ?>"><?= esc($values($key,$settings[$key] ?? '')) ?></textarea></label><?php endforeach; ?>

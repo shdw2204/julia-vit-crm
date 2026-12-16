@@ -213,6 +213,7 @@ def verify_drawers(page, context):
     assert page.url == calendar
     page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    page.screenshot(path=out/'pr30-individual-lesson-panel.png',animations='disabled')
     assert page.url == calendar
     page.keyboard.press('Escape')
     panel.wait_for(state='hidden')
@@ -590,6 +591,33 @@ with sync_playwright() as pw:
             assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
+            # Reference screenshots: active/archive lists and each plan selector.
+            for status in ('active','archived'):
+                page.goto(root+'teacher/students?status='+status)
+                assert page.locator('.directory-tabs [aria-current=page]').count()==1
+                page.screenshot(path=out/('pr30-students-'+status+'.png'),animations='disabled')
+            for status in ('current','archived'):
+                page.goto(root+'teacher/groups?status='+status)
+                assert page.locator('.directory-tabs [aria-current=page]').count()==1
+                page.screenshot(path=out/('pr30-groups-'+status+'.png'),animations='disabled')
+            page.goto(root+'teacher/groups?status=current')
+            group=page.locator('.group-tile').first
+            assert group.count()==1
+            url=page.url
+            group.get_by_role('link',name='Изменить статус').click()
+            page.locator('dialog.workspace-editor[open]').wait_for()
+            assert page.url==url
+            page.keyboard.press('Escape')
+            page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+            page.goto(root+teacher_plan)
+            for i, caption in enumerate(('Ученик или группа','Подготовка','Учебный план'),1):
+                picker_trigger=page.locator('.plan-object-select .object-picker-trigger').nth(i-1)
+                picker_trigger.click()
+                menu=page.locator('.object-picker-popover')
+                assert menu.get_by_role('combobox').count()==1
+                page.screenshot(path=out/('pr30-plan-picker-'+str(i)+'.png'),animations='disabled')
+                page.keyboard.press('Escape')
+
             # Teacher approves actual scale-specific goals; group chart remains an average.
             page.goto(root+'teacher/preparations/11')
             goals=page.locator('#progress-goals')
@@ -618,9 +646,14 @@ with sync_playwright() as pw:
             assert drawer.locator('select[name=preparation_id]').input_value() == '11'
             drawer.locator('[name=title]').fill('Синтетический отчёт PR30')
             drawer.locator('[name=strengths]').fill('Сильные стороны: проверка кириллицы и переноса текста.')
+            drawer.get_by_role('button',name='1 неделя',exact=True).click()
+            assert (__import__('datetime').date.fromisoformat(drawer.locator('[name=through]').input_value())-__import__('datetime').date.fromisoformat(drawer.locator('[name=from]').input_value())).days==6
             drawer.locator('[name=from]').fill('2020-01-01')
             drawer.locator('[name=through]').fill('2031-12-31')
             page.screenshot(path=out/'pr30-report-settings.png',animations='disabled')
+            drawer.locator('[name=comment]').fill('Подробное наблюдение. '*115)
+            drawer.locator('[name=comment]').scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-report-settings-bottom.png',animations='disabled')
             drawer.get_by_role('button',name='Создать отчёт',exact=True).click()
             page.locator('.report-preview .report-document').wait_for()
             assert page.evaluate('window.reportWorkspaceIdentity')
@@ -632,6 +665,9 @@ with sync_playwright() as pw:
             pdf_response=context.request.get(pdf_link.get_attribute('href'))
             assert pdf_response.status==200 and pdf_response.body().startswith(b'%PDF-1.7')
             (out/'pr30-report.pdf').write_bytes(pdf_response.body())
+            assert pdf_response.body().count(b'/Type /Page /Parent')>=2
+            page.locator('.report-document table').last.scroll_into_view_if_needed() if page.locator('.report-document table').count() else page.locator('.report-document').scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-report-preview-bottom.png',animations='disabled')
             assert context.request.get(pdf_link.get_attribute('href')).body()==pdf_response.body()
             student_ctx=browser.new_context()
             student_jar=next(h.cookiejar for h in student.handlers if isinstance(h,HTTPCookieProcessor))
@@ -640,6 +676,27 @@ with sync_playwright() as pw:
             assert denied.status in (302,303,403,404) and not denied.body().startswith(b'%PDF')
             student_ctx.close()
 
+            saved_url=page.url
+            page.goto(root+'teacher/preparations/11')
+            goal=page.locator('#progress-goals article form').first
+            goal.locator('[name=desired_score]').fill('86')
+            goal.get_by_role('button',name='Утвердить',exact=True).click()
+            page.goto(saved_url)
+            assert 'Желаемая цель: 85' in page.locator('.report-document').inner_text()
+            assert context.request.get(pdf_link.get_attribute('href')).body()==pdf_response.body()
+            page.locator('.report-preview').get_by_role('link',name='Закрыть',exact=True).click()
+            assert page.locator('.report-preview').count()==0
+            page.screenshot(path=out/'pr30-report-list.png',animations='disabled')
+            page.locator('.report-list').get_by_role('link',name='Открыть',exact=True).first.click()
+            assert page.locator('.report-document h1').inner_text()=='Синтетический отчёт PR30'
+            page.locator('.report-preview').get_by_role('link',name='Редактировать настройки').click()
+            drawer=page.locator('dialog.workspace-editor[open]')
+            assert drawer.locator('[name=title]').input_value()=='Синтетический отчёт PR30'
+            drawer.locator('input[name="sections[]"][value="finance"]').uncheck()
+            drawer.get_by_role('button',name='Обновить отчёт',exact=True).click()
+            page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+            assert page.locator('.report-document').get_by_text('Оплаты и баланс',exact=True).count()==0
+            assert 'Желаемая цель: 86' in page.locator('.report-document').inner_text()
             page.locator('.report-preview').get_by_role('button',name='Дублировать').click()
             page.wait_for_url(re.compile(r'/teacher/feedback\?.*report=\d+$'))
             assert page.locator('.report-document h1').inner_text().startswith('Копия:')

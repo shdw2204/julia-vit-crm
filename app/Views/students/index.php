@@ -21,7 +21,9 @@
 <td><span class="avatar monogram" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($student['full_name'],0,1))) ?></span><a class="student-name" data-object-primary href="<?= site_url('teacher/students/'.$student['id']) ?>"><?= esc($student['full_name']) ?></a><small class="muted"><?= esc(implode(' · ',$studentPairs[$student['id']]??[])) ?></small></td>
 <td><?= esc($student['phone'] ?? '—') ?></td><td><?= esc($student['email'] ?? 'Нет аккаунта') ?></td><td><?= (int)$student['preparations_count'] ?></td>
 <td><span class="status-pill status-<?= esc($student['status']) ?>"><?= $student['status']==='active'?'Активен':'В архиве' ?></span></td>
-<td><a class="small-link" href="<?= site_url('teacher/students/'.$student['id']) ?>">Открыть →</a></td></tr><?php endforeach; ?>
+<td><div class="inline-actions"><a class="button secondary" href="<?= site_url('teacher/students/'.$student['id']) ?>">Открыть</a>
+<?php if ($student['status']==='active'): ?><form data-drawer-form="Архивировать ученика" method="post" action="<?= site_url('teacher/students/'.$student['id'].'/archive') ?>"><?= csrf_field() ?><input name="reason" required aria-label="Причина архивации" placeholder="Причина архивации"><button class="button secondary" type="submit">В архив</button></form>
+<?php else: ?><form method="post" action="<?= site_url('teacher/students/'.$student['id'].'/restore') ?>"><?= csrf_field() ?><button type="submit" class="button secondary">Восстановить</button></form><?php endif; ?></div></td></tr><?php endforeach; ?>
 </tbody></table></div>
 <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/students', 'filters' => ['q' => $query, 'status' => $status,'sort'=>$sort,'subject'=>$subject,'direction'=>$direction]]) ?>
 <?= $this->endSection() ?>

@@ -177,5 +177,6 @@ assert 'data-goal="minimum"' not in chart and 'Желаемая цель: 25' in
 post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data|{'scale':'five','minimum_score':'4','desired_score':''})
 chart=request(teacher,'teacher/students/10?overview=11')[0]
 assert 'Минимальная цель: 4' in chart and 'Желаемая цель: 25' in chart
+post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data|{'scale':'five','minimum_score':'4','desired_score':''})
 assert request(teacher,goal_page)[0].count('Утверждено преподавателем')==3
 print('OK: proposal, teacher approval, separate scales, pending proposal, missing/partial goals, bounds, history and ownership')

@@ -178,7 +178,7 @@ final class ReportPdf
         if (empty($chart['series'])) {$this->paragraph('Нет результатов для построения графика.');return;}
         if (!empty($chart['limited'])) $this->paragraph('Последние полные дни с результатами (до 5000 записей).');
         foreach ($chart['series'] as $series) {
-            $this->space(204);
+            $this->space(235);
             $this->paragraph($series['scale'].' · максимум '.$series['maximum'],11,true);
             $top=$this->y;$bottom=$top+125;$left=self::MARGIN+40;$right=self::WIDTH-self::MARGIN;
             $points=$series['points'];$first=$points?strtotime($points[0]['date'].' UTC'):null;$last=$points?strtotime($points[count($points)-1]['date'].' UTC'):null;

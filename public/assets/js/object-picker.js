@@ -382,3 +382,14 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('change',event=>{
     if (event.target.matches('[data-report-student],[data-report-filters] select[name=student]')) filterReportPreparations(event.target.form);
 });
+
+// Status selection changes only the fields submitted to the existing atomic lesson action.
+document.addEventListener('change',event=>{
+    if (!event.target.matches('[data-conduct-choice]')) return;
+    const conduct=event.target.value==='1';
+    for (const fields of event.target.form.querySelectorAll('[data-conduct-fields]')) {
+        fields.hidden=!conduct;
+        fields.style.display=conduct?'':'none';
+        for (const select of fields.querySelectorAll('select')) select.disabled=!conduct;
+    }
+});

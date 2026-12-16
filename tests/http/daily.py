@@ -266,6 +266,27 @@ def daily(page, out, teacher_result_path, teacher):
     page.set_viewport_size(dict(width=1500, height=950))
     print('OK: group weekly scheduling in the same Drawer, blocking-event rollback, retained input and shared terms view',flush=True)
     page.goto(root+'teacher/calendar/100')
+    start=page.locator('form[action$="/move"] [name=starts_at]')
+    if start.count():
+        day=start.input_value()[:10]
+        page.goto(root+'teacher/calendar?week='+day+'&view=week')
+        entry=page.locator('a.schedule-event[href$="/calendar/100"]').first
+        assert entry.count()==1
+        entry.click()
+        lesson=page.locator('dialog.workspace-editor[open] [data-drawer-preview]')
+        lesson.wait_for()
+        shot('pr30-group-lesson-panel')
+        if lesson.locator('[data-conduct-choice]').count():
+            lesson.locator('[data-conduct-choice]').select_option('1')
+        lesson.locator('form[action$="/complete"] fieldset').last.scroll_into_view_if_needed()
+        shot('pr30-group-attendance-panel')
+        page.goto(root+'teacher/calendar/100')
+    choice=result.locator('[data-conduct-choice]')
+    if choice.count():
+        choice.select_option('0')
+        assert result.locator('[name="people[11][attendance]"]').is_disabled()
+        choice.select_option('1')
+        assert result.locator('[name="people[11][attendance]"]').is_enabled()
     result.locator('[name="people[11][attendance]"]').select_option('present')
     result.locator('[name="people[12][attendance]"]').select_option('excused')
     for select in result.locator('select[data-charge]').all():

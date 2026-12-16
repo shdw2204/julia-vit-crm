@@ -8,6 +8,7 @@ $action=site_url(($teacher?'teacher':'student').'/progress/goals/'.(int)$goalPre
 ?>
 <section class="panel" id="progress-goals">
     <h3>Целевые баллы</h3>
+    <?php if (!$teacher): foreach (['success','error'] as $kind): if ($message=session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind==='error'?'alert':'status' ?>"><?= esc($message) ?></p><?php endif; endforeach; endif; ?>
     <p class="muted"><?= $teacher?'Утвердите предложенные цели или задайте свои.':'Предложите цели преподавателю. На графике отображаются только утверждённые значения.' ?></p>
     <?php if (!$latest): ?><p>Утверждённых целей пока нет.</p><?php endif; ?>
     <?php foreach ($latest as $rows):

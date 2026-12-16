@@ -35,7 +35,7 @@ $type = $entry['type'] === 'lesson'
         <span class="status-pill"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
     </div>
     <?php if ($series !== null): ?>
-        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Серия №<?= (int) $series['id'] ?></a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
+        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Повторяющаяся серия</a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
     <?php endif; ?>
     <?php if ($entry['replacement_series_id'] !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $entry['replacement_series_id']) ?>">Открыть новое правило серии</a></p>
@@ -54,7 +54,7 @@ $type = $entry['type'] === 'lesson'
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>
 
-<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','context','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
+<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','context','balances','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
 <?php if ($open): ?>
     <div class="calendar-two">
         <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>
@@ -113,7 +113,7 @@ $type = $entry['type'] === 'lesson'
                 <?php endif; ?>
                 <?php if (! $open && in_array($participant['charge_decision'],['charge','half'],true)): ?>
                     <?php if ($participant['active_debit_id'] !== null): ?>
-                        <p class="muted">Списание проведено · операция №<?= (int) $participant['active_debit_id'] ?></p>
+                        <p class="muted">Списание проведено</p>
                     <?php else: ?>
                         <p><a href="<?= site_url('teacher/finance/corrections') ?>">Ожидает проведения в финансовом разделе</a></p>
                     <?php endif; ?>

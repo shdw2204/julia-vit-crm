@@ -29,12 +29,13 @@ $number = static fn ($number) => rtrim(rtrim(number_format((float)$number,2,',',
                     <circle tabindex="0" cx="<?= round($x($point),2) ?>" cy="<?= round($y($point),2) ?>" r="4.5" fill="currentColor">
                         <title><?= esc($point['date'].' · '.$point['title'].' · '.$number($point['value'])) ?></title>
                     </circle>
+                    <?php if (count($points)<=12): ?><text x="<?= round($x($point),2) ?>" y="<?= round($y($point)-9,2) ?>" text-anchor="middle"><?= esc($number($point['value'])) ?></text><?php endif; ?>
                 <?php endforeach; ?>
                 <?php if ($points): ?><text x="60" y="185"><?= esc(gmdate('d.m.Y',$first)) ?></text><?php endif; ?>
                 <?php if ($last!==$first): ?><text x="490" y="185" text-anchor="end"><?= esc(date('d.m.Y',$last)) ?></text><?php endif; ?>
             </svg>
             <p class="chart-legend"><?php if ($points): ?><span></span><?= !empty($groupChart) ? 'Средний результат участников с оценками' : 'Фактические результаты' ?><?php else: ?>Нет фактических результатов<?php endif; ?></p>
-            <?php foreach (['minimum'=>'Минимальная цель','desired'=>'Желаемая цель'] as $type=>$text): if (($line['goals'][$type]??null)===null) continue; ?><p class="muted"><?= esc($text.': '.$number($line['goals'][$type])) ?></p><?php endforeach; ?>
+            <?php foreach (['minimum'=>'Минимальная цель','desired'=>'Желаемая цель'] as $type=>$text): if (($line['goals'][$type]??null)===null) continue; ?><p class="chart-goal-legend" data-goal-legend="<?= $type ?>"><span aria-hidden="true"></span><?= esc($text.': '.$number($line['goals'][$type])) ?></p><?php endforeach; ?>
         </figure>
     <?php endforeach; ?>
 </div>
