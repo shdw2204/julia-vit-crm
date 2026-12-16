@@ -61,7 +61,7 @@ final class ReportDocument
             $blocks[]=$heading('Результаты ученика');
             $blocks[]=['type'=>'chart','chart'=>$snapshot['chart']];
             foreach ($snapshot['chart']['series'] ?? [] as $series) {
-                $points=$series['points'];$first=$points[0]['value'];$last=$points[count($points)-1]['value'];
+                $points=$series['points'];if (!$points) continue;$first=$points[0]['value'];$last=$points[count($points)-1]['value'];
                 if (count($points)>1) $blocks[]=$text($series['scale'].' (макс. '.$series['maximum'].'): первый результат '.$first.', последний '.$last.'.');
             }
             if (isset($snapshot['homework'])) {

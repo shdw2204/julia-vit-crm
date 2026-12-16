@@ -57,6 +57,18 @@ final class CardProgress
                 $series[$key]['daily'][$date][(int)$row['student_id']][] = (float)$row['score'];
             }
         }
+        if ($preparation !== null) {
+            $goals=ProgressGoals::latest((new ProgressGoals($this->db))->history($preparation,$this->teacher,true));
+            foreach ($goals as $key=>$kinds) {
+                $approved=$kinds['approval']??null;
+                if (!$approved || ($approved['minimum_score']===null && $approved['desired_score']===null)) continue;
+                $series[$key] ??= ['scale'=>ProgressScore::SCALES[$approved['scale']],'maximum'=>(float)$approved['max_score'],'points'=>[]];
+                $series[$key]['goals']=[
+                    'minimum'=>$approved['minimum_score']===null?null:(float)$approved['minimum_score'],
+                    'desired'=>$approved['desired_score']===null?null:(float)$approved['desired_score'],
+                ];
+            }
+        }
         foreach ($series as &$line) {
             if ($group !== null) {
                 foreach ($line['daily'] as $date=>$pupils) {

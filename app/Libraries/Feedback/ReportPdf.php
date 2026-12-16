@@ -181,11 +181,16 @@ final class ReportPdf
             $this->space(204);
             $this->paragraph($series['scale'].' · максимум '.$series['maximum'],11,true);
             $top=$this->y;$bottom=$top+125;$left=self::MARGIN+40;$right=self::WIDTH-self::MARGIN;
-            $points=$series['points'];$first=strtotime($points[0]['date'].' UTC');$last=strtotime($points[count($points)-1]['date'].' UTC');
+            $points=$series['points'];$first=$points?strtotime($points[0]['date'].' UTC'):null;$last=$points?strtotime($points[count($points)-1]['date'].' UTC'):null;
             for ($i=0;$i<=4;$i++) {
                 $y=$bottom-$i*31.25;
                 $this->current.=sprintf("0.8 0.84 0.84 RG 0.4 w %.2F %.2F m %.2F %.2F l S\n",$left,self::HEIGHT-$y,$right,self::HEIGHT-$y);
                 $this->write((string)round($series['maximum']*$i/4,2),self::MARGIN,$y+3,9);
+            }
+            foreach (['minimum'=>'0.77 0.48 0.13','desired'=>'0.26 0.44 0.75'] as $type=>$color) {
+                $goal=$series['goals'][$type]??null;if ($goal===null) continue;
+                $y=$bottom-125*$goal/$series['maximum'];
+                $this->current.=sprintf("%s RG 1.2 w [6 4] 0 d %.2F %.2F m %.2F %.2F l S [] 0 d\n",$color,$left,self::HEIGHT-$y,$right,self::HEIGHT-$y);
             }
             $previous=null;
             foreach ($points as $point) {
@@ -194,9 +199,10 @@ final class ReportPdf
                 if ($previous!==null) $this->current.=sprintf("0.23 0.50 0.43 RG 1.4 w %.2F %.2F m %.2F %.2F l S\n",$previous[0],self::HEIGHT-$previous[1],$x,self::HEIGHT-$y);
                 $this->rect($x-2,$y-2,4,4,'0.23 0.50 0.43');$previous=[$x,$y];
             }
-            $this->write(gmdate('d.m.Y',$first),$left,$bottom+16,10);
+            if ($points) $this->write(gmdate('d.m.Y',$first),$left,$bottom+16,10);
             if ($first!==$last) $this->write(gmdate('d.m.Y',$last),$right-60,$bottom+16,10);
-            $this->y=$bottom+24;$this->paragraph('Фактические результаты',10);
+            $this->y=$bottom+24;$this->paragraph($points?'Фактические результаты':'Нет фактических результатов',10);
+            foreach (['minimum'=>'Минимальная цель','desired'=>'Желаемая цель'] as $type=>$label) if (($series['goals'][$type]??null)!==null) $this->paragraph($label.': '.$series['goals'][$type],10);
         }
     }
 }

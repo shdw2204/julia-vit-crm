@@ -147,3 +147,35 @@ page, _ = request(teacher, one)
 tokyo_time = (datetime.fromisoformat(lesson_date) + timedelta(hours=9)).strftime('%d.%m.%Y %H:%M')
 assert tokyo_time in page and 'Asia/Tokyo' in page
 print('OK: stored UTC result renders in the selected timezone')
+
+
+# Goals remain isolated by preparation and scale, and proposals never change the chart.
+goal_page='teacher/preparations/11'
+student_goal='student/progress?preparation=11'
+goal_data={'scale':'points','max_score':'25','minimum_score':'15','desired_score':'23'}
+assert 'data-goal=' not in request(teacher,'teacher/students/10?overview=11')[0]
+post(student,'student/progress/goals/11',request(student,student_goal)[0],goal_data)
+assert 'Ожидает решения' in request(teacher,goal_page)[0]
+assert 'data-goal=' not in request(teacher,'teacher/students/10?overview=11')[0]
+post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data)
+chart=request(teacher,'teacher/students/10?overview=11')[0]
+assert 'data-goal="minimum"' in chart and 'data-goal="desired"' in chart
+assert 'Минимальная цель: 15' in chart and 'Желаемая цель: 23' in chart
+assert 'data-goal=' not in request(teacher,'teacher/groups/25')[0]
+assert 'data-goal="desired"' in request(student,student_goal)[0]
+for invalid in [{'minimum_score':'24','desired_score':'20'},{'desired_score':'26'},{'scale':'five','minimum_score':'0','desired_score':'4'}]:
+    post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data|invalid)
+    assert 'notice error' in request(teacher,goal_page)[0]
+post(other,'student/progress/goals/11',request(other,'student/progress')[0],goal_data,status=404)
+post(foreign,'teacher/progress/goals/11',request(foreign,'teacher/progress')[0],goal_data,status=404)
+request(teacher,'teacher/progress/goals/11',403,goal_data)
+post(student,'student/progress/goals/11',request(student,student_goal)[0],goal_data|{'desired_score':'25'})
+assert 'Желаемая цель: 23' in request(teacher,'teacher/students/10?overview=11')[0]
+post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data|{'minimum_score':'','desired_score':'25'})
+chart=request(teacher,'teacher/students/10?overview=11')[0]
+assert 'data-goal="minimum"' not in chart and 'Желаемая цель: 25' in chart
+post(teacher,'teacher/progress/goals/11',request(teacher,goal_page)[0],goal_data|{'scale':'five','minimum_score':'4','desired_score':''})
+chart=request(teacher,'teacher/students/10?overview=11')[0]
+assert 'Минимальная цель: 4' in chart and 'Желаемая цель: 25' in chart
+assert request(teacher,goal_page)[0].count('Утверждено преподавателем')==3
+print('OK: proposal, teacher approval, separate scales, pending proposal, missing/partial goals, bounds, history and ownership')

@@ -523,7 +523,7 @@ def daily(page, out, teacher_result_path, teacher):
     page.locator('select[name=category]').select_option('progress')
     page.locator('select[name=action]').select_option('assessment_changed')
     with page.expect_navigation():
-        page.locator('details.filter-drawer button').click()
+        page.locator('details.filter-drawer').get_by_role('button',name='Найти',exact=True).click()
     event = page.locator('details.activity').first
     event.locator('summary').first.click()
     assert 'Оценка' in event.inner_text() and 'Подготовка' in event.inner_text()

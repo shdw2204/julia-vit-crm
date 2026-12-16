@@ -25,6 +25,7 @@ $routes->group('student/feedback', ['filter'=>'auth'], static function ($routes)
     $routes->post('(:num)/reply', 'Feedback::change/student/$1/replied');
     $routes->post('(:num)/message/(:num)/edit', 'Feedback::change/student/$1/edited/$2');
 });
+$routes->post('student/progress/goals/(:num)', 'Progress::studentGoal/$1', ['filter'=>'auth']);
 $routes->get('student/progress', 'Progress::student', ['filter'=>'auth']);
 $routes->get('student/progress/result/(:num)', 'Progress::studentDetail/$1', ['filter'=>'auth']);
 $routes->get('homework/files/(:num)', 'Homework::download/$1', ['filter'=>'auth']);
@@ -106,6 +107,7 @@ $routes->group('teacher', ['filter'=>'teacher'], static function($routes) {
     $routes->post('feedback/(:num)/reply', 'Feedback::change/teacher/$1/replied');
     $routes->post('feedback/(:num)/message/(:num)/edit', 'Feedback::change/teacher/$1/edited/$2');
     $routes->post('feedback/(:num)/process', 'Feedback::change/teacher/$1/processed');
+    $routes->post('progress/goals/(:num)', 'Progress::teacherGoal/$1');
     $routes->get('progress', 'Progress::teacher');
     $routes->get('progress/student/(:num)', 'Progress::teacher/$1');
     $routes->get('progress/create', 'Progress::form');

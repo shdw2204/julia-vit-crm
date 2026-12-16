@@ -23,6 +23,7 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
     <div class="course-grid">
         <section>
             <div class="page-head"><h3>Успехи ученика</h3>
+                <a class="button secondary" href="<?= site_url('teacher/preparations/'.$overview['id']) ?>#progress-goals">Цели</a>
                 <a class="button secondary" href="<?= site_url('teacher/progress/student/'.$id) ?>?preparation=<?= (int)$overview['id'] ?>">Результаты</a>
                 <a data-drawer-link class="button primary" href="<?= site_url('teacher/progress/create') ?>?preparation=<?= (int)$overview['id'] ?>">＋ Результат</a>
             </div>

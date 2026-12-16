@@ -590,6 +590,26 @@ with sync_playwright() as pw:
             assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
+            # Teacher approves actual scale-specific goals; group chart remains an average.
+            page.goto(root+'teacher/preparations/11')
+            goals=page.locator('#progress-goals')
+            form=goals.locator('details form').first
+            form.locator('select[name=scale]').select_option('points')
+            form.locator('[name=max_score]').fill('100')
+            form.locator('[name=minimum_score]').fill('60')
+            form.locator('[name=desired_score]').fill('85')
+            form.get_by_role('button',name='Утвердить цели').click()
+            goals.get_by_text('Утверждено:',exact=False).wait_for()
+            page.screenshot(path=out/'pr30-approved-goals.png',animations='disabled')
+            page.goto(root+'teacher/students/10?overview=11')
+            assert page.locator('[data-goal=minimum]').count()==1
+            assert page.locator('[data-goal=desired]').count()==1
+            page.screenshot(path=out/'pr30-student-goal-chart.png',animations='disabled')
+            page.goto(root+'teacher/groups/25')
+            assert not page.locator('[data-goal]').count()
+            page.screenshot(path=out/'pr30-group-average.png',animations='disabled')
+            print('OK: teacher-approved independent target lines, group average without goal lines')
+
             # Report creation is performed in the existing workspace drawer, then opens the saved snapshot.
             page.goto(root+'teacher/feedback?student=10&preparation=11')
             page.evaluate('window.reportWorkspaceIdentity = true')
@@ -606,6 +626,7 @@ with sync_playwright() as pw:
             assert page.evaluate('window.reportWorkspaceIdentity')
             assert page.locator('.report-document').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
             assert 'Сильные стороны: проверка кириллицы' in page.locator('.report-document').inner_text()
+            assert page.locator('.report-document [data-goal=desired]').count()==1
             page.screenshot(path=out/'pr30-report-preview.png',animations='disabled')
             pdf_link=page.locator('.report-preview').get_by_role('link',name='Скачать PDF')
             pdf_response=context.request.get(pdf_link.get_attribute('href'))

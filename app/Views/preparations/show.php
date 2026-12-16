@@ -8,6 +8,8 @@
     'finance'=>$balance,'income'=>$income,'receiptOptions'=>$receiptOptions,'selectedPreparation'=>(int)$preparation['id']
 ]) ?></section>
 
+<?= view('progress/goals',['teacher'=>true,'goalPrep'=>$preparation,'goalHistory'=>$goalHistory,'goalZone'=>$goalZone]) ?>
+
 <?php if($preparation['format']==='group'): ?>
 <section class="panel"><div class="panel-head"><div><h3>Общие группы потока</h3><p class="muted">Группа общая для нескольких учеников с одинаковым предметом, направлением и годом экзамена.</p></div></div>
 <form data-drawer-form="Создать группу" method="post" action="<?= site_url('teacher/preparations/'.$preparation['id'].'/groups') ?>" class="inline-create"><?= csrf_field() ?><input name="name" required maxlength="150" placeholder="Название группы"><input type="color" name="color" value="#6476D9" aria-label="Цвет"><input type="number" name="max_members" min="1" placeholder="Лимит (необязательно)"><button class="button primary">Создать группу</button></form>
