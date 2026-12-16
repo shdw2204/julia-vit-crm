@@ -445,3 +445,23 @@ verified((int)(new FinanceRead($store($late),1))->studentMoneyBalances(3)[3]===7
 $exec($late,'void_package',['id'=>(string)$transferAll]+$why);
 verified((int)(new FinanceRead($store($late),1))->studentMoneyBalances(3)[3]===75001 && $integrity($late)===[],
     'voiding unfired target package returns source funding without rewriting history');
+
+// Credit is transferable from an active package even if one untouched slot remains.
+$db->table('preparations')->insert(['id'=>5,'student_id'=>3,'subject_id'=>2,'direction_id'=>1,'exam_year'=>2027,'format'=>'individual','created_by'=>1]);
+$now = '2027-08-04 15:00:00';
+$activePay = $exec($now,'draft',['amount'=>'3000','received_on'=>'2027-08-04','student_id'=>'3']);
+$exec($now,'confirm',['id'=>(string)$activePay]);
+$activeAlloc = $allocate($now,$activePay,5,'3000');
+$activePkg = $purchase($now,5,'3000','2','90',(string)$activeAlloc);
+[$entry,[$cp]] = $lesson('2027-08-05','preparation:5','10');
+$now = '2027-08-05 15:00:00';
+$decide($now,$entry,$cp,'pending','half');
+$activePay2 = $exec($now,'draft',['amount'=>'750','received_on'=>'2027-08-05','student_id'=>'3']);
+$exec($now,'confirm',['id'=>(string)$activePay2]);
+$activeAlloc2 = $allocate($now,$activePay2,5,'750');
+$activePkg2 = $purchase($now,5,'1500','1','90',(string)$activeAlloc2);
+$activeBalances = array_column((new FinanceRead($store($now),1))->packages(3),null,'id');
+verified((int)$activeBalances[$activePkg]['unused_cents']===150000 && (int)$activeBalances[$activePkg]['unused_lessons']===1
+    && (int)$activeBalances[$activePkg2]['unused_cents']===150000 && (int)$activeBalances[$activePkg2]['unused_lessons']===1,
+    'active package retained money is transferable while unconsumed slot remains intact');
+verified($integrity($now)===[],'active package transfer reconciles');
