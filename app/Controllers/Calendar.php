@@ -279,13 +279,17 @@ class Calendar extends BaseController
                     ->where(Ownership::preparation('p',$this->teacher()),null,false)->whereIn('p.id',$ids)->get()->getResultArray() as $row) {
                     $context[$row['id']] = $row + ['plans'=>[]];
                 }
-                $links = $this->db->table('learning_plan_lessons r')->select('a.id,a.preparation_id,a.start_date,a.target_date,v.title,n.title AS topic,parent.title AS section')
-                    ->join('learning_assignments a','a.id=r.assignment_id')->join('learning_programs prog','prog.id=a.program_id')
-                    ->join('learning_versions v','v.id=a.version_id')
-                    ->join('learning_nodes n','n.version_id=a.version_id AND n.node_key=r.node_key','left')
-                    ->join('learning_nodes parent','parent.version_id=n.version_id AND parent.node_key=n.parent_key','left')
-                    ->where('prog.teacher_id',$this->teacher())->where('r.entry_id',$id)->whereIn('a.preparation_id',$ids)->get()->getResultArray();
-                foreach ($links as $link) if (isset($context[$link['preparation_id']])) $context[$link['preparation_id']]['plans'][] = $link;
+                // Historical upgrade smoke tests serve intermediate schemas before learning migrations.
+                // Keep lesson context available without inventing a linked plan.
+                if ($this->db->tableExists('learning_plan_lessons') && $this->db->tableExists('learning_assignments')) {
+                    $links = $this->db->table('learning_plan_lessons r')->select('a.id,a.preparation_id,a.start_date,a.target_date,v.title,n.title AS topic,parent.title AS section')
+                        ->join('learning_assignments a','a.id=r.assignment_id')->join('learning_programs prog','prog.id=a.program_id')
+                        ->join('learning_versions v','v.id=a.version_id')
+                        ->join('learning_nodes n','n.version_id=a.version_id AND n.node_key=r.node_key','left')
+                        ->join('learning_nodes parent','parent.version_id=n.version_id AND parent.node_key=n.parent_key','left')
+                        ->where('prog.teacher_id',$this->teacher())->where('r.entry_id',$id)->whereIn('a.preparation_id',$ids)->get()->getResultArray();
+                    foreach ($links as $link) if (isset($context[$link['preparation_id']])) $context[$link['preparation_id']]['plans'][] = $link;
+                }
             }
         }
         $recipient = $group['name'] ?? ($cards ? reset($cards)['full_name'] : ($participants[0]['full_name'] ?? $entry['title']));
