@@ -31,7 +31,7 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
             </div>
             <div class="lesson-dates">
                 <?php foreach (['last_at'=>'Последнее занятие','next_at'=>'Следующее занятие'] as $key=>$name): ?>
-                    <div><?= $name ?><div class="summary-tile"><?= empty($plan[$key]) ? '—' : esc(Schedule::fromUtc($plan[$key],$zone)->format('d.m.Y H:i')) ?></div></div>
+                    <div><?= $name ?><div class="summary-tile"><?= empty($plan[$key]) ? '—' : esc(Schedule::fromUtc($plan[$key],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></div></div>
                 <?php endforeach; ?>
             </div>
         </section>

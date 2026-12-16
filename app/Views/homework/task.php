@@ -59,7 +59,7 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => $url]) ?>
     <h3>Журнал действий</h3>
     <ul><?php foreach ($history as $event): ?>
-        <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>
+        <li><?= esc(Schedule::fromUtc($event['occurred_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('seconds'))) ?>
             · <?= esc($events[$event['action']] ?? $event['action']) ?>
             <?php $change = json_decode($event['details'], true)['material_url'] ?? null; ?>
             <?php if ($change !== null): ?>
@@ -73,3 +73,4 @@ $events = ['created' => 'Черновик создан', 'edited' => 'Услов
     <?php endforeach; ?></ul>
 </section>
 <?= $this->endSection() ?>
+

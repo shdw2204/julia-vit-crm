@@ -21,6 +21,21 @@ final class TeacherDisplay
         return $utc ? (new \DateTimeImmutable($utc,new \DateTimeZone('UTC')))->setTimezone($this->zone)->format($this->pattern) : '—';
     }
 
+    /** Display-only patterns; never use for form inputs, UTC storage or sorting. */
+    public static function pattern(string $kind = 'datetime'): string
+    {
+        static $formats = [];
+        $actor = (int) session('user_id');
+        $f = $formats[$actor] ??= (new Settings(db_connect()))->display($actor);
+        $time = $f['time_format'];
+        return match ($kind) {
+            'date' => $f['date_format'],
+            'time' => $time,
+            'seconds' => $f['date_format'].' '.($time === 'g:i A' ? 'g:i:s A' : 'H:i:s'),
+            default => $f['date_format'].' '.$time,
+        };
+    }
+
     public static function device(?string $ua): string
     {
         if (!$ua) return 'Устройство неизвестно';

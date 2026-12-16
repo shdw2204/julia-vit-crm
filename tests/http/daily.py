@@ -429,11 +429,20 @@ def daily(page, out, teacher_result_path, teacher):
     assert 'Практикум PR29' in new_event.get_attribute('aria-label')
     assert 'Практика по растворам' in new_event.get_attribute('aria-label')
     shot('29-group-calendar')
+    page.goto(lesson_url)
+    assert 'Участник А PR29' in page.locator('#workspace').inner_text()
+    assert 'Участник Б PR29' in page.locator('#workspace').inner_text()
+    page.goto(practice)
+    rows.locator('a[href$="/edit"]').first.click()
+    panel.locator('[name=node_key]').select_option(label='Расчёт концентрации')
+    panel.get_by_role('button',name='Сохранить',exact=True).click()
+    panel.wait_for(state='hidden')
     def check_link(clock,status):
         page.goto(practice)
         page.reload()
         assert rows.count()==1 and rows.locator('input[type=checkbox]').input_value()==lesson_id
         assert rows.get_attribute('data-status')==status and clock in rows.inner_text()
+        assert 'Расчёт концентрации' in rows.inner_text()
         assert selected.get_attribute('data-topic-status')=='in_progress'
         assert set(original_history).issubset(page.locator('#history li').all_text_contents())
         if clock == '12:00':
@@ -570,3 +579,4 @@ def daily(page, out, teacher_result_path, teacher):
     shot('29-zone-search')
     print('OK: teacher audit, file history, current session, timezone navigation and search',flush=True)
     return avatar
+

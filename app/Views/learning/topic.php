@@ -17,8 +17,8 @@ $status = $node['status'] ?? 'pending';
     <h2><?= esc($node['title']) ?></h2>
     <p><?= esc(LearningAssignments::STATES[$status]) ?> · <?= (int) $node['duration_minutes'] ?> мин.
         <?php if ($node['due_date'] !== null): ?> · срок <?= esc($node['due_date']) ?><?php endif; ?>
-        <?php if ($node['started_at'] !== null): ?> · начало <?= esc(Schedule::fromUtc($node['started_at'],$zone)->format('d.m.Y H:i')) ?><?php endif; ?>
-        <?php if ($node['completed_at'] !== null): ?> · завершение <?= esc(Schedule::fromUtc($node['completed_at'],$zone)->format('d.m.Y H:i')) ?><?php endif; ?>
+        <?php if ($node['started_at'] !== null): ?> · начало <?= esc(Schedule::fromUtc($node['started_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?><?php endif; ?>
+        <?php if ($node['completed_at'] !== null): ?> · завершение <?= esc(Schedule::fromUtc($node['completed_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?><?php endif; ?>
     </p>
     <?php foreach (['description'=>'Описание','goal'=>'Цель','expected'=>'Ожидаемый результат',
         'teacher_comment'=>'Комментарий преподавателя','skip_reason'=>'Причина пропуска'] as $name=>$label): ?>
@@ -89,7 +89,7 @@ $status = $node['status'] ?? 'pending';
         <?php $before = json_decode($event['before_state'] ?? 'null',true);
         $after = json_decode($event['after_state'],true);
         ?>
-        <li><?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format('d.m.Y H:i')) ?>
+        <li><?= esc(Schedule::fromUtc($event['occurred_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
             <?php if ($event['action'] === 'progress'): ?>
                 · <?= esc(LearningAssignments::STATES[$before['status'] ?? 'pending'] . ' → ' . LearningAssignments::STATES[$after['status']]) ?>
                 <?php if (($before['due_date'] ?? null) !== ($after['due_date'] ?? null)): ?>
@@ -102,3 +102,4 @@ $status = $node['status'] ?? 'pending';
 </section>
 </div>
 <?= $this->endSection() ?>
+

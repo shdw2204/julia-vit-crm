@@ -65,7 +65,7 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
     <section class="panel progress-screen">
         <h2><?= $filters['lesson'] ? 'Отзывы о занятии' : 'Последние проведённые занятия' ?></h2>
         <ul><?php foreach ($lessons as $lesson): ?>
-            <li><?= esc($lesson['title']) ?> · <?= esc(Schedule::fromUtc($lesson['ends_at'],$zone)->format('d.m.Y H:i')) ?>
+            <li><?= esc($lesson['title']) ?> · <?= esc(Schedule::fromUtc($lesson['ends_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?>
                 <?php if ($teacher): ?> · <?= esc($lesson['full_name']) ?><?php endif; ?>
                 <?php if ($lesson['my_thread'] !== null): ?>
                     · <a href="<?= $url("$base/" . (int) $lesson['my_thread']) ?>">Мой отзыв</a>
@@ -87,8 +87,8 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
                         <a href="<?= $url("$base/" . (int)$row['id']) ?>"><?= esc(FeedbackRead::CATEGORIES[$row['category']]) ?><?= $row['lesson_title'] === null ? '' : ' · '.esc($row['lesson_title']) ?></a></td>
                     <td><?= esc($row['subject']) ?></td>
                     <td><?= $row['waiting_for'] === null ? 'Обработано' : ($row['waiting_for'] === $role ? 'Ожидает вашего ответа' : 'Ожидает ответа собеседника') ?>
-                        <small><?= esc(Schedule::fromUtc($row['updated_at'],$zone)->format('d.m.Y H:i')) ?></small></td>
-                    <td><?= esc(Schedule::fromUtc($row['created_at'],$zone)->format('d.m.Y')) ?></td>
+                        <small><?= esc(Schedule::fromUtc($row['updated_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></small></td>
+                    <td><?= esc(Schedule::fromUtc($row['created_at'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('date'))) ?></td>
                     <td><details><summary>Предпросмотр</summary><p class="progress-note"><?= esc($row['preview'] ?? '') ?></p></details>
                         <a class="button secondary" href="<?= $url("$base/" . (int)$row['id']) ?>">Открыть</a></td>
                 </tr>
@@ -116,8 +116,9 @@ $url = static fn (string $path, array $query = []): string => esc(site_url($path
                     . (int) $row['recipient_id'] . '#attempt-' . (int) $row['id']; ?>
             <li><a href="<?= $url($link) ?>"><?= esc($row['title']) ?></a>
                 · <?= $row['source'] === 'homework' ? 'Проверка домашней работы' : 'Результат проверки знаний' ?>
-                · <?= esc(Schedule::fromUtc($row['happened'],$zone)->format('d.m.Y H:i')) ?></li>
+                · <?= esc(Schedule::fromUtc($row['happened'],$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></li>
         <?php endforeach; ?></ul>
     </section>
 <?php endif; ?>
 <?= $this->endSection() ?>
+

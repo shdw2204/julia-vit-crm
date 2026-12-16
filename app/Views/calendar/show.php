@@ -13,7 +13,7 @@ $endDisplay = $entry['all_day'] ? $editEnd->modify('-1 day') : $editEnd;
 $displayStart = $entry['all_day'] ? $editStart : $start;
 $displayEnd = $entry['all_day'] ? $endDisplay : $end;
 $displayZone = $entry['all_day'] ? $editZone : $zone;
-$format = $entry['all_day'] ? 'd.m.Y' : 'd.m.Y H:i';
+$format = \App\Libraries\System\TeacherDisplay::pattern($entry['all_day'] ? 'date' : 'datetime');
 $type = $entry['type'] === 'lesson'
     ? ($group === null ? 'Индивидуальное занятие' : 'Групповое занятие · ' . $group['name'])
     : CalendarService::BLOCKS[$entry['type']] . ($entry['informational'] ? ' · Информационное' : '');

@@ -3,7 +3,7 @@
 <?php
 $path = 'teacher/groups/' . (int) $group['id'];
 $zone = \App\Libraries\UserTimeZone::forUser(db_connect(), (int) session('user_id'));
-$local = static fn ($value) => \App\Libraries\Calendar\Schedule::fromUtc($value,$zone)->format('d.m.Y H:i');
+$local = static fn ($value) => \App\Libraries\Calendar\Schedule::fromUtc($value,$zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'));
 $open = in_array($group['status'], ['forming','active'], true);
 $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_members'];
 ?>

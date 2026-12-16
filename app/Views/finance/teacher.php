@@ -51,7 +51,7 @@ require __DIR__ . '/form_helpers.php';
         <?php if ($check === null): ?>
             <p>Результаты сверки пока отсутствуют.</p>
         <?php else: ?>
-            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format('d.m.Y H:i')) ?></p>
+            <p><?= esc(\App\Libraries\Calendar\Schedule::fromUtc($check['checked_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime'))) ?></p>
             <p>Показана ограниченная выборка. Для полной сверки обратитесь к оператору CRM.</p>
             <?php if ($check['issues'] === []): ?>
                 <p>В этой выборке нет отображаемых записей о расхождениях.</p>

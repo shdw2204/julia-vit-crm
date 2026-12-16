@@ -13,7 +13,7 @@ $format = static function ($value, string $key) use ($zone): string {
     return match ($key) {
         'scale' => ProgressScore::SCALES[$value],
         'score', 'max_score' => ProgressScore::label((string) $value),
-        'assessed_at' => Schedule::fromUtc((string) $value, $zone)->format('d.m.Y H:i'),
+        'assessed_at' => Schedule::fromUtc((string) $value, $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('datetime')),
         default => (string) $value,
     };
 };
@@ -42,7 +42,7 @@ $format = static function ($value, string $key) use ($zone): string {
             ?>
             <article class="card">
                 <h4><?= $before === null ? 'Создано' : 'Исправлено' ?> · версия <?= (int) $revision['version'] ?></h4>
-                <p><?= esc(Schedule::fromUtc($revision['occurred_at'], $zone)->format('d.m.Y H:i:s')) ?>
+                <p><?= esc(Schedule::fromUtc($revision['occurred_at'], $zone)->format(\App\Libraries\System\TeacherDisplay::pattern('seconds'))) ?>
                     · <?= esc($revision['actor_email']) ?></p>
                 <?php if ($revision['reason'] !== null): ?><p class="progress-note"><?= esc($revision['reason']) ?></p><?php endif; ?>
                 <dl>
@@ -57,3 +57,4 @@ $format = static function ($value, string $key) use ($zone): string {
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
+
