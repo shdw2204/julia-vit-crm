@@ -24,18 +24,18 @@ $type = $entry['type'] === 'lesson'
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
-<div class="calendar-event-preview" data-drawer-preview="<?= esc($entry['title'], 'attr') ?>">
+<div class="calendar-event-preview" data-event-date="<?= esc($displayStart->format('Y-m-d'),'attr') ?>" data-drawer-preview="<?= esc($recipient.($entry['title']!==$recipient?' · '.$entry['title']:''), 'attr') ?>">
 <div class="panel calendar-panel">
     <div class="calendar-toolbar">
         <div>
-            <p class="muted"><?= esc($type) ?></p>
+            <div class="lesson-recipient"><span class="roster-face"><?= esc(mb_strtoupper(mb_substr($recipient,0,1))) ?></span><div><strong><?= esc($recipient) ?></strong><p class="muted"><?= esc($type) ?></p></div></div>
             <h2><?= esc($displayStart->format($format) . ' – ' . $displayEnd->format($format)) ?></h2>
             <p><?= esc($displayZone->getName()) ?><?= $entry['all_day'] ? ' · Весь день' : '' ?></p>
         </div>
-        <span class="status-pill"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
+        <span class="status-pill lesson-status-<?= esc($entry['status'],'attr') ?>"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
     </div>
     <?php if ($series !== null): ?>
-        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Серия №<?= (int) $series['id'] ?></a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
+        <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Повторяющаяся серия</a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
     <?php endif; ?>
     <?php if ($entry['replacement_series_id'] !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $entry['replacement_series_id']) ?>">Открыть новое правило серии</a></p>
@@ -54,7 +54,7 @@ $type = $entry['type'] === 'lesson'
     <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int) $entry['id'] ?>">История события</a>
 </div>
 
-<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
+<?php if ($cards): ?><?= view('calendar/conduct', compact('cards','context','balances','path','canConfirm','entry','displayStart','displayEnd')) ?><?php endif; ?>
 <?php if ($open): ?>
     <div class="calendar-two">
         <details class="panel calendar-panel" <?= $prefill ? 'open' : '' ?>>
@@ -113,7 +113,7 @@ $type = $entry['type'] === 'lesson'
                 <?php endif; ?>
                 <?php if (! $open && in_array($participant['charge_decision'],['charge','half'],true)): ?>
                     <?php if ($participant['active_debit_id'] !== null): ?>
-                        <p class="muted">Списание проведено · операция №<?= (int) $participant['active_debit_id'] ?></p>
+                        <p class="muted">Списание проведено</p>
                     <?php else: ?>
                         <p><a href="<?= site_url('teacher/finance/corrections') ?>">Ожидает проведения в финансовом разделе</a></p>
                     <?php endif; ?>
@@ -158,4 +158,6 @@ $type = $entry['type'] === 'lesson'
 <?php endif; ?>
 </div>
 <?= $this->endSection() ?>
+
+
 

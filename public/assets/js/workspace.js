@@ -81,9 +81,9 @@ function enhanceWorkspace() {
     const calendarFilters = workspace.querySelector('[data-calendar-filters]');
     if (calendarFilters) {
         const apply = workspace.querySelector('.schedule-apply');
-        apply.hidden = true;
+        apply.hidden = !calendarFilters.querySelector('select[multiple]');
         for (const field of calendarFilters.elements) {
-            if (field.tagName === 'SELECT') field.addEventListener('change', () => calendarFilters.requestSubmit());
+            if (field.tagName === 'SELECT' && !field.multiple) field.addEventListener('change', () => calendarFilters.requestSubmit());
         }
     }
     const calendarScroll = workspace.querySelector('[data-calendar-scroll]');
@@ -169,7 +169,7 @@ function enhanceWorkspace() {
             selectAll.disabled = visible.length === 0;
             edit.disabled = selected().length !== 1;
         }
-        function updateRows() {
+        function updateRows(event) {
             const query = search.value.toLocaleLowerCase('ru').trim();
             const ordered = [...rows].sort((a, b) => {
                 const position = Number(a.dataset.position) - Number(b.dataset.position);
@@ -184,6 +184,7 @@ function enhanceWorkspace() {
             }
             empty.hidden = rows.some(row => !row.hidden);
             updateSelection();
+            if (event) sheet.querySelector('.lesson-sheet-scroll').scrollTop = 0;
         }
         search.addEventListener('input', updateRows);
         status.addEventListener('change', updateRows);
@@ -199,7 +200,7 @@ function enhanceWorkspace() {
         }
         updateRows();
     }
-    workspace.querySelector('[data-plan-switch]')?.addEventListener('change', event => location.assign(event.target.value));
+    for (const field of workspace.querySelectorAll('[data-plan-switch]')) field.addEventListener('change', event => location.assign(event.target.value));
     const options = workspace.querySelector('.view-options');
     if (options) {
         const calendar = workspace.querySelector('.calendar-week');

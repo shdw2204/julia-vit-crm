@@ -293,14 +293,16 @@
         cancel.textContent = 'Закрыть';
         footer.append(progress, cancel);
         const forms = [...body.querySelectorAll('form[method="post" i]')];
-        if (forms.length === 1) {
-            const [form] = forms;
+        const primaryForm = forms.length === 1 ? forms[0] : forms.find(form=>form.hasAttribute('data-drawer-primary-form'));
+        if (primaryForm) {
+            const form = primaryForm;
             const formId = form.getAttribute('id') || id + '-form';
             form.setAttribute('id', formId);
             for (const control of form.querySelectorAll('button:not([type]), button[type=submit], input[type=submit]')) {
                 if (control.form !== form) continue;
                 const actions = control.closest('.form-actions');
                 control.setAttribute('form', formId);
+                if (control.dataset.drawerPrimaryLabel) control.textContent=control.dataset.drawerPrimaryLabel;
                 footer.append(control);
                 if (actions && !actions.querySelector('button, input')) actions.remove();
             }
@@ -422,9 +424,19 @@
             }
             const state = rememberPage();
             const key = editorKey(trigger);
-            const link = resultUrl === origin ? null : resultUrl;
+            let destination = origin;
+            if (content.hasAttribute('data-open-report')) {
+                const reportId = new URL(resultUrl).searchParams.get('report');
+                const current = new URL(origin);
+                if (reportId && current.pathname.endsWith('/teacher/feedback')) {
+                    current.searchParams.set('report', reportId);
+                    destination = current.href;
+                }
+            }
+            const link = resultUrl === destination ? null : resultUrl;
             try {
-                await refreshWorkspace(origin, state, key, () => dialog.close());
+                await refreshWorkspace(destination, state, key, () => dialog.close());
+                if (destination !== origin) history.replaceState(history.state,'',destination);
                 feedback(message, false, link);
             } catch {
                 if (dialog.open) dialog.close();

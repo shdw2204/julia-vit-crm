@@ -9,25 +9,7 @@ require __DIR__ . '/form_helpers.php';
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?php if (in_array($tab,['payments','overview','journal'],true)): ?>
-    <div class="receipt-action">
-            <?php $openForm('draft', $tab); ?>
-            <div class="form-grid">
-                <label class="span-2">Подготовка
-                    <select name="preparation_id" required><option value="">Выберите подготовку</option>
-                    <?php foreach ($receiptOptions as $opt): ?>
-                        <option value="<?= (int)$opt['id'] ?>"><?= esc(implode(' · ',array_filter([$opt['full_name'],$opt['subject'],$opt['direction'],$opt['exam_year'],
-                            $opt['format']==='group'?'Группа':'Индивидуально',
-                            (int)$opt['retained_cents']>0?'Остаток к зачёту '.Money::label($opt['retained_cents']):'']))) ?></option>
-                    <?php endforeach; ?>
-                    </select>
-                </label>
-                <p class="muted">Сохранённые средства этой подготовки уменьшают сумму нового платежа за пакет.</p>
-                <?php if (!$receiptOptions): ?><p>Для добавления платежа укажите стоимость в подготовке.</p><?php endif; ?>
-                <label>Количество занятий<input name="quantity" type="number" min="1" max="10000" required></label>
-                <label class="span-2">Комментарий<textarea name="comment" maxlength="500"></textarea></label>
-            </div>
-            <button type="submit" class="button primary">Создать черновик</button></form>
-    </div>
+    <?= view('finance/receipt_form', ['receiptOptions'=>$receiptOptions,'receiptBack'=>$tab]) ?>
 <?php endif; ?>
 <?= $this->include('finance/navigation') ?>
 <?php if ($tab === 'overview'): ?><?= $this->include('finance/trend') ?><?php endif; ?>
@@ -38,9 +20,11 @@ require __DIR__ . '/form_helpers.php';
         <?php foreach ([
             'Получено средств' => Money::label($totals['received']),
             'Заработано за занятия' => Money::label($totals['earned']),
+            'Доход за текущий месяц' => Money::label($income['month_sum']),
             'Остаток занятий' => $totals['remaining_lessons'],
             'Из них заморожено' => $totals['frozen_lessons'],
             'Денежный остаток пакетов' => Money::label($totals['remaining_cents']),
+            'Сохранённые средства' => Money::label($totals['retained_cents']),
             'Стоимость истёкших занятий' => Money::label($totals['expired_cents']),
         ] as $label => $value): ?>
             <div><dt><?= esc($label) ?></dt><dd><?= esc((string) $value) ?></dd></div>
@@ -164,4 +148,5 @@ require __DIR__ . '/form_helpers.php';
     <?php $journalPath = 'teacher/finance/' . $tab; $financialTeacher = true; require __DIR__ . '/journal.php'; ?>
 <?php endif; ?>
 <?= $this->endSection() ?>
+
 

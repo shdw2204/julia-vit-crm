@@ -213,6 +213,7 @@ def verify_drawers(page, context):
     assert page.url == calendar
     page.locator('.agenda-mode .schedule-event', has_text='Синтетическое занятие Drawer').click()
     panel.get_by_role('heading', name='Синтетическое занятие Drawer').wait_for()
+    page.screenshot(path=out/'pr30-individual-lesson-panel.png',animations='disabled')
     assert page.url == calendar
     page.keyboard.press('Escape')
     panel.wait_for(state='hidden')
@@ -566,16 +567,176 @@ with sync_playwright() as pw:
             assert page.evaluate('window.sheetPageIdentity') and page.url == root + teacher_plan
 
             page.goto(root + 'teacher/calendar?week=2030-01-09')
-            filter_target = page.locator('[name=target]')
+            filter_target = page.locator('select[name="target[]"]')
             sample = filter_target.locator('optgroup[label="Ученики"] option').first.get_attribute('value')
-            with page.expect_navigation():
-                filter_target.select_option(sample)
+            student_label = filter_target.locator('optgroup[label="Ученики"] option').first.inner_text()
+            page.locator('#calendar-filters .object-picker-trigger').click()
+            picker = page.locator('.object-picker-popover')
+            picker.get_by_role('button', name='Ученики', exact=True).click()
+            if filter_target.locator('optgroup[label="Ученики"] option').count()>80:
+                assert picker.get_by_role('option').count()==80
+                picker.get_by_role('button',name=re.compile('Показать ещё')).click()
+                assert picker.get_by_role('option').count()>80
+            picker.get_by_role('combobox').fill(student_label)
+            picker.get_by_role('option', name=student_label, exact=True).click()
             assert filter_target.input_value() == sample
+            picker.get_by_role('combobox').fill('')
+            picker.get_by_role('button', name='Личное', exact=True).click()
+            picker.get_by_role('option', name='Личные события и отпуска').click()
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
+            picker.get_by_role('button', name='Ученики', exact=True).click()
+            page.screenshot(path=out/'pr30-calendar-picker.png',animations='disabled')
+            page.keyboard.press('Escape')
+            assert picker.count() == 0
+            with page.expect_navigation():
+                page.locator('.schedule-apply').click()
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             with page.expect_navigation():
                 page.get_by_role('link', name='Следующий период').click()
-            assert filter_target.input_value() == sample
+            assert filter_target.evaluate('s=>Array.from(s.selectedOptions,o=>o.value)') == [sample, 'personal']
             print('OK: inline comment persisted, calendar filter survives week navigation')
 
+            # Reference screenshots: active/archive lists and each plan selector.
+            _, grade_created = post(teacher, 'teacher/students/create', request(teacher,'teacher/students/create')[0],
+                                    {'full_name':'Синтетический класс PR30','school_grade':'10'})
+            grade_path = grade_created['Location'].removeprefix(root)
+            assert re.fullmatch(r'teacher/students/\d+',grade_path), grade_path
+            page.goto(root+grade_path)
+            assert page.locator('.details-grid').get_by_text('10',exact=True).count()==1
+            post(teacher,grade_path+'/archive',request(teacher,grade_path)[0],{'reason':'Синтетическая проверка архива'})
+            page.goto(root+'teacher/students?status=archived&q='+quote('Синтетический класс PR30'))
+            assert page.get_by_text('Синтетический класс PR30',exact=True).count()>=1
+            assert page.get_by_text('10 класс',exact=False).count()>=1
+            page.screenshot(path=out/'pr30-archived-grade.png',animations='disabled')
+            print('OK: recorded school grade survives archive and is visible in the list')
+            for status in ('active','archived'):
+                page.goto(root+'teacher/students?status='+status)
+                assert page.locator('.directory-tabs [aria-current=page]').count()==1
+                page.screenshot(path=out/('pr30-students-'+status+'.png'),animations='disabled')
+            for status in ('current','archived'):
+                page.goto(root+'teacher/groups?status='+status)
+                assert page.locator('.directory-tabs [aria-current=page]').count()==1
+                page.screenshot(path=out/('pr30-groups-'+status+'.png'),animations='disabled')
+            page.goto(root+'teacher/groups?status=current')
+            group_tile=page.locator('.group-tile').first
+            assert group_tile.count()==1
+            url=page.url
+            group_tile.get_by_role('link',name='Изменить статус').click()
+            page.locator('dialog.workspace-editor[open]').wait_for()
+            assert page.url==url
+            page.keyboard.press('Escape')
+            page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+            page.goto(root+teacher_plan)
+            for i, caption in enumerate(('Ученик или группа','Подготовка','Учебный план'),1):
+                picker_trigger=page.locator('.plan-object-select .object-picker-trigger').nth(i-1)
+                box=picker_trigger.bounding_box()
+                assert box and box['width']>=150 and box['height']<=100, (caption,box)
+                picker_trigger.click()
+                menu=page.locator('.object-picker-popover')
+                assert menu.get_by_role('combobox').count()==1
+                page.screenshot(path=out/('pr30-plan-picker-'+str(i)+'.png'),animations='disabled')
+                page.keyboard.press('Escape')
+
+            # Teacher approves actual scale-specific goals; group chart remains an average.
+            page.goto(root+'teacher/preparations/11')
+            goals=page.locator('#progress-goals')
+            form=goals.locator('details form').first
+            form.locator('select[name=scale]').select_option('points')
+            form.locator('[name=max_score]').fill('100')
+            form.locator('[name=minimum_score]').fill('60')
+            form.locator('[name=desired_score]').fill('85')
+            form.get_by_role('button',name='Утвердить цели').click()
+            goals.get_by_text('Утверждено:',exact=False).wait_for()
+            page.screenshot(path=out/'pr30-approved-goals.png',animations='disabled')
+            page.goto(root+'teacher/students/10?overview=11')
+            assert page.locator('[data-goal=minimum]').count()==1
+            assert page.locator('[data-goal=desired]').count()==1
+            page.screenshot(path=out/'pr30-student-goal-chart.png',animations='disabled')
+            page.locator('.card-finance-grid').first.scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-student-finance.png',animations='disabled')
+            export=page.get_by_role('link',name='Экспорт CSV',exact=True)
+            response=context.request.get(export.get_attribute('href'))
+            assert response.ok and 'text/csv' in response.headers['content-type']
+
+            page.goto(root+'teacher/groups/25')
+            assert not page.locator('[data-goal]').count()
+            page.screenshot(path=out/'pr30-group-average.png',animations='disabled')
+            print('OK: teacher-approved independent target lines, group average without goal lines')
+
+            # Persist a grade on the synthetic report recipient and verify it is included in the snapshot.
+            page.goto(root+'teacher/students/10/edit')
+            page.locator('select[name=school_grade]').select_option('9')
+            page.get_by_role('button',name='Сохранить карточку').click()
+            page.wait_for_url(re.compile(r'/teacher/students/10$'))
+            assert page.locator('.details-grid').get_by_text('9',exact=True).count()==1
+            # Report creation is performed in the existing workspace drawer, then opens the saved snapshot.
+            page.goto(root+'teacher/feedback?student=10&preparation=11')
+            page.evaluate('window.reportWorkspaceIdentity = true')
+            page.get_by_role('link',name='＋ Добавить отчёт').click()
+            drawer = page.locator('dialog.workspace-editor[open]')
+            assert drawer.locator('select[name=preparation_id]').input_value() == '11'
+            drawer.locator('[name=title]').fill('Синтетический отчёт PR30')
+            drawer.locator('[name=strengths]').fill('Сильные стороны: проверка кириллицы и переноса текста.')
+            drawer.get_by_role('button',name='1 неделя',exact=True).click()
+            assert (__import__('datetime').date.fromisoformat(drawer.locator('[name=through]').input_value())-__import__('datetime').date.fromisoformat(drawer.locator('[name=from]').input_value())).days==6
+            drawer.locator('[name=from]').fill('2020-01-01')
+            drawer.locator('[name=through]').fill('2031-12-31')
+            page.screenshot(path=out/'pr30-report-settings.png',animations='disabled')
+            drawer.locator('[name=comment]').fill('Подробное наблюдение. '*115)
+            drawer.locator('[name=comment]').scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-report-settings-bottom.png',animations='disabled')
+            drawer.get_by_role('button',name='Создать отчёт',exact=True).click()
+            page.locator('.report-preview .report-document').wait_for()
+            assert page.evaluate('window.reportWorkspaceIdentity')
+            assert page.locator('.report-document').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
+            assert 'Сильные стороны: проверка кириллицы' in page.locator('.report-document').inner_text()
+            assert '9 класс' in page.locator('.report-document').inner_text()
+            assert page.locator('.report-document [data-goal=desired]').count()==1
+            page.screenshot(path=out/'pr30-report-preview.png',animations='disabled')
+            pdf_link=page.locator('.report-preview').get_by_role('link',name='Скачать PDF')
+            pdf_response=context.request.get(pdf_link.get_attribute('href'))
+            assert pdf_response.status==200 and pdf_response.body().startswith(b'%PDF-1.7')
+            (out/'pr30-report.pdf').write_bytes(pdf_response.body())
+            assert pdf_response.body().count(b'/Type /Page /Parent')>=2
+            page.locator('.report-document table').last.scroll_into_view_if_needed() if page.locator('.report-document table').count() else page.locator('.report-document').scroll_into_view_if_needed()
+            page.screenshot(path=out/'pr30-report-preview-bottom.png',animations='disabled')
+            assert context.request.get(pdf_link.get_attribute('href')).body()==pdf_response.body()
+            student_ctx=browser.new_context()
+            student_jar=next(h.cookiejar for h in student.handlers if isinstance(h,HTTPCookieProcessor))
+            student_ctx.add_cookies([dict(name=c.name,value=c.value,url=root) for c in student_jar])
+            denied=student_ctx.request.get(pdf_link.get_attribute('href'),max_redirects=0)
+            assert denied.status in (302,303,403,404) and not denied.body().startswith(b'%PDF')
+            student_ctx.close()
+
+            saved_url=page.url
+            page.goto(root+'teacher/preparations/11')
+            goal=page.locator('#progress-goals article form').first
+            goal.locator('[name=desired_score]').fill('86')
+            goal.get_by_role('button',name='Утвердить',exact=True).click()
+            page.goto(saved_url)
+            assert 'Желаемая цель: 85' in page.locator('.report-document').inner_text()
+            assert context.request.get(pdf_link.get_attribute('href')).body()==pdf_response.body()
+            page.locator('.report-preview').get_by_role('link',name='Закрыть',exact=True).click()
+            assert page.locator('.report-preview').count()==0
+            page.screenshot(path=out/'pr30-report-list.png',animations='disabled')
+            page.locator('.report-list').get_by_role('link',name='Открыть',exact=True).first.click()
+            assert page.locator('.report-document h1').inner_text()=='Синтетический отчёт PR30'
+            page.locator('.report-preview').get_by_role('link',name='Редактировать настройки').click()
+            drawer=page.locator('dialog.workspace-editor[open]')
+            assert drawer.locator('[name=title]').input_value()=='Синтетический отчёт PR30'
+            drawer.locator('input[name="sections[]"][value="finance"]').uncheck()
+            drawer.get_by_role('button',name='Обновить отчёт',exact=True).click()
+            page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+            assert page.locator('.report-document').get_by_text('Оплаты и баланс',exact=True).count()==0
+            assert 'Желаемая цель: 86' in page.locator('.report-document').inner_text()
+            page.locator('.report-preview').get_by_role('button',name='Дублировать').click()
+            page.wait_for_url(re.compile(r'/teacher/feedback\?.*report=\d+$'))
+            assert page.locator('.report-document h1').inner_text().startswith('Копия:')
+            page.once('dialog', lambda d:d.accept())
+            page.locator('.report-preview').get_by_role('button',name='Удалить').click()
+            page.wait_for_url(re.compile(r'/teacher/feedback\?.*preparation=11'))
+            assert page.locator('.report-list').get_by_text('Синтетический отчёт PR30',exact=True).count()==1
+            print('OK: synthetic learning-report drawer, snapshot preview, PDF, duplication and confirmed deletion')
             # Match the number of visible rows in the input reference using only synthetic schedules.
             for _ in range(4):
                 form = request(teacher, add_lesson)[0]
@@ -583,6 +744,53 @@ with sync_playwright() as pw:
                 revision = re.search(r'name="assignment_revision" value="(\d+)"', form)[1]
                 post(teacher, add_lesson, form, {'entry_id':entry,'assignment_revision':revision})
 
+            # Activation toggle leaves lesson rows and existing progress/history intact.
+            page.goto(root+teacher_plan)
+            row_count=page.locator('[data-lesson-row]').count()
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.once('dialog',lambda d:d.accept())
+            page.get_by_role('button',name=re.compile('В архив')).click()
+            page.wait_for_load_state('networkidle')
+            assert page.locator('[data-lesson-row]').count()==row_count
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.once('dialog',lambda d:d.accept())
+            page.get_by_role('button',name=re.compile('Восстановить')).click()
+            page.wait_for_load_state('networkidle')
+            assert page.locator('[data-lesson-row]').count()==row_count
+            print('OK: plan archival and restoration preserve the lesson rows')
+            original_url=page.url
+            original_id=int(re.search(r'/teacher/learning/plan/(\d+)$',original_url)[1])
+            preparation=page.locator('select[aria-label="Подготовка"]').input_value()
+            def lesson_snapshot():
+                return page.locator('[data-lesson-row]').evaluate_all("""rows => rows.map(row => ({
+                    id: row.querySelector('input[name="lessons[]"]')?.value,
+                    position: row.dataset.position, date: row.dataset.date,
+                    status: row.dataset.status, text: row.innerText
+                }))""")
+            original_rows=lesson_snapshot()
+            assert len(original_rows)==row_count and row_count>0
+            assert all(row['id'] for row in original_rows)
+            page.locator('.plan-object-select .action-menu summary').click()
+            page.get_by_role('link',name='Дублировать структуру').click()
+            copy_form=page.locator('dialog.workspace-editor[open]')
+            assert copy_form.locator('select[name=target]').input_value()
+            copy_form.locator('[name=title]').fill('Синтетическая копия PR30')
+            copy_form.get_by_role('button',name='Создать копию').click()
+            page.wait_for_url(re.compile(r'/teacher/learning/plan/(?!'+str(original_id)+r'$)\d+$'))
+            copy_id=int(re.search(r'/teacher/learning/plan/(\d+)$',page.url)[1])
+            assert copy_id!=original_id
+            copy_button=page.get_by_role('button',name=re.compile(r'^Учебный план: Синтетическая копия PR30(?: · Архив)?$'))
+            copy_button.wait_for(state='visible')
+            assert copy_button.is_visible()
+            assert page.locator('select[aria-label="Подготовка"]').input_value()==preparation
+            assert page.locator('select[aria-label="Учебный план"] option:checked').inner_text()=='Синтетическая копия PR30 · Архив'
+            page.locator('.plan-object-select .action-menu summary').click()
+            assert page.get_by_role('button',name=re.compile('^Восстановить')).is_visible()
+            assert page.locator('form[data-confirm-plan-activity] input[name=active]').input_value()=='1'
+            assert page.locator('[data-lesson-row]').count()==0
+            page.goto(original_url)
+            assert lesson_snapshot()==original_rows
+            print(f'OK: inactive copy {copy_id} on the same preparation has no lessons; original {original_id} retains all {row_count} lesson IDs, positions, dates, statuses and visible contents')
             measurements = {}
             references = [
                 ('calendar', 'teacher/calendar?week=2030-01-09', 1920, 917, {
@@ -752,4 +960,6 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
+
+
 

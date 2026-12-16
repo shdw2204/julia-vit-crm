@@ -55,6 +55,12 @@ $percent = static fn ($value): string => number_format((float) $value, 1, ',', '
     </details>
     <p class="muted">Часовой пояс: <?= esc($zone->getName()) ?></p>
 </section>
+<?php if ($goalPrep): ?>
+    <section class="panel"><h3>Результаты по шкалам</h3><?= view('progress/card_chart',['chart'=>$goalChart]) ?></section>
+    <?= view('progress/goals',['teacher'=>$teacher,'goalPrep'=>$goalPrep,'goalHistory'=>$goalHistory,'goalZone'=>$zone]) ?>
+<?php elseif (!$teacher && $options['preparations']): ?>
+    <p class="muted">Выберите подготовку в фильтре, чтобы предложить или посмотреть целевые баллы.</p>
+<?php endif; ?>
 <section class="panel progress-screen">
     <h2>Динамика за период</h2>
     <div class="profile-grid">

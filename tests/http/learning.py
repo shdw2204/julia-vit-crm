@@ -60,10 +60,10 @@ dashboard = request(teacher,group)[0]
 assert 'Групповая сводка · участников 2' in dashboard and 'Анна' in dashboard and 'Ольга' in dashboard
 assert 'Анна' not in request(other,'student/learning')[0]
 page = request(student,'student/learning')[0]
-student_plan = re.search(re.escape(root) + r'(student/learning/plan/[0-9]+)">Программа подготовки по химии<',page)[1]
+student_plan = re.search(re.escape(root) + r'(student/learning/plan/[0-9]+)"\s*>Программа подготовки по химии<',page)[1]
 plan = student_plan.replace('student/','teacher/',1)
 page = request(other,'student/learning')[0]
-other_plan = re.search(re.escape(root) + r'(student/learning/plan/[0-9]+)">Программа подготовки по химии<',page)[1]
+other_plan = re.search(re.escape(root) + r'(student/learning/plan/[0-9]+)"\s*>Программа подготовки по химии<',page)[1]
 request(other,student_plan,404)
 request(foreign,plan,404)
 request(foreign,group,404)

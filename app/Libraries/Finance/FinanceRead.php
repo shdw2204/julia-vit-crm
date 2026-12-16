@@ -217,16 +217,54 @@ SQL, [$today,$today,$today,$student])->getResultArray();
         $states = self::packageStatesSql($this->teacher);
         $today = $this->store->today;
         $count = PackageBalance::count('k.id');
+        $retained = PackageBalance::residual('k.id');
         $amount = PackageBalance::available('k.id','NOT k.frozen AND COALESCE(k.expires_before<=?,0)');
         $rows = $this->store->db->query(<<<SQL
 WITH package_states AS ($states)
 SELECT k.preparation_id,
     SUM(IF(NOT k.frozen AND (k.expires_before IS NULL OR k.expires_before>?),$count,0)) AS lessons,
-    SUM($amount) AS cents
+    SUM($amount) AS cents, SUM($retained) AS retained_cents
 FROM package_states k WHERE k.preparation_id IN ($ids)
 GROUP BY k.preparation_id
 SQL, [$today,$today,$today,$today])->getResultArray();
         return array_column($rows,null,'preparation_id');
+    }
+
+    /** Read-only net lesson income for a preparation, group or the entire teacher account. */
+    public function cardIncome(?int $preparation = null, ?int $group = null): array
+    {
+        if ($this->teacher === null) return ['total'=>0,'month_sum'=>0];
+        $db = $this->store->db;
+        $query = $db->table('finance_ledger l')->select(self::netSql('lesson').' AS total',false)
+            ->select("COALESCE(SUM(CASE WHEN l.kind IN ('debit','return') AND l.effective_on BETWEEN "
+                .$db->escape(substr($this->store->today,0,7).'-01').' AND '.$db->escape($this->store->today)
+                ." THEN l.amount_cents END),0) AS month_sum",false)
+            ->where(FinanceOwnership::ledger('l',$this->teacher),null,false);
+        if ($preparation !== null) $query->where('l.preparation_id',$preparation);
+        if ($group !== null) {
+            $query->join('calendar_entries e','e.id=l.entry_id')
+                ->where('e.group_id',$group)->where(Ownership::lesson('e',$this->teacher),null,false);
+        }
+        return $query->get()->getRowArray();
+    }
+
+    /** Existing receipt options, shared by every entry point to the unchanged payment form. */
+    public function receiptOptions(array $preparations = []): array
+    {
+        if ($this->teacher === null) return [];
+        $scope = Ownership::preparation('p',$this->teacher);
+        $packageScope = FinanceOwnership::package('k',$this->teacher);
+        $retained = PackageBalance::residual('k.id');
+        $query = $this->store->db->table('preparations p')
+            ->select("p.id,p.student_id,p.format,p.exam_year,s.full_name,sub.name AS subject,d.name AS direction,
+                c.unit_cents,c.package_count,c.package_cents,
+                (SELECT COALESCE(SUM($retained),0) FROM finance_packages k WHERE k.preparation_id=p.id
+                    AND k.voided_at IS NULL AND ($packageScope)) AS retained_cents",false)
+            ->join('students s','s.id=p.student_id')->join('subjects sub','sub.id=p.subject_id')
+            ->join('directions d','d.id=p.direction_id')->join('teaching_conditions c','c.preparation_id=p.id')
+            ->where($scope,null,false)->groupStart()->where('c.unit_cents >',0)->orWhere('c.package_cents >',0)->groupEnd();
+        if ($preparations) $query->whereIn('p.id',array_unique(array_map('intval',$preparations)));
+        return $query->orderBy('s.full_name')->orderBy('p.exam_year')->get()->getResultArray();
     }
 
     public function preparations(?int $student = null, ?ListPage $pager = null): array
@@ -347,4 +385,5 @@ SQL)->getResultArray();
         return 'l.preparation_id=p.id AND (' . FinanceOwnership::ledger('l','p.created_by') . ')';
     }
 }
+
 

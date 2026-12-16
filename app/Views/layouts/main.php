@@ -56,6 +56,8 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
     <script defer src="<?= base_url('assets/js/workspace-editors.js') ?>"></script>
     <?php if (session('user_role') === 'teacher'): ?>
     <script defer src="<?= base_url('assets/js/teaching.js') ?>"></script>
+    <script defer src="<?= base_url('assets/js/object-picker.js') ?>"></script>
+    <link rel="stylesheet" href="<?= base_url('assets/css/object-picker.css') ?>">
     <link rel="stylesheet" href="<?= base_url('assets/css/teaching.css') ?>">
     <?php endif; ?>
     <?php if ($moduleUI): ?>

@@ -4,6 +4,12 @@
 <div class="head-actions"><nav class="related-pages" aria-label="Связанные разделы"><a class="button secondary" href="<?= site_url('teacher/groups') ?>">Все группы</a><a class="button secondary" href="<?= site_url('teacher/analytics/preparation/' . (int) $preparation['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?preparation=<?= (int) $preparation['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?preparation=<?= (int) $preparation['id'] ?>">Обратная связь</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $preparation['student_id']) ?>?preparation=<?= (int) $preparation['id'] ?>">Успеваемость</a><a class="button secondary" href="<?= site_url('teacher/students/'.$preparation['student_id']) ?>">Карточка ученика</a></nav><form data-drawer-form="Изменить статус" method="post" action="<?= site_url('teacher/preparations/'.$preparation['id'].'/status') ?>"><?= csrf_field() ?><select name="status" aria-label="Статус подготовки"><?php foreach(['active'=>'Активная','paused'=>'Приостановлена','completed'=>'Завершена','archived'=>'Архивная'] as $k=>$v): ?><option value="<?= $k ?>" <?= $preparation['status']===$k?'selected':'' ?>><?= $v ?></option><?php endforeach; ?></select><button class="button secondary">Изменить статус</button></form></div></div>
 <section class="panel"><div class="panel-head"><h3>Параметры подготовки ученика</h3><a data-drawer-link class="button secondary" href="<?= site_url('teacher/preparations/'.$preparation['id'].'/terms') ?>">Условия и расписание</a><span class="status-pill"><?= esc($preparation['status']) ?></span></div><div class="details-grid">
 <div><dt>Ученик</dt><dd><?= esc($preparation['full_name']) ?></dd></div><div><dt>Предмет</dt><dd><?= esc($preparation['subject_name']) ?></dd></div><div><dt>Направление</dt><dd><?= esc($preparation['direction_name']) ?></dd></div><div><dt>Год экзамена</dt><dd><?= (int)$preparation['exam_year'] ?></dd></div><div><dt>Формат</dt><dd><?= $preparation['format']==='individual'?'Индивидуальный':'Групповой' ?></dd></div><div><dt>Дата начала</dt><dd><?= esc($preparation['started_at']??'Не указана') ?></dd></div><div><dt>Остаток</dt><dd><?= (int)($balance['lessons'] ?? 0) ?> зан. · <?= esc(\App\Libraries\Finance\Money::label($balance['cents'] ?? 0)) ?></dd></div></div></section>
+<section class="panel"><?= view('finance/card_metrics',[
+    'finance'=>$balance,'income'=>$income,'receiptOptions'=>$receiptOptions,'selectedPreparation'=>(int)$preparation['id']
+]) ?></section>
+
+<?= view('progress/goals',['teacher'=>true,'goalPrep'=>$preparation,'goalHistory'=>$goalHistory,'goalZone'=>$goalZone]) ?>
+
 <?php if($preparation['format']==='group'): ?>
 <section class="panel"><div class="panel-head"><div><h3>Общие группы потока</h3><p class="muted">Группа общая для нескольких учеников с одинаковым предметом, направлением и годом экзамена.</p></div></div>
 <form data-drawer-form="Создать группу" method="post" action="<?= site_url('teacher/preparations/'.$preparation['id'].'/groups') ?>" class="inline-create"><?= csrf_field() ?><input name="name" required maxlength="150" placeholder="Название группы"><input type="color" name="color" value="#6476D9" aria-label="Цвет"><input type="number" name="max_members" min="1" placeholder="Лимит (необязательно)"><button class="button primary">Создать группу</button></form>
@@ -36,4 +42,5 @@
     <a data-drawer-link class="button secondary" href="<?= site_url('teacher/preparations/create') ?>?student_id=<?= (int) $preparation['student_id'] ?>">Новая подготовка</a>
 </div></section><?php endif; ?>
 <?= $this->endSection() ?>
+
 

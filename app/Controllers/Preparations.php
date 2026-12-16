@@ -145,8 +145,11 @@ class Preparations extends BaseController
             ->where('s.status','active')->orderBy('s.full_name')->orderBy('p.id')
             ->get($pick->limit(),$pick->offset())->getResultArray();
 
-        $balances = (new \App\Libraries\Finance\FinanceRead(FinanceStore::connect($db),$this->teacher()))->preparationBalances([$id]);
-        return view('preparations/show',['balance'=>$balances[$id] ?? [],'pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
+        $reader = new \App\Libraries\Finance\FinanceRead(FinanceStore::connect($db),$this->teacher());
+        $balances = $reader->preparationBalances([$id]);
+        $income = $reader->cardIncome($id);
+        $receiptOptions = $reader->receiptOptions([$id]);
+        return view('preparations/show',['goalZone'=>\App\Libraries\UserTimeZone::forUser($db,$this->teacher()),'goalHistory'=>(new \App\Libraries\Progress\ProgressGoals($db))->history($id,$this->teacher(),true),'balance'=>$balances[$id] ?? [],'income'=>$income,'receiptOptions'=>$receiptOptions,'pageTitle'=>'Подготовка','preparation'=>$prep,'groups'=>$groupPage->take($groups),'groupPage'=>$groupPage,'memberPage'=>$memberPage,
             'members'=>$memberPage->take($members),'eligiblePreparations'=>$pick->take($eligible),'availableGroups'=>$dest->take($available),
             'pick'=>$pick,'dest'=>$dest,
             'success'=>session()->getFlashdata('success'),'error'=>session()->getFlashdata('error')]);
@@ -389,4 +392,5 @@ class Preparations extends BaseController
     }
 
 }
+
 

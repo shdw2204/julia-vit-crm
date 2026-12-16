@@ -151,7 +151,7 @@ def daily(page, out, teacher_result_path, teacher):
     assert result.locator('textarea').input_value()=='Разобрать примеры'
     result.locator('textarea').fill('Вернуться к заданиям')
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert_ok()
     page.goto(plan)
     assert 'Вернуться к заданиям' in rows.first.inner_text()
@@ -266,6 +266,36 @@ def daily(page, out, teacher_result_path, teacher):
     page.set_viewport_size(dict(width=1500, height=950))
     print('OK: group weekly scheduling in the same Drawer, blocking-event rollback, retained input and shared terms view',flush=True)
     page.goto(root+'teacher/calendar/100')
+    day=page.locator('[data-drawer-preview]').get_attribute('data-event-date')
+    page.goto(root+'teacher/calendar?week='+day+'&view=week')
+    entry=page.locator('a.schedule-event[href$="/calendar/100"]').first
+    assert entry.count()==1
+    entry.click()
+    lesson=page.locator('dialog.workspace-editor[open] [data-drawer-preview]')
+    lesson.wait_for()
+    shot('pr30-group-lesson-panel')
+    if lesson.locator('[data-conduct-choice]').count():
+        lesson.locator('[data-conduct-choice]').select_option('1')
+    assert page.get_by_role('button',name='Сохранить и закрыть',exact=True).is_visible()
+    table=lesson.get_by_role('table',name='Посещаемость и списание участников')
+    table.wait_for()
+    table.scroll_into_view_if_needed()
+    table.locator('[name="people[11][attendance]"]').select_option('present')
+    table.locator('[name="people[12][attendance]"]').select_option('excused')
+    table.locator('[name="people[11][decision]"]').select_option('half')
+    table.locator('[name="people[12][decision]"]').select_option('no_charge')
+    shot('pr30-group-attendance-panel')
+    page.keyboard.press('Escape')
+    confirmation=page.locator('.discard-dialog[open]')
+    if confirmation.count(): page.get_by_role('button',name='Закрыть без сохранения',exact=True).click()
+    page.locator('dialog.workspace-editor[open]').wait_for(state='hidden')
+    page.goto(root+'teacher/calendar/100')
+    choice=result.locator('[data-conduct-choice]')
+    if choice.count():
+        choice.select_option('0')
+        assert result.locator('[name="people[11][attendance]"]').is_disabled()
+        choice.select_option('1')
+        assert result.locator('[name="people[11][attendance]"]').is_enabled()
     result.locator('[name="people[11][attendance]"]').select_option('present')
     result.locator('[name="people[12][attendance]"]').select_option('excused')
     for select in result.locator('select[data-charge]').all():
@@ -273,7 +303,7 @@ def daily(page, out, teacher_result_path, teacher):
     result.locator('[name="people[11][price]"]').fill('не цена')
     result.locator('[name="people[11][private_note]"]').fill('Не потерять этот комментарий')
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert 'Укажите стоимость' in page.locator('meta[name=crm-error]').get_attribute('content')
     assert result.locator('[name="people[11][price]"]').input_value() == 'не цена'
     assert result.locator('[name="people[11][private_note]"]').input_value() == 'Не потерять этот комментарий'
@@ -291,7 +321,7 @@ def daily(page, out, teacher_result_path, teacher):
             assert '1.67' in result.inner_text()
         shot('08-'+decision)
         with page.expect_navigation():
-            result.locator('button').click()
+            result.locator('button[type=submit]').click()
         assert_ok()
         assert result.locator('[name="people[11][decision]"]').input_value()==decision
     page.goto(root+'teacher/finance/journal')
@@ -457,7 +487,7 @@ def daily(page, out, teacher_result_path, teacher):
     check_link('10:00','scheduled')
     page.goto(lesson_url)
     with page.expect_navigation():
-        result.locator('button').click()
+        result.locator('button[type=submit]').click()
     assert_ok()
     check_link('10:00','scheduled')
     cell = rows.first.locator('.sheet-comment')
@@ -523,7 +553,7 @@ def daily(page, out, teacher_result_path, teacher):
     page.locator('select[name=category]').select_option('progress')
     page.locator('select[name=action]').select_option('assessment_changed')
     with page.expect_navigation():
-        page.locator('details.filter-drawer button').click()
+        page.locator('details.filter-drawer').get_by_role('button',name='Найти',exact=True).click()
     event = page.locator('details.activity').first
     event.locator('summary').first.click()
     assert 'Оценка' in event.inner_text() and 'Подготовка' in event.inner_text()

@@ -14,12 +14,27 @@ class Students extends BaseController
         $pager = new \App\Libraries\ListPage($this->request->getGet('page'));
         if (! in_array($status, ['active', 'archived', 'all'], true)) $status = 'active';
 
-        $builder = db_connect()->table('students s')
-            ->select('s.id,s.full_name,s.phone,s.birth_date,s.status,s.created_at,s.archived_at,u.email,
+        $db = db_connect();
+        $owner=(int)session('user_id');
+        $sort=$this->request->getGet('sort')==='desc'?'desc':'asc';
+        $subject=filter_var($this->request->getGet('subject'),FILTER_VALIDATE_INT) ?: 0;
+        $direction=filter_var($this->request->getGet('direction'),FILTER_VALIDATE_INT) ?: 0;
+        $counts=$this->directoryCounts($owner);
+        $pairs=$db->table('preparations p')->select('sub.id AS subject_id,sub.name AS subject,d.id AS direction_id,d.name AS direction')
+            ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
+            ->where(\App\Libraries\Ownership::preparation('p',$owner),null,false)->distinct()->get()->getResultArray();
+        $builder = $db->table('students s')
+            ->select('s.id,s.full_name,s.phone,s.birth_date,s.school_grade,s.status,s.created_at,s.archived_at,u.email,
                 (SELECT COUNT(*) FROM preparations p WHERE p.student_id=s.id AND p.created_by=s.created_by) AS preparations_count', false)
             ->join('users u', 'u.id=s.user_id', 'left')
-            ->where('s.created_by', (int) session('user_id'))
-            ->orderBy('s.full_name', 'ASC')->orderBy('s.id');
+            ->where('s.created_by', $owner)
+            ->orderBy('s.full_name', $sort)->orderBy('s.id');
+        if ($subject || $direction) {
+            $filter=$db->table('preparations p')->select('p.student_id')->where(\App\Libraries\Ownership::preparation('p',$owner),null,false);
+            if ($subject) $filter->where('p.subject_id',$subject);
+            if ($direction) $filter->where('p.direction_id',$direction);
+            $builder->whereIn('s.id',$filter);
+        }
 
         if ($status !== 'all') $builder->where('s.status', $status);
         if ($query !== '') {
@@ -31,15 +46,27 @@ class Students extends BaseController
         if ($students && ! $this->request->getGet()) {
             return $this->show((int) $students[0]['id']);
         }
+        $studentPairs=[];
+        if ($students) foreach ($db->table('preparations p')->select('p.student_id,sub.name AS subject,d.name AS direction')
+            ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')->whereIn('p.student_id',array_column($students,'id'))
+            ->where(\App\Libraries\Ownership::preparation('p',$owner),null,false)->distinct()->get()->getResultArray() as $pair) {
+            $studentPairs[$pair['student_id']][]=$pair['subject'].' · '.$pair['direction'];
+        }
         return view('students/index', [
             'pageTitle' => 'Ученики',
             'students' => $students,
             'pager' => $pager,
             'query' => $query,
-            'status' => $status,
+            'status' => $status,'sort'=>$sort,'subject'=>$subject,'direction'=>$direction,'counts'=>$counts,'pairs'=>$pairs,'studentPairs'=>$studentPairs,
             'success' => session()->getFlashdata('success'),
             'error' => session()->getFlashdata('error'),
         ]);
+    }
+
+    private function directoryCounts(int $owner): array
+    {
+        return array_column(db_connect()->table('students')->select('status,COUNT(*) AS total',false)
+            ->where('created_by',$owner)->groupBy('status')->get()->getResultArray(),'total','status');
     }
 
     public function create()
@@ -54,6 +81,7 @@ class Students extends BaseController
         if (! $this->validate([
             'full_name' => 'required|min_length[2]|max_length[255]',
             'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'school_grade' => 'permit_empty|in_list[1,2,3,4,5,6,7,8,9,10,11]',
             'phone' => 'permit_empty|max_length[32]',
         ])) {
             return view('students/form', [
@@ -68,6 +96,7 @@ class Students extends BaseController
             'full_name' => trim((string) $this->request->getPost('full_name')),
             'birth_date' => $this->request->getPost('birth_date') ?: null,
             'phone' => trim((string) $this->request->getPost('phone')) ?: null,
+            'school_grade' => $this->request->getPost('school_grade') ? (int) $this->request->getPost('school_grade') : null,
             'status' => 'active',
             'created_by' => (int) session('user_id'),
         ];
@@ -126,10 +155,10 @@ class Students extends BaseController
             ->where('h.student_id', $id)->orderBy('h.created_at', 'DESC')->orderBy('h.id', 'DESC')
             ->get($historyPage->limit(), $historyPage->offset())->getResultArray();
 
-        $directory = $db->table('students')->select('id, full_name AS name, status')
-            ->where('created_by', (int) session('user_id'))->where('status','active')->where('id !=',$id)
+        $directory = $db->table('students')->select('id, full_name AS name, status, school_grade')
+            ->where('created_by', (int) session('user_id'))->where('status',$student['status'])->where('id !=',$id)
             ->orderBy('full_name')->orderBy('id')->get(18)->getResultArray();
-        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status']]);
+        array_unshift($directory, ['id'=>$id, 'name'=>$student['full_name'], 'status'=>$student['status'], 'school_grade'=>$student['school_grade']]);
 
         $owner = (int) session('user_id');
         $pairs = [];
@@ -144,7 +173,13 @@ class Students extends BaseController
         }
         $summary = [];
         if ($preparations) {
-            $summary = $this->summary($owner, $id, (int) $preparations[0]['id']);
+            $requested = filter_var($this->request->getGet('overview'),FILTER_VALIDATE_INT);
+            $overview = $preparations[0];
+            foreach ($preparations as $candidate) {
+                if ((int)$candidate['id'] === $requested) $overview = $candidate;
+            }
+            $summary = $this->summary($owner, $id, (int)$overview['id']);
+            $summary['overview'] = $overview;
         }
         return view('students/show', [
             'summary'=>$summary,
@@ -153,7 +188,7 @@ class Students extends BaseController
                 ->where(['m.student_id'=>$id,'m.status'=>'active'])->where($groupScope,null,false)
                 ->distinct()->orderBy('g.name')->orderBy('g.id')->get(25)->getResultArray(),
             'pageTitle' => 'Ученики',
-            'directory' => $directory, 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
+            'directory' => $directory,'directoryCounts'=>$this->directoryCounts($owner), 'student' => $student, 'contacts' => $contacts, 'notes' => $notePage->take($notes),
             'notePage' => $notePage, 'prepPage' => $prepPage,
             'invitation' => (new \App\Libraries\Accounts\StudentInvitations($db))->status($id),
             'registrationEnabled' => (new \App\Libraries\System\Settings($db))->global()['registration_enabled'],
@@ -181,6 +216,7 @@ class Students extends BaseController
         if (! $this->validate([
             'full_name' => 'required|min_length[2]|max_length[255]',
             'birth_date' => 'permit_empty|valid_date[Y-m-d]',
+            'school_grade' => 'permit_empty|in_list[1,2,3,4,5,6,7,8,9,10,11]',
             'phone' => 'permit_empty|max_length[32]',
         ])) {
             return view('students/form', [
@@ -211,6 +247,9 @@ class Students extends BaseController
                 'birth_date' => $student['birth_date'],
                 'phone' => $student['phone'],
             ];
+            $grade = $this->request->getPost('school_grade');
+            $before['school_grade'] = $student['school_grade'] === null ? null : (int) $student['school_grade'];
+            $after['school_grade'] = $grade === null ? $before['school_grade'] : ($grade === '' ? null : (int) $grade);
             $oldContacts = $this->contactSnapshot($db, $id);
             if (! $db->table('students')->where('id', $id)->update($after)) {
                 throw new \RuntimeException('Student update failed.');
@@ -443,17 +482,11 @@ class Students extends BaseController
         $db = db_connect();
         $store = \App\Libraries\Finance\FinanceStore::connect($db);
         $reader = new \App\Libraries\Finance\FinanceRead($store,$teacher);
-        $balances = $reader->studentBalances($student);
-        $money = $reader->studentMoneyBalances($student);
-        $ledger = \App\Libraries\Finance\FinanceOwnership::ledger('l',$teacher);
-        $earned = \App\Libraries\Finance\FinanceRead::netSql('lesson');
-        $income = $db->query("SELECT $earned AS total,
-            COALESCE(SUM(CASE WHEN l.kind IN ('debit','return') AND l.effective_on BETWEEN ? AND ? THEN l.amount_cents END),0) AS month_sum
-            FROM finance_ledger l WHERE l.preparation_id=? AND ($ledger)",
-            [substr($store->today,0,7).'-01',$store->today,$prep])->getRowArray();
-        $scores = $db->table('progress_results')->select('score,max_score')
-            ->where(['teacher_id'=>$teacher,'student_id'=>$student,'preparation_id'=>$prep])
-            ->where('max_score >',0)->orderBy('assessed_at','DESC')->orderBy('id','DESC')->get(30)->getResultArray();
+        $balances = $reader->preparationBalances([$prep]);
+        $income = $reader->cardIncome($prep);
+        $chart = (new \App\Libraries\Progress\CardProgress($db,$teacher,
+            \App\Libraries\UserTimeZone::forUser($db,$teacher)))->series($prep,null);
+        $receiptOptions = $reader->receiptOptions([$prep]);
         $plan = null;
         if ($db->tableExists('learning_plan_lessons') && $db->tableExists('learning_assignments')
             && $db->tableExists('learning_programs')) {
@@ -467,7 +500,9 @@ class Students extends BaseController
                 WHERE p.teacher_id=? AND a.student_id=? AND a.preparation_id=?
                 GROUP BY a.id ORDER BY a.id DESC LIMIT 1",[$teacher,$student,$prep])->getRowArray();
         }
-        return ['available'=>$balances[$prep] ?? 0,'money_balance'=>$money[$prep] ?? 0,'income'=>$income,'scores'=>array_reverse($scores),'plan'=>$plan];
+        return ['finance'=>$balances[$prep] ?? [],'income'=>$income,'chart'=>$chart,'receiptOptions'=>$receiptOptions,'plan'=>$plan];
     }
 }
+
+
 

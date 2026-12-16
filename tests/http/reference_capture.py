@@ -102,6 +102,8 @@ def capture_references(browser, out):
             }
             for state, w, h, trigger in drawers.get(name, []):
                 page.set_viewport_size(dict(width=w, height=h))
+                if name == 'feedback':
+                    page.locator('.feedback-tools').locator('xpath=ancestor::details[1]/summary').click()
                 page.locator(trigger).click()
                 dialog = page.locator('dialog.workspace-editor[open]')
                 dialog.wait_for()
@@ -150,3 +152,4 @@ def capture_references(browser, out):
                 '(im) => [im.naturalWidth, im.naturalHeight]'
             ) == size
     review.close()
+

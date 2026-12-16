@@ -8,6 +8,7 @@ use App\Libraries\Ownership;
 
 use App\Libraries\Calendar\Schedule;
 use App\Libraries\Progress\ProgressRead;
+use App\Libraries\Progress\ProgressGoals;
 use App\Libraries\Progress\ProgressService;
 use App\Libraries\UserTimeZone;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -85,11 +86,40 @@ final class Progress extends BaseController
             'from' => $from->format('Y-m-d'), 'through' => $through->format('Y-m-d'),
         ];
         $period = ['start' => Schedule::utc($from), 'end' => Schedule::utc($end), 'previous' => Schedule::utc($previous)];
+        $options=$reader->options($this->user(),$teacher);
+        $goalPrep=null;
+        foreach ($options['preparations'] as $candidate) {
+            if ((int)$candidate['id']===$filters['preparation'] && (!$student || (int)$candidate['student_id']===$student)) $goalPrep=$candidate;
+        }
+        $goalHistory=$goalPrep?(new ProgressGoals($db))->history((int)$goalPrep['id'],$this->user(),$teacher):[];
+        $goalChart=$goalPrep?(new \App\Libraries\Progress\CardProgress($db,(int)$goalPrep['created_by'],$zone))->series((int)$goalPrep['id'],null,$period['start'],$period['end']):null;
         return view('progress/journal', $reader->journal($this->user(), $teacher, $filters, $period) + [
-            'options' => $reader->options($this->user(), $teacher), 'teacher' => $teacher, 'student' => $student, 'name' => $name,
+            'options' => $options, 'goalPrep'=>$goalPrep,'goalHistory'=>$goalHistory,'goalChart'=>$goalChart, 'teacher' => $teacher, 'student' => $student, 'name' => $name,
             'zone' => $zone, 'filters' => $filters, 'error' => $error,
             'previousLabel' => $previous->format('d.m.Y') . ' — ' . $from->modify('-1 day')->format('d.m.Y'),
         ]);
+    }
+
+    public function teacherGoal(int $preparation)
+    {
+        return $this->goal($preparation,true);
+    }
+
+    public function studentGoal(int $preparation)
+    {
+        $this->studentOnly();
+        return $this->goal($preparation,false);
+    }
+
+    private function goal(int $preparation,bool $teacher)
+    {
+        $url=$teacher ? "teacher/preparations/$preparation#progress-goals" : "student/progress?preparation=$preparation#progress-goals";
+        try {
+            (new ProgressGoals(db_connect()))->save($preparation,$this->user(),$teacher,$this->request->getPost());
+            return redirect()->to(site_url($url),303)->with('success',$teacher?'Цели утверждены.':'Предложение отправлено преподавателю.');
+        } catch (DomainException $error) {
+            return redirect()->to(site_url($url),303)->withInput()->with('error',$error->getMessage());
+        }
     }
 
     public function form(?int $id = null): string

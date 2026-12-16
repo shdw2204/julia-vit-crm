@@ -80,13 +80,49 @@ class Calendar extends BaseController
                 $studentId = $match[1] === 'student' ? (int) $match[2] : false;
             }
         }
-        if ($groupId) {
-            $query->where('e.group_id', $groupId);
+        // A multi-selection is a union; legacy student+group links retain intersection semantics.
+        $selectedTargets = [];
+        $multi = is_array($target);
+        if ($multi) {
+            foreach (array_slice($target, 0, 1000) as $item) {
+                if (is_string($item) && ($item === 'personal' || $item === 'combined'
+                    || preg_match('/^(group|student):([1-9][0-9]{0,17})$/D', $item))) {
+                    $selectedTargets[$item] = $item;
+                }
+            }
+            $selectedTargets = array_values($selectedTargets);
+            if ($selectedTargets !== ['combined']) {
+                $studentId = $groupId = false;
+                $selectedTargets = array_values(array_diff($selectedTargets, ['combined']));
+            }
         }
-        if ($studentId) {
-            $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
-                ->where('cp.student_id', $studentId);
-            $query->groupStart()->where('p.student_id', $studentId)->orWhereIn('e.id', $participation)->groupEnd();
+        if ($multi && $selectedTargets && $selectedTargets !== ['combined']) {
+            $studentIds = $groupIds = [];
+            foreach ($selectedTargets as $item) {
+                if (str_starts_with($item, 'student:')) $studentIds[] = (int) substr($item, 8);
+                if (str_starts_with($item, 'group:')) $groupIds[] = (int) substr($item, 6);
+            }
+            $query->groupStart();
+            if ($studentIds) {
+                $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
+                    ->whereIn('cp.student_id', $studentIds);
+                $query->groupStart()->whereIn('p.student_id', $studentIds)->orWhereIn('e.id', $participation)->groupEnd();
+            }
+            if ($groupIds) $query->orWhereIn('e.group_id', $groupIds);
+            if (in_array('personal', $selectedTargets, true)) $query->orWhere('e.type !=', 'lesson');
+            $query->groupEnd();
+        } else {
+            if ($groupId) $query->where('e.group_id', $groupId);
+            if ($studentId) {
+                $participation = $this->db->table('calendar_participants cp')->select('cp.entry_id')
+                    ->where('cp.student_id', $studentId);
+                $query->groupStart()->where('p.student_id', $studentId)->orWhereIn('e.id', $participation)->groupEnd();
+            }
+            if (!$multi) {
+                if ($studentId && $groupId) $selectedTargets[] = 'combined';
+                elseif ($studentId) $selectedTargets[] = 'student:' . $studentId;
+                elseif ($groupId) $selectedTargets[] = 'group:' . $groupId;
+            }
         }
         if ($status !== '') {
             $query->where('e.status', $status);
@@ -114,13 +150,13 @@ class Calendar extends BaseController
 
         $groups = $this->db->table('student_groups g')->select('g.id,g.name')
             ->where(Ownership::group('g', $this->teacher()), null, false)->orderBy('g.name')->get()->getResultArray();
-        $students = $this->db->table('students')->select('id,full_name')
+        $students = $this->db->table('students')->select('id,full_name,school_grade')
             ->where('created_by', $this->teacher())->where('status', 'active')->orderBy('full_name')->get()->getResultArray();
         $hours = $this->db->table('calendar_work_hours')->where('teacher_id', $this->teacher())
             ->where('active', 1)->get()->getResultArray();
 
         return $this->render('workspace', 'Календарь', compact(
-            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours',
+            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours', 'selectedTargets',
         ) + ['referenceShell' => true]);
     }
 
@@ -226,15 +262,38 @@ class Calendar extends BaseController
                 ->where('cp.entry_id', $id)->orderBy('s.full_name')->orderBy('cp.id')
                 ->get($pager->limit(), $pager->offset())->getResultArray();
         $participants = $pager->take($participants);
+        $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
         $balances = (new \App\Libraries\Finance\FinanceRead(\App\Libraries\Finance\FinanceStore::connect($this->db),$this->teacher()))
-            ->preparationBalances(array_column($participants,'preparation_id'));
+            ->preparationBalances(array_unique(array_merge(array_keys($cards),array_column($participants,'preparation_id'))));
         $group = $entry['group_id'] === null ? null
             : $this->db->table('student_groups')->select('name')->where('id', $entry['group_id'])->get()->getRowArray();
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
-        $cards = $entry['type']==='lesson' && in_array($entry['status'],['confirmed','scheduled'],true) ? $this->lessonCards($entry) : [];
-        return $this->render('show', $entry['title'], compact('balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        $context = [];
+        if ($entry['type'] === 'lesson') {
+            $ids = array_unique(array_merge(array_keys($cards),array_column($participants,'preparation_id')));
+            if ($ids) {
+                foreach ($this->db->table('preparations p')->select('p.id,p.exam_year,s.school_grade,sub.name AS subject,d.name AS direction')->join('students s','s.id=p.student_id')
+                    ->join('subjects sub','sub.id=p.subject_id')->join('directions d','d.id=p.direction_id')
+                    ->where(Ownership::preparation('p',$this->teacher()),null,false)->whereIn('p.id',$ids)->get()->getResultArray() as $row) {
+                    $context[$row['id']] = $row + ['plans'=>[]];
+                }
+                // Historical upgrade smoke tests serve intermediate schemas before learning migrations.
+                // Keep lesson context available without inventing a linked plan.
+                if ($this->db->tableExists('learning_plan_lessons') && $this->db->tableExists('learning_assignments')) {
+                    $links = $this->db->table('learning_plan_lessons r')->select('a.id,a.preparation_id,a.start_date,a.target_date,v.title,n.title AS topic,parent.title AS section')
+                        ->join('learning_assignments a','a.id=r.assignment_id')->join('learning_programs prog','prog.id=a.program_id')
+                        ->join('learning_versions v','v.id=a.version_id')
+                        ->join('learning_nodes n','n.version_id=a.version_id AND n.node_key=r.node_key','left')
+                        ->join('learning_nodes parent','parent.version_id=n.version_id AND parent.node_key=n.parent_key','left')
+                        ->where('prog.teacher_id',$this->teacher())->where('r.entry_id',$id)->whereIn('a.preparation_id',$ids)->get()->getResultArray();
+                    foreach ($links as $link) if (isset($context[$link['preparation_id']])) $context[$link['preparation_id']]['plans'][] = $link;
+                }
+            }
+        }
+        $recipient = $group['name'] ?? ($cards ? reset($cards)['full_name'] : ($participants[0]['full_name'] ?? $entry['title']));
+        return $this->render('show', $entry['title'], compact('context','recipient','balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
     }
 
     public function settings(): string
@@ -530,4 +589,6 @@ class Calendar extends BaseController
         return $redirect;
     }
 }
+
+
 
