@@ -633,6 +633,10 @@ with sync_playwright() as pw:
             assert page.locator('[data-goal=minimum]').count()==1
             assert page.locator('[data-goal=desired]').count()==1
             page.screenshot(path=out/'pr30-student-goal-chart.png',animations='disabled')
+            export=page.get_by_role('link',name='Экспорт CSV',exact=True)
+            response=context.request.get(export.get_attribute('href'))
+            assert response.ok and 'text/csv' in response.headers['content-type']
+
             page.goto(root+'teacher/groups/25')
             assert not page.locator('[data-goal]').count()
             page.screenshot(path=out/'pr30-group-average.png',animations='disabled')

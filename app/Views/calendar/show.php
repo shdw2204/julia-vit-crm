@@ -24,7 +24,7 @@ $type = $entry['type'] === 'lesson'
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
-<div class="calendar-event-preview" data-drawer-preview="<?= esc($recipient.($entry['title']!==$recipient?' · '.$entry['title']:''), 'attr') ?>">
+<div class="calendar-event-preview" data-event-date="<?= esc($displayStart->format('Y-m-d'),'attr') ?>" data-drawer-preview="<?= esc($recipient.($entry['title']!==$recipient?' · '.$entry['title']:''), 'attr') ?>">
 <div class="panel calendar-panel">
     <div class="calendar-toolbar">
         <div>

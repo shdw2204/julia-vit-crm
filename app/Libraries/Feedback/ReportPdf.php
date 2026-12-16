@@ -38,7 +38,18 @@ final class ReportPdf
         $cid=$this->object("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /DejaVuSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor $descriptor 0 R /DW 600 /W [$widths] /CIDToGIDMap $map 0 R >>");
         $unicode=$this->object($this->stream("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend"));
         $fontId=$this->object("<< /Type /Font /Subtype /Type0 /BaseFont /DejaVuSans /Encoding /Identity-H /DescendantFonts [$cid 0 R] /ToUnicode $unicode 0 R >>");
-        foreach ($blocks as $block) {
+        foreach ($blocks as $index=>$block) {
+            // Keep a compact metric summary and its explanatory note on the same page.
+            if ($block['type']==='heading' && ($blocks[$index+1]['type']??null)==='metrics') {
+                $height=40;
+                foreach ($blocks[$index+1]['items'] as $label=>$value) {
+                    $height+=16+15*count($this->wrap($label.': '.$value,11,self::BODY-20));
+                }
+                if (($blocks[$index+2]['type']??null)==='paragraph') {
+                    $height+=17*count($this->wrap($blocks[$index+2]['text'],11,self::BODY))+4;
+                }
+                if ($height<=self::HEIGHT-92) $this->space($height);
+            }
             switch ($block['type']) {
                 case 'title': $this->paragraph($block['text'],21,true);break;
                 case 'heading': $this->space(35);$this->y+=10;$this->paragraph($block['text'],15,true);break;
