@@ -15,7 +15,9 @@ use App\Libraries\Calendar\Schedule;
         <h2><?= esc($input['title']) ?></h2>
     <?php endif; ?>
     <p class="muted">
-        <?php if (($input['all_day'] ?? '') === '1'): ?>
+        <?php if (isset($input['plan_start'])): ?>
+            <?= esc(str_replace('T',' ',$input['plan_start'])) ?>
+        <?php elseif (($input['all_day'] ?? '') === '1'): ?>
             <?= esc(substr($input['starts_at'] ?? '', 0, 10)) ?> – <?= esc(substr($input['ends_at'] ?? '', 0, 10)) ?> · Весь день
         <?php else: ?>
             <?= esc(str_replace('T', ' ', $input['starts_at'] ?? '')) ?> – <?= esc(str_replace('T', ' ', $input['ends_at'] ?? '')) ?>

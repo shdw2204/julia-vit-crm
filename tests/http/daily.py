@@ -496,6 +496,37 @@ def daily(page, out, teacher_result_path, teacher):
     cell.locator('textarea').fill('Контрольный комментарий PR29')
     cell.locator('[type=submit]').click()
     cell.locator('summary',has_text='Контрольный комментарий PR29').wait_for()
+    # Change one group slot twice in the plan, then exercise the original calendar controls.
+    def inline_move(kind,value):
+        rows.locator(f'[data-slot={kind}]').click()
+        editor=page.locator('.plan-slot-editor:visible')
+        editor.locator(f'input[type={kind}]').fill(value)
+        editor.get_by_role('button',name='Перенести').click()
+        expected=rows.locator(f'[data-slot=date][data-local*="{value}"]')
+        expected.or_(panel).or_(editor.locator('[role=alert]:visible')).first.wait_for()
+        if panel.count():
+            panel.get_by_role('button',name='Сохранить вне рабочих часов').click()
+        expected.wait_for()
+        assert page.url==practice and rows.count()==1
+        assert 'Контрольный комментарий PR29' in rows.inner_text()
+        assert rows.locator('[name="lessons[]"]').input_value()==lesson_id
+        shot('pr32-group-'+kind)
+    from datetime import datetime as SlotTime
+    def interval():
+        return [SlotTime.fromisoformat(page.locator(f'form[action$="/move"] [name={key}]').input_value())
+                for key in ('starts_at','ends_at')]
+    page.goto(lesson_url)
+    start,end=interval()
+    page.goto(practice)
+    page.locator('[data-lesson-search]').fill('Контрольный комментарий PR29')
+    page.locator('[data-lesson-sort]').evaluate("e => {e.value='date';e.dispatchEvent(new Event('change',{bubbles:true}))}")
+    inline_move('time','10:15')
+    assert page.locator('[data-lesson-search]').input_value()=='Контрольный комментарий PR29'
+    assert page.locator('[data-lesson-sort]').input_value()=='date'
+    inline_move('date','2036-03-11')
+    page.goto(lesson_url)
+    moved_start,moved_end=interval()
+    assert moved_start==SlotTime(2036,3,11,10,15) and moved_end-moved_start==end-start
     for hour in [11,12]:
         page.goto(lesson_url)
         page.get_by_role('button',name='Перенести событие',exact=True).click()

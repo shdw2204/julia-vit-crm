@@ -200,9 +200,9 @@ SQL, [$entry['id'], $participant])->getRowArray();
         if (($input['net'] ?? '') !== (string)$net || ($input['gross'] ?? '') !== (string)$price) {
             throw new DomainException('Цена или остаток изменились. Обновите карточку и проверьте сумму.');
         }
-        $matches = array_values(array_filter($reader->tariffs(currentOnly:true),
-            static fn($t) => (int)$t['lesson_count'] === $count && (int)$t['price_cents'] === $price));
-        $tariff = count($matches) === 1 ? (string)$matches[0]['id'] : '';
+        $matches = array_values(array_filter($terms['rates'],
+            static fn($rate) => $rate[1] === $count && $rate[2] === $price));
+        $tariff = count($matches) === 1 ? (string)$matches[0][0] : '';
         if (($input['matched'] ?? '') !== $tariff) {
             throw new DomainException('Тариф изменился. Обновите карточку.');
         }

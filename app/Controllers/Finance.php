@@ -150,7 +150,7 @@ class Finance extends BaseController
             $back = 'overview';
         }
         try {
-            if ($action === 'draft') {
+            if (in_array($action, ['draft','receive'], true)) {
                 if (!isset($input['preparation_id']) && trim($input['student_id'] ?? '') === '') {
                     throw new DomainException('Выберите ученика для регистрации платежа.');
                 }

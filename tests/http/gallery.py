@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 from urllib.request import HTTPCookieProcessor
 from urllib.parse import quote
@@ -13,6 +14,7 @@ from homework import browser as anonymous, login, post, request, root
 assert re.fullmatch(r'http://127\.0\.0\.1:\d+/', root)
 out = Path(sys.argv[1])
 out.mkdir(exist_ok=True)
+subprocess.run(["php", "tests/database/report_layout.php", str(out/"pr32-long.pdf")],check=True)
 teacher = login('teacher@example.test', True)
 student = login('student@example.test')
 learner = anonymous()
@@ -940,6 +942,16 @@ with sync_playwright() as pw:
                         page.screenshot(path=out/f'pr32-{kind}-{width}.png')
                         page.keyboard.press('Escape')
                         page.evaluate("document.querySelector('.plan-slot-editor:popover-open')?.hidePopover()")
+                slot_id=slot.locator('[name="lessons[]"]').input_value()
+                slot.locator('[data-slot=status]').click()
+                page.locator('.plan-slot-editor:visible').get_by_text('Отменено').click()
+                cancel=page.locator('dialog.workspace-editor[open]')
+                cancel.locator('[name=reason]').fill('Проверка отмены из учебного плана')
+                cancel.get_by_role('button',name='Отменить событие',exact=True).click()
+                page.locator(f'[data-status=cancelled] input[name="lessons[]"][value="{slot_id}"]').wait_for(state='attached')
+                assert page.url==root+teacher_plan
+                assert page.locator(f'input[name="lessons[]"][value="{slot_id}"]').count()==1
+                print('OK: PR32 inline date, time and status editors, cancellation on original ID')
                 teacher_context = context
             except Exception:
                 print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)

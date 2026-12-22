@@ -21,9 +21,9 @@ require __DIR__ . '/form_helpers.php';
                 <?php if (!$receiptOptions): ?><p>Для добавления платежа укажите стоимость в подготовке.</p><?php endif; ?>
                 <label>Количество занятий<input name="quantity" type="number" min="1" max="10000" required></label>
                 <output class="span-2" aria-live="polite"></output>
-                <label hidden>Срок действия пакета, дней<input disabled type="number" min="1" max="36500" name="validity_days"></label>
+                <label hidden data-receipt-term>Срок действия пакета, дней<input disabled type="number" min="1" max="36500" name="validity_days"></label>
                 <label class="span-2">Комментарий<textarea name="comment" maxlength="500"></textarea></label>
             </div>
-            <button type="submit" class="button primary" data-receive>Подтвердить получение и зачислить занятия</button>
+            <button type="submit" class="button primary" data-receive>Подтвердить получение</button>
             <button type="submit" formnovalidate formaction="<?= site_url('teacher/finance/action/draft') ?>" class="button secondary">Создать черновик</button></form>
     </div>

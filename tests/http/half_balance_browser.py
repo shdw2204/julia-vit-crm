@@ -120,13 +120,21 @@ def half_balance(page, out):
             days.fill('90')
         panel.locator('[name=comment]').fill('PR32 · Зачёт остатка')
         shot('pr32-receipt-'+str(width))
-    panel.locator('[name=net]').evaluate("e => e.value='1'")
+    panel.locator('form').evaluate("f => f.addEventListener('formdata', e => e.formData.set('net','1'), {once:true})")
     panel.locator('[data-receive]').click()
     panel.get_by_text('Цена или остаток изменились',exact=False).wait_for()
     assert qty.input_value()=='2' and panel.locator('[name=comment]').input_value()=='PR32 · Зачёт остатка'
     qty.fill('2')
-    submit('Подтвердить получение и зачислить занятия')
+    qty.dispatch_event('input')
+    payload=panel.locator('form').evaluate('f=>Object.fromEntries(new FormData(f))')
+    submit('Подтвердить получение')
     assert page.url==card
+    assert '15 000,00 ₽' in page.locator('.card-finance-grid').first.inner_text()
+    payload['crm_csrf']=page.locator('meta[name=crm-csrf]').get_attribute('content')
+    payment=page.locator('.workspace-feedback a[href*="/teacher/finance/payment/"]').get_attribute('href')
+    replay=page.context.request.post(root+'teacher/finance/action/receive',form=payload)
+    assert replay.ok and replay.url==payment
+    page.reload()
     metrics=page.locator('.card-finance-grid').first
     assert '15 000,00 ₽' in metrics.inner_text(),metrics.inner_text()
     assert metrics.get_by_text('10',exact=True).count()==1
@@ -134,4 +142,13 @@ def half_balance(page, out):
     shot('pr32-funded')
     page.goto(root+'teacher/finance/payments')
     assert '2 250,00 ₽' in page.locator('#workspace').inner_text()
+    page.get_by_role('button',name='Добавить оплату',exact=True).click()
+    panel.locator('[name=preparation_id]').select_option(prep)
+    panel.locator('[name=quantity]').fill('1')
+    assert panel.locator('[name=net]').input_value()=='150000'
+    if days.is_enabled():
+        days.fill('90')
+    submit('Подтвердить получение')
+    page.goto(card)
+    assert '16 500,00 ₽' in metrics.inner_text() and metrics.get_by_text('11',exact=True).count()==1
     print('OK: PR32 student receipt, rollback, retained funds, package and history')

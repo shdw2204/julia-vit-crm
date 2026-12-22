@@ -370,7 +370,10 @@
         discard.addEventListener('click', () => {
             confirmation.close();
             // Dedicated routes discard edits by navigating back to the section.
-            if (!back && !remote && dirty()) restore();
+            if (!back && !remote && dirty()) {
+                restore();
+                content.querySelector('[data-receipt-rates]')?.dispatchEvent(new Event('change'));
+            }
             leave();
         });
 
@@ -425,6 +428,16 @@
             const state = rememberPage();
             const key = editorKey(trigger);
             let destination = origin;
+            const receipt = content.querySelector('[data-receipt-rates]');
+            if (receipt && /\/teacher\/students\/\d+$/.test(location.pathname)) {
+                const current = new URL(origin);
+                const prep = receipt.closest('form').elements.preparation_id.value;
+                if (prep !== workspace.querySelector('select[name=overview]')?.value) {
+                    current.searchParams.set('overview', prep);
+                    destination = current.href;
+                    state.filters = [];
+                }
+            }
             if (content.hasAttribute('data-open-report')) {
                 const reportId = new URL(resultUrl).searchParams.get('report');
                 const current = new URL(origin);
@@ -594,7 +607,8 @@
         const fields = form.elements;
         const rates = JSON.parse(grid.dataset.receiptRates);
         const money = cents => (cents / 100).toLocaleString('ru-RU', {minimumFractionDigits:2}) + ' ₽';
-        function preview() {
+        function preview(event) {
+            if (event && event.target !== grid && !['quantity','preparation_id'].includes(event.target.name)) return;
             const option = fields.preparation_id.selectedOptions[0]?.dataset || {};
             const quantity = fields.quantity.valueAsNumber;
             const gross = quantity === Number(option.count) && option.package !== ''
@@ -687,7 +701,7 @@
             form.dataset.planInline = '';
             form.action = anchor.href + '/move';
             form.method = 'post';
-            const token = workspace.querySelector('#plan-lesson-remove input[type=hidden]');
+            const token = document.getElementById('plan-lesson-remove').elements.namedItem(document.querySelector('meta[name=crm-csrf]').dataset.field);
             form.append(token.cloneNode(true));
             const picker = document.createElement('input');
             picker.type = kind;

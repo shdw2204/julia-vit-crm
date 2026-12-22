@@ -50,6 +50,9 @@ final class ReportPdf
                 }
                 if ($height<=self::HEIGHT-92) $this->space($height);
             }
+            if ($block['type']==='heading' && ($blocks[$index+1]['type']??null)==='chart') {
+                $this->space(310);
+            }
             switch ($block['type']) {
                 case 'title': $this->paragraph($block['text'],18,true);break;
                 case 'heading': $this->space(82);$this->y+=10;$this->paragraph($block['text'],15,true);break;
@@ -155,7 +158,7 @@ final class ReportPdf
     }
     private function table(array $headers,array $rows): void
     {
-        $columns=[105,105,145,152];
+        $columns=[112,117,127,151];
         $header=static fn($headers)=>array_map(fn($h)=>[$h],$headers);
         $this->space(58);
         $this->tableRow($header($headers),$columns,true);

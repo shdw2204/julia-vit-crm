@@ -117,3 +117,6 @@ label>.object-picker-trigger {width:100%;}
     .report-document table {display:block;overflow-x:auto;}
     .report-document :is(td,th) {min-width:110px;font-size:14px;}
 }
+
+[data-receipt-term][hidden] {display:none!important;}
+[data-receipt-rates] output {display:block;line-height:1.55;font-weight:600;overflow-wrap:anywhere;}

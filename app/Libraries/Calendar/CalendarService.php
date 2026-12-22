@@ -346,7 +346,9 @@ final class CalendarService
                     throw new DomainException('Занятие уже перенесено. Обновите план.');
                 }
                 $start = Schedule::localDateTime($input['plan_start'], $this->zone);
-                $end = $start->add(new \DateInterval('PT90M'));
+                $duration = Schedule::fromUtc($entry['ends_at'], $this->zone)->getTimestamp()
+                    - Schedule::fromUtc($entry['starts_at'], $this->zone)->getTimestamp();
+                $end = $start->setTimestamp($start->getTimestamp() + $duration);
             } else {
                 [$start, $end] = $this->interval($input, (bool) $entry['all_day'], $inputZone);
             }
