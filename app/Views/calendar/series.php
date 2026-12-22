@@ -12,7 +12,7 @@ use App\Libraries\Calendar\Schedule;
     <p>Серия №<?= (int) ($latest['root_series_id'] ?? $latest['id']) ?> · <?= esc($latest['timezone']) ?>
         <?= $latest['stopped_at'] !== null ? ' · Завершена' : '' ?>
     </p>
-    <?php if ($latest['stopped_at'] === null): ?>
+    <?php if ($latest['stopped_at'] === null && !isset($latest['personal_options'])): ?>
         <a data-drawer-link class="button secondary" href="<?= site_url('teacher/calendar/series/' . (int) $latest['id'] . '/edit') ?>">Редактировать все незавершённые</a>
     <?php endif; ?>
 </div>
@@ -25,8 +25,8 @@ use App\Libraries\Calendar\Schedule;
             <?php endforeach; ?>
         </ul>
     </details>
-    <h2>Ближайшие занятия</h2>
-    <?php if ($entries === []): ?><p class="muted">В текущем горизонте серии нет занятий.</p><?php endif; ?>
+    <h2><?= isset($latest['personal_options'])?'Личные дела':'Ближайшие занятия' ?></h2>
+    <?php if ($entries === []): ?><p class="muted">В текущем горизонте серии нет событий.</p><?php endif; ?>
     <?php foreach ($entries as $entry): ?>
         <div class="calendar-toolbar calendar-row">
             <div>
@@ -44,4 +44,3 @@ use App\Libraries\Calendar\Schedule;
     <?= view('layouts/list_page', ['pager' => $pager, 'path' => 'teacher/calendar/series/' . (int) $series['id']]) ?>
 </section>
 <?= $this->endSection() ?>
-

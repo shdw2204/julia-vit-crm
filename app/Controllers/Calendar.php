@@ -68,7 +68,12 @@ class Calendar extends BaseController
             ->join('preparations p', 'p.id = e.preparation_id', 'left')
             ->join('students s', 's.id = p.student_id', 'left')
             ->where(Ownership::lesson('e', $this->teacher()), null, false)
-            ->where('e.starts_at <', Schedule::utc($to))->where('e.ends_at >', Schedule::utc($from));
+            ->groupStart()->groupStart()->where('e.starts_at <', Schedule::utc($to))->where('e.ends_at >', Schedule::utc($from))->groupEnd()
+            ->orGroupStart()->where(['e.type'=>'personal','e.all_day'=>1])
+            ->where('e.starts_at <',Schedule::utc($to->modify('+2 days')))->where('e.ends_at >',Schedule::utc($from->modify('-2 days')))
+            ->groupEnd()->groupEnd();
+        $hidePersonal=$this->request->getGet('hide_personal')==='1';
+        if ($hidePersonal) $query->where('e.type !=','personal');
         $groupId = filter_var($this->request->getGet('group'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         $studentId = filter_var($this->request->getGet('student'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         $target = $this->request->getGet('target');
@@ -127,7 +132,7 @@ class Calendar extends BaseController
         if ($status !== '') {
             $query->where('e.status', $status);
         } else {
-            $query->where('e.status !=', 'superseded');
+            $query->where('e.status !=', 'superseded')->where("NOT (e.type='personal' AND e.status='cancelled')",null,false);
         }
         $entries = $query->orderBy('e.starts_at')->orderBy('e.id')->get()->getResultArray();
         foreach (array_chunk(array_column($entries,'id'),500) as $chunk) {
@@ -156,7 +161,7 @@ class Calendar extends BaseController
             ->where('active', 1)->get()->getResultArray();
 
         return $this->render('workspace', 'Календарь', compact(
-            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours', 'selectedTargets',
+            'from', 'to', 'selected', 'month', 'mode', 'status', 'entries', 'groupId', 'studentId', 'groups', 'students', 'hours', 'selectedTargets','hidePersonal',
         ) + ['referenceShell' => true]);
     }
 
@@ -218,7 +223,7 @@ class Calendar extends BaseController
                 return '?view=week&week='.$date;
             });
         }
-        $back = 'create' . (($input['type'] ?? '') === 'lesson' ? '' : '?type=block');
+        $back = isset($input['personal_editor']) ? 'create' : 'create' . (($input['type'] ?? '') === 'lesson' ? '' : '?type=block');
         return $this->change($back, 'Сохранено.', function (int $actor) use ($input): string {
             $id = $this->calendar->withScheduleWrite(function () use ($input,$actor) {
                 $id = $this->calendar->create($input,$actor);
@@ -270,6 +275,11 @@ class Calendar extends BaseController
         $series = $entry['series_id'] === null ? null
             : $this->db->table('calendar_series')->where('id', $entry['series_id'])->get()->getRowArray();
 
+        $latestId=null;
+        if ($entry['type']==='personal' && $series) {
+            $versions=$this->calendar->seriesVersions($series);
+            $latestId=end($versions)['id'];
+        }
         $context = [];
         if ($entry['type'] === 'lesson') {
             $ids = array_unique(array_merge(array_keys($cards),array_column($participants,'preparation_id')));
@@ -293,7 +303,7 @@ class Calendar extends BaseController
             }
         }
         $recipient = $group['name'] ?? ($cards ? reset($cards)['full_name'] : ($participants[0]['full_name'] ?? $entry['title']));
-        return $this->render('show', $entry['title'], compact('context','recipient','balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $entry['type'] === 'lesson' ? $this->editorTimes() : []]);
+        return $this->render('show', $entry['title'], compact('latestId','context','recipient','balances','cards','entry', 'open', 'canConfirm', 'participants', 'group', 'series', 'pager') + ['prefill' => $this->editorTimes()]);
     }
 
     public function settings(): string
@@ -352,6 +362,7 @@ class Calendar extends BaseController
             }
         }
         $series = $this->findSeries($entry === null ? $id : (int) $entry['series_id']);
+        if (isset($series['personal_options'])) throw PageNotFoundException::forPageNotFound();
         $versions = $this->calendar->seriesVersions($series);
         $latest = end($versions);
         if ($latest['stopped_at'] !== null) {
@@ -429,6 +440,13 @@ class Calendar extends BaseController
 
     public function move(int $id)
     {
+        $input=$this->input();
+        if (isset($input['personal_editor'])) {
+            return $this->change((string)$id,'Сохранено.',function (int $actor) use ($id,$input) {
+                $this->calendar->editPersonal($id,$input,$actor);
+                return (string)$id;
+            });
+        }
         return $this->change((string) $id, 'Событие перенесено.',
             fn (int $actor) => $this->calendar->reschedule($id, $this->input(), $actor));
     }
@@ -555,7 +573,17 @@ class Calendar extends BaseController
 
     private function input(): array
     {
-        return array_filter($this->request->getPost(), 'is_string');
+        $input=array_filter($this->request->getPost(), 'is_string');
+        if (isset($input['personal_editor'])) {
+            $input['type']='personal';
+            $input['title']=$input['personal_title'] ?? '';
+            $input['frequency']=$input['personal_repeat'] ?? 'once';
+            $input['personal_mode']=isset($input['blocking'])?'blocking':'informational';
+            foreach (['starts_at','ends_at'] as $key) {
+                $input[$key]=($input[$key.'_date'] ?? '').'T'.($input[$key.'_time'] ?? '');
+            }
+        }
+        return $input;
     }
 
     private function render(string $view, string $pageTitle, array $data = []): string
@@ -583,12 +611,9 @@ class Calendar extends BaseController
             $message = 'Не удалось сохранить изменение календаря.';
         }
         $redirect = redirect()->to(site_url('teacher/calendar/' . $back))->with('error', $message);
-        if ($preserveNestedInput || count($this->input()) === count($this->request->getPost())) {
+        if ($preserveNestedInput || $this->request->getPost('personal_editor') || count($this->input()) === count($this->request->getPost())) {
             $redirect->withInput();
         }
         return $redirect;
     }
 }
-
-
-

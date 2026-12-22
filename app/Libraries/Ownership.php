@@ -43,7 +43,8 @@ final class Ownership
                     OR NOT (own_version.preparation_id <=> $alias.preparation_id)
                     OR NOT (own_version.group_id <=> $alias.group_id)
                     OR EXISTS (SELECT 1 FROM calendar_series own_nested WHERE own_nested.root_series_id=own_version.id)))
-            AND ((EXISTS (SELECT 1 FROM preparations own_sp WHERE own_sp.id=$alias.preparation_id AND $prep))
+            AND (($alias.personal_options IS NOT NULL AND $alias.preparation_id IS NULL AND $alias.group_id IS NULL)
+                OR (EXISTS (SELECT 1 FROM preparations own_sp WHERE own_sp.id=$alias.preparation_id AND $prep))
                 OR (EXISTS (SELECT 1 FROM student_groups own_sg WHERE own_sg.id=$alias.group_id AND $group)))";
     }
 

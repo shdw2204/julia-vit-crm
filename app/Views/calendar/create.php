@@ -20,7 +20,14 @@ $weeklyData = static fn(string $key): string =>
 <?= $this->section('content') ?>
 <?= $this->include('calendar/header') ?>
 <div data-drawer-page="<?= esc($type === 'lesson' ? 'Новое занятие' : 'Новое событие', 'attr') ?>" data-back="<?= esc(site_url('teacher/calendar'), 'attr') ?>">
-<form class="panel student-form calendar-form" <?= $type === 'lesson' ? 'data-calendar-lesson' : '' ?>
+<?php $personalRetry=old('personal_editor','',false)==='1'; ?>
+<?php if ($type==='lesson'): ?>
+<div class="personal-choices" role="group" aria-label="Тип события">
+    <label><input type="radio" name="event_kind" data-event-kind value="lesson" <?= !$personalRetry?'checked':'' ?>> Занятие</label>
+    <label><input type="radio" name="event_kind" data-event-kind value="personal" <?= $personalRetry?'checked':'' ?>> Личное дело</label>
+</div>
+<?php endif; ?>
+<form class="panel student-form calendar-form" <?= $personalRetry?'hidden':'' ?> <?= $type === 'lesson' ? 'data-calendar-lesson' : '' ?>
     data-zone="<?= esc($zone->getName(),'attr') ?>" data-from="<?= esc($fromDefault,'attr') ?>" method="post" action="<?= site_url('teacher/calendar/create') ?>">
     <?= csrf_field() ?>
     <?php if ($type === 'lesson'): ?>
@@ -101,5 +108,8 @@ $weeklyData = static fn(string $key): string =>
     <?php endif; ?>
     <div class="form-actions"><button class="button primary" type="submit">Сохранить</button></div>
 </form>
+<?php if ($type==='lesson'): ?>
+<?= view('calendar/personal',compact('zone','now','prefill')+['event'=>null,'series'=>null]) ?>
+<?php endif; ?>
 </div>
 <?= $this->endSection() ?>

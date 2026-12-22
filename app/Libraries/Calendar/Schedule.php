@@ -120,7 +120,15 @@ final class Schedule
         $zone = new DateTimeZone($series['timezone']);
         $today = $now->setTimezone($zone)->setTime(0, 0);
         $first = self::date(substr($series['anchor_local'], 0, 10), $zone);
-        $lastDate = $today->modify('+' . self::HORIZON_DAYS . ' days');
+        // A series explicitly scheduled beyond today's horizon must be visible at its anchor.
+        $origin = isset($series['personal_options']) ? max($today,$first) : $today;
+        $lastDate = $origin->modify('+' . self::HORIZON_DAYS . ' days');
+        $personal = json_decode($series['personal_options'] ?? 'null', true);
+        if ($series['frequency'] === 'weekdays' && isset($personal['weekday_count'])) {
+            // Bound work by the same number of slots as a daily series (today + 90),
+            // not by elapsed days. Sparse counted series can span many more weeks.
+            $lastDate = PersonalRule::weekdayEnd($origin, $personal['days'], self::HORIZON_DAYS + 1);
+        }
         if ($series['until_date'] !== null) {
             $lastDate = min($lastDate, self::date($series['until_date'], $zone));
         }
@@ -133,6 +141,8 @@ final class Schedule
         $firstOffset = intdiv($offset + $step - 1, $step) * $step;
 
         for ($day = $first->modify("+{$firstOffset} days"); $day <= $lastDate; $day = $day->modify("+{$step} days")) {
+            if ($series['frequency'] === 'weekdays' && !in_array((int)$day->format('N'), $personal['days'], true)) continue;
+            if ($series['frequency'] === 'monthly' && (int)$day->format('j') !== min((int)$first->format('j'), (int)$day->format('t'))) continue;
             $slot = $day->format('Y-m-d') . substr($series['anchor_local'], 10);
             $conflict = null;
             try {
@@ -141,12 +151,15 @@ final class Schedule
                 $start = new DateTimeImmutable($slot, $zone);
                 $conflict = $e->getMessage();
             }
-            if ($start < $now) {
+            if ($start < $now && empty($personal['all_day'])) {
                 continue;
             }
 
             // Preserve elapsed minutes even when UTC offsets change during a lesson.
             $end = $start->setTimestamp($start->getTimestamp() + 60 * (int) $series['duration_minutes']);
+            if (!empty($personal['all_day'])) {
+                $end = $day->modify('+'.$personal['span'].' days')->setTime(0,0);
+            }
             yield $slot => [self::utc($start), self::utc($end), $conflict];
         }
     }

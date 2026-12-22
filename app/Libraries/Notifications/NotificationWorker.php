@@ -169,6 +169,15 @@ final class NotificationWorker
             return false;
         }
         $db = $this->store->db;
+        if ($row['object_type']==='personal') {
+            $event=$db->table('calendar_entries')->where(['id'=>$row['object_id'],'teacher_id'=>$row['user_id'],
+                'type'=>'personal','status'=>'scheduled','starts_at'=>$row['reminder_start']])->get()->getRowArray();
+            $options=json_decode($event['personal_options'] ?? 'null',true);
+            foreach ($options['alerts'] ?? [] as $offset) {
+                if ($row['event_key']===hash('sha256',"personal:{$event['id']}:{$event['starts_at']}:$offset")) return true;
+            }
+            return false;
+        }
         if ($row['object_type'] === 'homework_work') {
             return $db->query(<<<'SQL'
 SELECT r.id FROM homework_recipients r JOIN homework_assignments a ON a.id=r.assignment_id

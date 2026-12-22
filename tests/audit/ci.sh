@@ -117,6 +117,8 @@ echo "PHP lint passed for $(wc -l < "$scratch/lint") files." >> "$raw"
 export DB_HOST=127.0.0.1 DB_PORT="$db_port" DB_USER="$prefix" DB_PASS="$CRM_CI_TEST_PASSWORD"
 
 # Exercise 034 with a previously populated plan, before any application code uses row_id.
+personal_migration=app/Database/Migrations/2026-01-01-000042_PersonalCalendar.php
+mv "$personal_migration" "$scratch/042.php"
 env_for planupgrade
 undated=app/Database/Migrations/2026-01-01-000034_AllowUnscheduledPlanLessons.php
 mv "$undated" "$scratch/034.php"
@@ -170,6 +172,19 @@ migrate
 echo 'OK: 037 preserves existing homework and 038 leaves legacy half-charge and package records untouched.' >> "$raw"
 
 
+sql "INSERT INTO calendar_entries(type,title,starts_at,ends_at,status) VALUES('personal','Legacy 041','2010-01-01','2010-01-02','scheduled');
+INSERT INTO calendar_series(title,anchor_local,timezone,duration_minutes,frequency,repeat_every,preparation_id)
+SELECT 'Legacy','2010-01-01','UTC',90,'weekly',1,id FROM preparations LIMIT 1;" "$db_name"
+
+calendar_snapshot="SELECT id,title,starts_at,ends_at,status,series_id,teacher_id FROM calendar_entries ORDER BY id;
+SELECT id,title,anchor_local,duration_minutes,frequency,teacher_id FROM calendar_series ORDER BY id;
+CHECKSUM TABLE calendar_history,calendar_participants,finance_ledger,learning_plan_lessons;"
+before42=$(sql "$calendar_snapshot" -BN "$db_name")
+mv "$scratch/042.php" "$personal_migration"
+migrate
+[[ "$(sql "$calendar_snapshot" -BN "$db_name")" == "$before42" ]]
+sql "DELETE FROM calendar_entries WHERE title='Legacy 041';" "$db_name"
+echo 'OK: migration 042 preserves legacy calendar data.' >> "$raw"
 env_for bootstrap
 migrate
 CRM_TEACHER_EMAIL='first-bootstrap@example.test' CRM_TEACHER_PASSWORD="$CRM_CI_TEST_PASSWORD" \
@@ -370,6 +385,7 @@ mv "$feedback_migration" "$scratch/022.php"
 learning_migration=app/Database/Migrations/2026-01-01-000023_CreateLearningPlans.php
 mv "$learning_migration" "$scratch/023.php"
 ownership_migration=app/Database/Migrations/2026-01-01-000024_AddDataOwnership.php
+mv "$personal_migration" "$scratch/042.php"
 mv "$ownership_migration" "$scratch/024.php"
 paged_migration=app/Database/Migrations/2026-01-01-000028_IndexPagedLists.php
 mv "$paged_migration" "$scratch/028.php"
@@ -398,6 +414,7 @@ echo 'OK: migration 021 preserves reviewed homework from schema 020 without inve
 mv "$scratch/037.php" "$links_migration"
 mv "$scratch/031.php" "$link_migration"
 mv "$scratch/024.php" "$ownership_migration"
+mv "$scratch/042.php" "$personal_migration"
 migrate
 
 sql "INSERT INTO homework_assignments (teacher_id,title,description,instructions,preparation_ids,group_ids,status,due_at,created_at,updated_at)
@@ -587,6 +604,7 @@ audit_migrations=(app/Database/Migrations/2026-01-01-000029_*.php app/Database/M
 for path in "${audit_migrations[@]}"; do mv "$path" "$scratch/"; done
 final_migrations=(app/Database/Migrations/2026-01-01-00002{6,7,8}_*.php)
 for path in "${final_migrations[@]}"; do mv "$path" "$scratch/"; done
+mv "$personal_migration" "$scratch/042.php"
 mv "$ownership_migration" "$scratch/024.php"
 migrate
 mysql_admin "$db_name" < tests/http/fixture.sql.example >> "$raw" 2>&1
@@ -635,6 +653,7 @@ before_ownership=$(sql "$ownership_history" -BN "$db_name")
 calendar_times="SELECT id,type,starts_at,ends_at,confirmed_at,confirmed_by FROM calendar_entries ORDER BY id"
 before_times=$(sql "$calendar_times" -BN "$db_name")
 mv "$scratch/024.php" "$ownership_migration"
+mv "$scratch/042.php" "$personal_migration"
 migrate
 [[ "$(sql "$ownership_history" -BN "$db_name")" == "$before_ownership" ]]
 [[ "$(sql "$calendar_times" -BN "$db_name")" == "$before_times" ]]
@@ -776,4 +795,3 @@ EOF
     echo 'OK: restored the exact payment history for the same schema that recovered a callback during backup.' >> "$raw"
 
 fi
-

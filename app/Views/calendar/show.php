@@ -34,6 +34,16 @@ $type = $entry['type'] === 'lesson'
         </div>
         <span class="status-pill lesson-status-<?= esc($entry['status'],'attr') ?>"><?= esc(CalendarService::STATUSES[$entry['status']]) ?></span>
     </div>
+    <?php if ($entry['type']==='personal'): ?>
+        <?php if ($entry['conflict_note']): ?><p class="notice error"><?= esc($entry['conflict_note']) ?></p><?php endif; ?>
+        <?php if ($open): ?>
+            <?= view('calendar/personal',compact('zone','now','prefill','series','latestId')+['event'=>$entry]) ?>
+        <?php else: ?>
+            <p><?= esc(json_decode($entry['personal_options'] ?? '{}',true)['comment'] ?? '') ?></p>
+        <?php endif; ?>
+        <a href="<?= site_url('teacher/calendar/history') ?>?entity=entry&amp;id=<?= (int)$entry['id'] ?>">История события</a>
+</div>
+    <?php else: ?>
     <?php if ($series !== null): ?>
         <p><a href="<?= site_url('teacher/calendar/series/' . (int) $series['id']) ?>">Повторяющаяся серия</a> · исходный слот <?= esc(substr($entry['occurrence_local'], 0, 16)) ?> <?= esc($series['timezone']) ?></p>
     <?php endif; ?>
@@ -156,8 +166,6 @@ $type = $entry['type'] === 'lesson'
         <?= view('layouts/list_page', ['pager' => $pager, 'path' => $path]) ?>
     </section>
 <?php endif; ?>
+<?php endif; ?>
 </div>
 <?= $this->endSection() ?>
-
-
-

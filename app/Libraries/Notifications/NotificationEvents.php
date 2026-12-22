@@ -108,7 +108,7 @@ final class NotificationEvents
         $count = 0;
         foreach ([86400 => '24 часа', 10800 => '3 часа', 3600 => '1 час', 900 => '15 минут'] as $offset => $label) {
             $rows = $this->store->db->table('calendar_entries')
-                ->where(['type' => 'lesson', 'status' => 'scheduled'])
+                ->whereIn('type',['lesson','personal'])->where('status','scheduled')
                 ->where('starts_at >', NotificationStore::utc($now + $offset - 600))
                 ->where('starts_at <=', NotificationStore::utc($now + $offset))
                 ->orderBy('id')->get()->getResultArray();
@@ -117,6 +117,16 @@ final class NotificationEvents
                     $locked = $this->store->db->query('SELECT * FROM calendar_entries WHERE id=? FOR UPDATE', [$entry['id']])->getRowArray();
                     if ($locked === null || $locked['status'] !== 'scheduled' || $locked['starts_at'] !== $entry['starts_at']) {
                         return 0;
+                    }
+                    if ($locked['type']==='personal') {
+                        $opts=json_decode($locked['personal_options'] ?? 'null',true);
+                        if (!in_array($offset,$opts['alerts'] ?? [],true)) return 0;
+                        $start=strtotime($locked['starts_at'].' UTC');
+                        $this->store->publish([(int)$locked['teacher_id']],
+                            "personal:{$locked['id']}:{$locked['starts_at']}:$offset", 'lesson',
+                            'Напоминание о личном деле', "До начала около $label. Откройте календарь для просмотра.",
+                            'personal',(int)$locked['id'],false,$locked['starts_at'],NotificationStore::utc($start-$offset+600));
+                        return 1;
                     }
                     $owners = $this->lessonOwner($locked);
                     if ($owners === []) {
