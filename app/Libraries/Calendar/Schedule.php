@@ -120,7 +120,9 @@ final class Schedule
         $zone = new DateTimeZone($series['timezone']);
         $today = $now->setTimezone($zone)->setTime(0, 0);
         $first = self::date(substr($series['anchor_local'], 0, 10), $zone);
-        $lastDate = $today->modify('+' . self::HORIZON_DAYS . ' days');
+        // A series explicitly scheduled beyond today's horizon must be visible at its anchor.
+        $origin = isset($series['personal_options']) ? max($today,$first) : $today;
+        $lastDate = $origin->modify('+' . self::HORIZON_DAYS . ' days');
         if ($series['until_date'] !== null) {
             $lastDate = min($lastDate, self::date($series['until_date'], $zone));
         }

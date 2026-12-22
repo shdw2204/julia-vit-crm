@@ -50,6 +50,7 @@ def personal_calendar(page, out, student):
     save()
     drawer.wait_for(state='hidden')
     event=page.locator('[data-personal-event]').filter(has_text=name).first
+    page.screenshot(path=out/'personal-created.jpg')
     event.wait_for()
     assert page.evaluate('window.personalAlive') and page.url==url
     assert event.get_attribute('data-event-minutes')=='77'

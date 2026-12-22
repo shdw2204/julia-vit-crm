@@ -293,6 +293,8 @@ document.addEventListener('change', event => {
     const field = event.target;
     if (field.matches('[data-event-kind]')) {
         const panel = field.closest('[data-drawer-page]');
+        const heading = panel.closest('dialog')?.querySelector('.drawer-heading h2');
+        if (heading) heading.textContent = field.value === 'personal' ? 'Новое личное дело' : panel.dataset.drawerPage;
         panel.querySelector('[data-calendar-lesson]').hidden = field.value !== 'lesson';
         panel.querySelector('[data-personal]').hidden = field.value !== 'personal';
         return;
