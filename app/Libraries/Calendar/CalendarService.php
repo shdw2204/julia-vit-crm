@@ -46,7 +46,7 @@ final class CalendarService
         $inputZone = $allDay && $type !== 'personal' ? UserTimeZone::legacy() : $this->zone;
         [$start, $end] = $this->interval($input, $allDay, $inputZone);
         $frequency = $input['frequency'] ?? 'once';
-        if (! in_array($frequency, ['once', 'daily', 'weekly'], true) || ($type !== 'lesson' && $frequency !== 'once')) {
+        if ($type !== 'personal' && (! in_array($frequency, ['once', 'daily', 'weekly'], true) || ($type !== 'lesson' && $frequency !== 'once'))) {
             throw new DomainException('Выберите допустимый тип повторения.');
         }
         if ($type === 'lesson' && $start < $this->now) {
@@ -67,6 +67,12 @@ final class CalendarService
                 $entry = $this->lessonTarget($entry, $input['target'] ?? '');
             }
 
+            if ($type === 'personal') {
+                $entry['personal_options'] = PersonalRule::options($input,$start,$end);
+                if ($frequency !== 'once' && $start < $this->now && (!$allDay || $end <= $this->now)) {
+                    throw new DomainException('Начните серию с текущего или будущего события.');
+                }
+            }
             if ($type === 'vacation') {
                 return $this->createVacation($entry, $input['vacation_token'] ?? '', $actor);
             }
@@ -124,6 +130,9 @@ final class CalendarService
 
     private function seriesRule(array $entry, DateTimeImmutable $start, DateTimeImmutable $end, array $input, DateTimeZone $zone): array
     {
+        if (isset($entry['personal_options'])) {
+            return PersonalRule::series($entry,$input,$start,$end);
+        }
         $localStart = $start->setTimezone($zone);
         $frequency = $input['frequency'] ?? '';
         $step = filter_var($input['repeat_every'] ?? '', FILTER_VALIDATE_INT, [
@@ -187,9 +196,7 @@ final class CalendarService
         }
         $reason = $this->text($input, 'reason', 255, 'Укажите причину редактирования серии.');
         $title = $this->text($input, 'title', 150, 'Введите название до 150 символов.');
-        [$start, $end] = $this->interval($input, false);
-
-        return $this->write(function () use ($id, $input, $actor, $scope, $reason, $title, $start, $end, $fromSeries) {
+        return $this->write(function () use ($id, $input, $actor, $scope, $reason, $title, $fromSeries) {
             $entry = $fromSeries ? null : $this->entry($id, $actor);
             if ($entry !== null) {
                 $this->assertOpen($entry);
@@ -198,7 +205,14 @@ final class CalendarService
                 }
             }
             $original = $this->series($entry === null ? $id : (int) $entry['series_id'], $actor);
-            if ($start < $this->now || ! $this->targetAvailable($original)) {
+            $personal = isset($original['personal_options']);
+            if ($personal && ($fromSeries || empty($input['personal_editor']))) {
+                throw new DomainException('Откройте личное дело в календаре.');
+            }
+            $allDay = $personal && ($input['all_day'] ?? '')==='1';
+            $zone = new DateTimeZone($original['timezone']);
+            [$start,$end] = $this->interval($input,$allDay,$personal ? $zone : $this->zone);
+            if (!$personal && ($start < $this->now || ! $this->targetAvailable($original))) {
                 throw new DomainException('Выберите время в будущем для активной серии.');
             }
             $versions = $this->seriesVersions($original);
@@ -215,8 +229,23 @@ final class CalendarService
                 throw new DomainException('Новое правило должно начинаться в дату выбранного слота или позже.');
             }
 
+            if ($personal) {
+                if ($scope === 'unfinished') {
+                    // Apply the selected occurrence's date delta to the first future slot.
+                    $first = $this->db->table('calendar_entries')->whereIn('series_id',array_column($versions,'id'))
+                        ->whereIn('status',['scheduled','conflict'])->where('starts_at >=',Schedule::utc($this->now))
+                        ->orderBy('occurrence_local')->get(1)->getRowArray();
+                    if (!$first) throw new DomainException('В серии нет будущих событий.');
+                    $delta = Schedule::date(substr($entry['occurrence_local'],0,10),$zone)
+                        ->diff(Schedule::date(substr($first['occurrence_local'],0,10),$zone))->format('%r%a');
+                    $start=$start->modify("$delta days");
+                    $end=$end->modify("$delta days");
+                }
+                if ($start<$this->now && !($allDay && $end>$this->now)) throw new DomainException('Выберите будущее время.');
+                $original['personal_options']=PersonalRule::options($input,$start,$end);
+            }
             $rule = $this->seriesRule(array_replace($original, ['title' => $title]), $start, $end, $input, $zone);
-            $rule['allow_anchor_outside_hours'] = (int) $this->confirmOutsideHours([
+            $rule['allow_anchor_outside_hours'] = $personal ? 0 : (int) $this->confirmOutsideHours([
                 'teacher_id' => $actor, 'type' => 'lesson', 'starts_at' => Schedule::utc($start), 'ends_at' => Schedule::utc($end),
             ], $input);
             $rule['root_series_id'] = $original['root_series_id'] ?? $original['id'];
@@ -236,6 +265,7 @@ final class CalendarService
 
             $query = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))->where('teacher_id', $actor)
                 ->whereIn('status', ['scheduled', 'conflict']);
+            if ($personal) $query->where('starts_at >=',Schedule::utc($this->now));
             if ($cutoff !== null) {
                 $query->where('occurrence_local >=', $cutoff . ' 00:00:00');
             }
@@ -297,7 +327,8 @@ final class CalendarService
             ->get()->getResultArray();
         $existing = array_column($known, 'occurrence_local', 'occurrence_local');
         $count = 0;
-        $targetAvailable = $this->targetAvailable($series);
+        $options = json_decode($series['personal_options'] ?? 'null',true);
+        $targetAvailable = $options !== null || $this->targetAvailable($series);
         $previousDates = [];
         if ($series['root_series_id'] !== null) {
             $previous = $this->db->table('calendar_entries')->select('occurrence_local')
@@ -319,11 +350,21 @@ final class CalendarService
                 'title' => $series['title'], 'preparation_id' => $series['preparation_id'], 'group_id' => $series['group_id'],
                 'starts_at' => $start, 'ends_at' => $end, 'status' => 'scheduled',
             ];
+            if ($options !== null) {
+                $entry['type']='personal';
+                $entry['event_timezone']=$series['timezone'];
+                $entry['all_day']=(int)$options['all_day'];
+                $entry['informational']=(int)$options['informational'];
+                $entry['personal_options']=$series['personal_options'];
+            }
             $allowedAnchor = $series['allow_anchor_outside_hours'] && $slot === $series['anchor_local'];
             $conflict = $clockConflict ?? ($targetAvailable
                 ? ($this->overlapMessage($entry) ?? ($allowedAnchor ? null : $this->workingHoursWarning($entry)))
                 : 'Подготовка или группа недоступна для планирования.');
             if ($conflict !== null) {
+                if ($options !== null && $actor !== null && !$clockConflict) {
+                    throw new DomainException(substr($slot,0,16).' · '.$conflict);
+                }
                 $entry['status'] = 'conflict';
                 $entry['conflict_note'] = $conflict;
             }
@@ -341,6 +382,8 @@ final class CalendarService
             $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $inputZone = self::editZone($entry, $this->zone);
+            $personal = $entry['type']==='personal' && !empty($input['personal_editor']);
+            $allDay = $personal ? ($input['all_day'] ?? '')==='1' : (bool)$entry['all_day'];
             if ($entry['type'] === 'lesson' && isset($input['plan_start'])) {
                 if ($entry['starts_at'] !== ($input['original_start'] ?? '')) {
                     throw new DomainException('Занятие уже перенесено. Обновите план.');
@@ -350,7 +393,7 @@ final class CalendarService
                     - Schedule::fromUtc($entry['starts_at'], $this->zone)->getTimestamp();
                 $end = $start->setTimestamp($start->getTimestamp() + $duration);
             } else {
-                [$start, $end] = $this->interval($input, (bool) $entry['all_day'], $inputZone);
+                [$start, $end] = $this->interval($input, $allDay, $inputZone);
             }
             if ($entry['type'] === 'lesson' && ($start < $this->now || ! $this->targetAvailable($entry))) {
                 throw new DomainException('Выберите время в будущем для активной подготовки или группы.');
@@ -365,8 +408,23 @@ final class CalendarService
             if ($entry['type'] === 'personal' && isset($input['personal_mode'])) {
                 $update['informational'] = (int) ($input['personal_mode'] === 'informational');
             }
+            if ($personal) {
+                $update['personal_options']=PersonalRule::options($input,$start,$end);
+                $update['all_day']=(int)$allDay;
+                if ($entry['series_id']===null && ($input['frequency'] ?? 'once')!=='once') {
+                    $rule=$this->seriesRule(array_replace($entry,$update),$start,$end,$input,$inputZone);
+                    if ($start<$this->now || ($rule['frequency']==='weekdays' &&
+                        !in_array((int)$start->format('N'),json_decode($update['personal_options'],true)['days'],true))) {
+                        throw new DomainException('Выберите будущую дату первого повторения из отмеченных дней.');
+                    }
+                    $series=$this->insertSeries($rule,$actor);
+                    $update['series_id']=$series['id'];
+                    $update['occurrence_local']=$rule['anchor_local'];
+                }
+            }
             $outside = $this->assertAvailable(array_replace($entry, $update), $input, $id, $replacing);
             $this->updateEntry($entry, $update, 'rescheduled', $actor, $reason);
+            if (isset($series)) $this->extendSeries($series,$actor);
             if ($outside) {
                 $this->audit('entry', $id, 'outside_hours', $actor, $entry, $this->entry($id), $reason);
             }
@@ -380,6 +438,45 @@ final class CalendarService
             $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $this->cancelEntry($entry, $actor, $reason);
+        });
+    }
+
+    public function editPersonal(int $id,array $input,int $actor): void
+    {
+        $this->write(function () use ($id,$input,$actor) {
+            $entry=$this->entry($id,$actor);
+            $this->assertOpen($entry);
+            if ($entry['type']!=='personal') throw new DomainException('Личное дело не найдено.');
+            $scope=$input['scope'] ?? 'one';
+            $delete=($input['operation'] ?? '')==='delete';
+            $input['reason']=$delete?'Удаление личного дела':'Редактирование личного дела';
+            if ($scope==='one') {
+                if ($delete) $this->cancelEntry($entry,$actor,$input['reason']);
+                else $this->reschedule($id,$input,$actor);
+                return;
+            }
+            if (!$entry['series_id'] || !in_array($scope,['following','unfinished'],true)) {
+                throw new DomainException('Выберите область изменения.');
+            }
+            if (!$delete) {
+                $this->reviseSeries($id,$input,$actor);
+                return;
+            }
+            if ($scope==='unfinished') {
+                $this->stopSeries((int)$entry['series_id'],$input,$actor);
+                return;
+            }
+            $versions=$this->seriesVersions($this->series((int)$entry['series_id'],$actor));
+            $date=substr($entry['occurrence_local'],0,10);
+            foreach ($versions as $rule) {
+                if ($rule['stopped_at'] || ($rule['generate_before_date'] && $rule['generate_before_date']<=$date)) continue;
+                $patch=substr($rule['anchor_local'],0,10)>=$date ? ['stopped_at'=>$this->timestamp()] : ['generate_before_date'=>$date];
+                $this->changeSeries($rule,$patch,'stopped',$actor,$input['reason']);
+            }
+            $future=$this->db->table('calendar_entries')->whereIn('series_id',array_column($versions,'id'))
+                ->where('occurrence_local >=',$entry['occurrence_local'])->where('teacher_id',$actor)
+                ->whereIn('status',['scheduled','conflict'])->get()->getResultArray();
+            foreach ($future as $old) $this->cancelEntry($old,$actor,$input['reason']);
         });
     }
 

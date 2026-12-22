@@ -934,6 +934,8 @@ with sync_playwright() as pw:
                 from half_balance_browser import half_balance
                 half_balance(page,out)
                 switch_preparation(page,out)
+                from personal import personal_calendar
+                personal_calendar(page,out,student)
                 page.goto(root+teacher_plan)
                 slot=page.locator('[data-lesson-row]').filter(has_text='45 мин').first
                 for width in (390,768,1280,1920):
@@ -1055,6 +1057,3 @@ for ordinal, (who, route, state, pixels, caption) in enumerate(picks, start=1):
                         f'<figcaption>{escape(caption)} · {pixels} px</figcaption></figure>')
 (review / 'index.html').write_text('\n'.join(review_index) + '</main>')
 print(f'OK: curated Chromium review includes {len(picks)} screenshots', flush=True)
-
-
-

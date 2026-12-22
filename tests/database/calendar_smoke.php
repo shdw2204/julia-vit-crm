@@ -351,3 +351,5 @@ $ambiguous = array_replace($fall, ['anchor_local' => '2027-10-24 02:30:00']);
 $ambiguousSlots = iterator_to_array(Schedule::occurrences($ambiguous, new DateTimeImmutable('2027-10-20T08:00Z')));
 check($ambiguousSlots['2027-10-31 02:30:00'][2] !== null && count($ambiguousSlots) === 3,
     'the repeated autumn hour is flagged without duplicating a series slot');
+
+require __DIR__.'/personal_calendar.php';

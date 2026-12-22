@@ -127,12 +127,15 @@ final class Schedule
         if (($series['generate_before_date'] ?? null) !== null) {
             $lastDate = min($lastDate, self::date($series['generate_before_date'], $zone)->modify('-1 day'));
         }
+        $personal = json_decode($series['personal_options'] ?? 'null', true);
         $step = (int) $series['repeat_every'] * ($series['frequency'] === 'weekly' ? 7 : 1);
         $startDay = max($first, $today);
         $offset = (int) $first->diff($startDay)->days;
         $firstOffset = intdiv($offset + $step - 1, $step) * $step;
 
         for ($day = $first->modify("+{$firstOffset} days"); $day <= $lastDate; $day = $day->modify("+{$step} days")) {
+            if ($series['frequency'] === 'weekdays' && !in_array((int)$day->format('N'), $personal['days'], true)) continue;
+            if ($series['frequency'] === 'monthly' && (int)$day->format('j') !== min((int)$first->format('j'), (int)$day->format('t'))) continue;
             $slot = $day->format('Y-m-d') . substr($series['anchor_local'], 10);
             $conflict = null;
             try {
@@ -141,12 +144,15 @@ final class Schedule
                 $start = new DateTimeImmutable($slot, $zone);
                 $conflict = $e->getMessage();
             }
-            if ($start < $now) {
+            if ($start < $now && empty($personal['all_day'])) {
                 continue;
             }
 
             // Preserve elapsed minutes even when UTC offsets change during a lesson.
             $end = $start->setTimestamp($start->getTimestamp() + 60 * (int) $series['duration_minutes']);
+            if (!empty($personal['all_day'])) {
+                $end = $day->modify('+'.$personal['span'].' days')->setTime(0,0);
+            }
             yield $slot => [self::utc($start), self::utc($end), $conflict];
         }
     }

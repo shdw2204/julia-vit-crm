@@ -56,11 +56,15 @@ final class NotificationStore
     ): void {
         if (! isset(self::CATEGORIES[$category]) || ($critical && $category !== 'security')
             || mb_strlen($title) > 180 || mb_strlen($message) > 1000
-            || ($object !== null && ! in_array($object, ['lesson', 'finance', 'package', 'payment', 'accounts', 'sessions', 'homework_task', 'homework_work', 'progress_result', 'feedback_thread', 'learning_assignment'], true))) {
+            || ($object !== null && ! in_array($object, ['lesson', 'personal', 'finance', 'package', 'payment', 'accounts', 'sessions', 'homework_task', 'homework_work', 'progress_result', 'feedback_thread', 'learning_assignment'], true))) {
             throw new DomainException('Invalid notification.');
         }
 
-        if ($category === 'lesson' || $object === 'lesson') {
+        if ($object === 'personal') {
+            $owner=$this->db->query("SELECT e.teacher_id FROM calendar_entries e JOIN users u ON u.id=e.teacher_id
+                WHERE e.id=? AND e.type='personal' AND e.status='scheduled' AND u.role='teacher'",[$objectId])->getRowArray();
+            if (!$owner || $category!=='lesson' || $recipients!==[(int)$owner['teacher_id']]) return;
+        } elseif ($category === 'lesson' || $object === 'lesson') {
             $scope = self::lessonScope('l');
             if ($object !== 'lesson' || $objectId === null
                 || $this->db->query("SELECT 1 FROM calendar_entries l WHERE l.id=? AND ($scope)", [$objectId])->getRowArray() === null) {
@@ -191,7 +195,10 @@ final class NotificationStore
         $ledgerOwner = "(EXISTS (SELECT 1 FROM preparations own_p WHERE own_p.id=fin.preparation_id AND own_p.student_id=card.id)
             OR (fin.preparation_id IS NULL AND EXISTS (SELECT 1 FROM finance_payments own_pay
                 WHERE own_pay.id=fin.payment_id AND own_pay.student_id=card.id)))";
-        return "(CASE WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
+        return "(CASE WHEN $table.object_type='personal' THEN ($teacher) AND EXISTS
+            (SELECT 1 FROM calendar_entries own_personal WHERE own_personal.id=$table.object_id
+             AND own_personal.type='personal' AND own_personal.teacher_id=$user)
+            WHEN $table.category='lesson' OR $table.object_type='lesson' THEN
             $table.object_type='lesson' AND EXISTS (SELECT 1 FROM calendar_entries visible_lesson
                 WHERE visible_lesson.id=$table.object_id AND ($lesson)
                 AND (CASE WHEN $teacher THEN visible_lesson.teacher_id=$user ELSE ($lessonStudent) END))
@@ -250,6 +257,7 @@ final class NotificationStore
     public static function link(array $row, bool $teacher): ?string
     {
         return match ($row['object_type']) {
+            'personal' => $teacher ? 'teacher/calendar/'.(int)$row['object_id'] : null,
             'lesson' => ($teacher ? 'teacher/calendar/' : 'student/calendar/') . (int) $row['object_id'],
             'finance' => $teacher ? 'teacher/finance' : 'student/finance',
             'package' => ($teacher ? 'teacher/finance/packages' : 'student/finance') . '#finance-package-' . (int) $row['object_id'],

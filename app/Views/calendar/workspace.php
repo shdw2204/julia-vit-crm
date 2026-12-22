@@ -4,7 +4,7 @@ use App\Libraries\Calendar\Schedule;
 
 $settings = (new \App\Libraries\System\Settings(db_connect()))->display((int) session('user_id'));
 $path = 'teacher/calendar';
-$filters = array_filter(['status'=>$status, 'group'=>$groupId, 'student'=>$studentId, 'target'=>$selectedTargets]);
+$filters = array_filter(['hide_personal'=>(int)$hidePersonal,'status'=>$status, 'group'=>$groupId, 'student'=>$studentId, 'target'=>$selectedTargets]);
 $url = static fn ($date, string $view): string => site_url($path) . '?' . http_build_query([
     'week'=>$date->format('Y-m-d'), 'view'=>$view,
 ] + $filters);
@@ -36,6 +36,11 @@ for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
     foreach ($entries as $entry) {
         $start = Schedule::fromUtc($entry['starts_at'], $zone);
         $end = Schedule::fromUtc($entry['ends_at'], $zone);
+        if ($entry['type']==='personal' && $entry['all_day']) {
+            $source=CalendarService::editZone($entry,$zone);
+            $start=Schedule::date($start->setTimezone($source)->format('Y-m-d'),$zone);
+            $end=Schedule::date($end->setTimezone($source)->format('Y-m-d'),$zone);
+        }
         if ($start >= $tomorrow || $end <= $day) {
             continue;
         }
@@ -64,16 +69,25 @@ $create = static fn ($start, $end): string => site_url($path . '/create') . '?' 
 $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthDrag = false) use ($path, $settings): void {
     ['entry'=>$entry, 'start'=>$start, 'end'=>$end, 'top'=>$top, 'bottom'=>$bottom] = $item;
     $kind = $entry['type'] === 'lesson' ? ($entry['group_id'] ? 'group' : 'individual') : 'block';
-    $editable = ($timed || $monthDrag) && $entry['type'] === 'lesson' && $entry['series_id'] === null
+    $personal=$entry['type']==='personal';
+    $color=json_decode($entry['personal_options'] ?? '{}',true)['color'] ?? '#976141';
+    $style=$personal && preg_match('/^#[a-f0-9]{6}$/iD',$color) ? '--personal-color:'.$color.';' : '';
+    $editable = ($timed || $monthDrag) && (($personal && !$entry['all_day']) || ($entry['type'] === 'lesson' && $entry['series_id'] === null))
         && $entry['status'] === 'scheduled';
     $caption = $timed && isset($entry['caption']) ? $entry['caption'] : $entry['title'];
     $label = $start->format($settings['time_format']) . '–' . $end->format($settings['time_format']);
+    if ($personal) {
+        $caption=($entry['series_id']?'↻ ':'').'Личное · '.$caption;
+        if ($start->format('Y-m-d')!==$end->format('Y-m-d')) {
+            $label=$start->format('d.m H:i').' – '.$end->format('d.m H:i');
+        }
+    }
     ?>
-    <a data-drawer-link aria-label="<?= esc($entry['title'],'attr') ?>" title="<?= esc($entry['title'],'attr') ?>" class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
+    <a <?= $personal?'data-personal-event':'' ?> data-drawer-link aria-label="<?= esc($entry['title'],'attr') ?>" title="<?= esc($entry['title'],'attr') ?>" class="calendar-item schedule-event schedule-<?= $kind ?> calendar-<?= esc($entry['status'],'attr') ?>"
         href="<?= site_url($path . '/' . (int) $entry['id']) ?>"
         <?php if ($timed): ?>
-        style="--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
-        <?php endif; ?>
+        style="<?= esc($style,'attr') ?>--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
+        <?php elseif ($personal): ?>style="<?= esc($style,'attr') ?>"<?php endif; ?>
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
         <?php if ($timed && ($entry['student_name'] || $entry['group_name'])): ?><span class="schedule-recipient"><?= esc($entry['student_name'] ?? $entry['group_name']) ?></span><?php endif; ?>
@@ -102,7 +116,8 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                 <input type="hidden" name="student" value="<?= $studentId ?>">
                 <input type="hidden" name="group" value="<?= $groupId ?>">
             <?php endif; ?>
-            <input type="hidden" name="target[]" value="">
+            <?php if ($hidePersonal): ?><input type="hidden" name="hide_personal" value="1"><?php endif; ?>
+            <input type="hidden" name="target[]"  value="">
             <select name="target[]" multiple aria-label="Ученики, группы и личное" data-picker-placeholder="Все события">
                 <?php if ($studentId && $groupId): ?><option value="combined" selected>Ученик и группа</option><?php endif; ?>
                 <optgroup label="Ученики">
@@ -143,6 +158,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
             <details class="schedule-options">
                 <summary class="button secondary" aria-label="Настройки календаря" title="Настройки календаря">⚙</summary>
                 <div>
+                    <a href="<?= esc(site_url($path).'?'.http_build_query(['week'=>$selected->format('Y-m-d'),'view'=>$mode,'hide_personal'=>(int)!$hidePersonal]+$filters),'attr') ?>"><?= $hidePersonal?'Показать личные дела':'Скрыть личные дела' ?></a>
                     <a data-drawer-link href="<?= site_url($path . '/create') ?>?type=block">Отпуск или событие</a>
                     <a href="<?= site_url($path . '/settings') ?>">Рабочие часы и серии</a>
                     <a href="<?= site_url($path . '/history') ?>">История</a>
@@ -232,7 +248,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                                 <?php endfor; ?>
                             </div>
                             <?php if ($day->format('Y-m-d') === $now->format('Y-m-d')): ?>
-                                <span class="schedule-now" style="--event-top:<?= (int) $now->format('G') * 60 + (int) $now->format('i') ?>" aria-hidden="true"></span>
+                                <span class="schedule-now" style="<?= esc($style,'attr') ?>--event-top:<?= (int) $now->format('G') * 60 + (int) $now->format('i') ?>" aria-hidden="true"></span>
                             <?php endif; ?>
                             <?php foreach ($data['timed'] as $item) { $event($item, true, $data['lanes']); } ?>
                             <?php if (!$data['timed']): ?><p class="schedule-empty muted">Свободно</p><?php endif; ?>
@@ -244,4 +260,3 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
     <?php endif; ?>
 </section>
 <?= $this->endSection() ?>
-

@@ -287,3 +287,39 @@ if (['progress', 'homework'].includes(document.body.dataset.section) && !locatio
         }, {once: true});
     }
 }
+
+// Both full pages and fetched drawers share the same calendar controls.
+document.addEventListener('change', event => {
+    const field = event.target;
+    if (field.matches('[data-event-kind]')) {
+        const panel = field.closest('[data-drawer-page]');
+        panel.querySelector('[data-calendar-lesson]').hidden = field.value !== 'lesson';
+        panel.querySelector('[data-personal]').hidden = field.value !== 'personal';
+        return;
+    }
+    const form = field.closest('form[data-personal]');
+    if (!form) return;
+    const f = form.elements;
+    if (field.name === 'starts_at_date' && (f.ends_at_date.value < field.value || !f.ends_at_date.value)) {
+        f.ends_at_date.value = field.value;
+    }
+    for (const label of form.querySelectorAll('[data-clock]')) {
+        label.hidden = label.querySelector('input').disabled = f.all_day.checked;
+    }
+    const single = f.scope?.value === 'one';
+    f.personal_repeat.disabled = single;
+    const days = form.querySelector('[data-days]');
+    days.hidden = f.personal_repeat.value !== 'weekdays';
+    days.disabled = single || days.hidden;
+    const end = form.querySelector('[data-finish]');
+    end.hidden = f.personal_repeat.value === 'once';
+    end.disabled = single || end.hidden;
+    for (const label of end.querySelectorAll('[data-limit]')) {
+        label.hidden = label.querySelector('input').disabled = label.dataset.limit !== f.finish.value;
+    }
+});
+document.addEventListener('submit', event => {
+    if (!event.target.matches('[data-personal]') || event.submitter?.value !== 'delete') return;
+    const scope = event.target.elements.scope?.selectedOptions[0].textContent || 'Только это событие';
+    if (!window.confirm('Удалить личное дело? ' + scope)) event.preventDefault();
+}, true);

@@ -42,7 +42,7 @@
             <article class="calendar-row">
                 <h3><a href="<?= site_url('teacher/calendar/series/' . (int) $rule['id']) ?>"><?= esc($rule['title']) ?></a></h3>
                 <p class="muted"><?= esc(substr($rule['anchor_local'], 0, 16) . ' · ' . $rule['timezone']) ?><br>
-                    <?= esc(($rule['frequency'] === 'weekly' ? 'Интервал в неделях' : 'Интервал в днях') . ' · ' . $rule['repeat_every']) ?>
+                    <?= isset($rule['personal_options']) ? esc(\App\Libraries\Calendar\PersonalRule::TYPES[$rule['repeat_every']==2?'biweekly':$rule['frequency']]) : esc(($rule['frequency'] === 'weekly' ? 'Интервал в неделях' : 'Интервал в днях') . ' · ' . $rule['repeat_every']) ?>
                     <?= $rule['until_date'] === null ? ' · Бессрочно' : ' · до ' . esc($rule['until_date']) ?></p>
                 <a class="small-link" href="<?= site_url('teacher/calendar/history') ?>?entity=series&amp;id=<?= (int) $rule['id'] ?>">История серии</a>
                 <details>

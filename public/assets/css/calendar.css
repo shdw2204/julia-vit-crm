@@ -79,3 +79,14 @@
     .calendar-week, .calendar-two { grid-template-columns: minmax(0, 1fr); }
     .calendar-day { min-height: auto; }
 }
+
+.personal-form [hidden],form[data-personal][hidden],form[data-calendar-lesson][hidden] {display:none!important}
+.personal-pair {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px}
+.personal-pair label,.personal-pair input,.personal-form fieldset {min-width:0}
+.personal-choices {display:flex;flex-wrap:wrap;gap:8px 14px}
+.personal-form input[type=color] {width:100%;height:38px;padding:3px}
+.workspace .schedule-event.schedule-block[data-personal-event] {
+    border-inline-start-color:var(--personal-color);
+    color:var(--text);
+    background:color-mix(in srgb,var(--personal-color) 15%,var(--surface));
+}
