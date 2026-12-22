@@ -20,6 +20,11 @@ def matrix(page, role, number, width, path, out):
                 doc.dataset.palette=palette;
                 if(mode==='dark') doc.dataset.theme='dark';
                 else delete doc.dataset.theme;
+                const form=document.querySelector('[data-appearance]');
+                if (form) {
+                    form.elements.palette.value=palette;
+                    form.elements.mode.value=mode;
+                }
                 const shape=[...document.querySelectorAll('.sidebar,.topbar,#workspace,.panel,table')]
                     .map(el=>[el.offsetWidth,el.offsetHeight]);
                 return [doc.scrollWidth-innerWidth,getComputedStyle(document.body).backgroundColor,shape]
@@ -33,7 +38,7 @@ def matrix(page, role, number, width, path, out):
                 page.screenshot(path=out/f'brand-{role}-{number}-{width}-{palette}-{mode}.jpg',
                                 quality=81,animations='disabled')
     assert len(colors)==4,(path,width,colors)
-    page.evaluate("p=>{document.documentElement.dataset.palette=p;delete document.documentElement.dataset.theme}",original)
+    page.evaluate("p=>{document.documentElement.dataset.palette=p;delete document.documentElement.dataset.theme;document.querySelector('[data-appearance]')?.reset()}",original)
     with (out/'theme-checks.jsonl').open('a') as log:
         print(json.dumps([role,path,width]),file=log)
 
@@ -53,6 +58,13 @@ def switch_preparation(page,out):
         page.set_viewport_size(dict(width=width,height=920))
         page.goto(root+'teacher/students')
         page.evaluate('window.sameDirectory=true')
+        filters=page.locator('.roster-filters .object-picker-trigger')
+        assert filters.count()==2
+        assert filters.evaluate_all('''buttons=>buttons.every(b=>{
+            const range=document.createRange();
+            range.selectNodeContents(b);
+            return range.getClientRects().length<=2 && b.scrollWidth<=b.clientWidth+1;
+        })'''),width
         form=page.locator('form[data-overview]')
         select=form.locator('select[name=overview]')
         assert form.get_attribute('action')==root+'teacher/students/10'

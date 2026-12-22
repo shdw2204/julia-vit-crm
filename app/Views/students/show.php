@@ -14,7 +14,7 @@
     <div class="record-data">
         <div class="record-title"><h2><?= esc($student['full_name']) ?></h2>
         <?php if ($student['status']==='active'): ?>
-            <a data-drawer-link class="button primary" href="<?= site_url('teacher/preparations/create') ?>?student_id=<?= (int)$student['id'] ?>">＋ Добавить подготовку</a>
+            <a data-drawer-link class="button primary" href="<?= site_url('teacher/preparations/create') ?>?student_id=<?= (int)$student['id'] ?>">+ Добавить подготовку</a>
         <?php endif; ?>
         <div class="head-actions"><?php if ($student['status']==='active'): ?><a data-drawer-link class="button secondary record-edit" aria-label="Редактировать" title="Редактировать" href="<?= site_url('teacher/students/'.$student['id'].'/edit') ?>"><?= view('layouts/icon',['symbol'=>'edit']) ?></a>
 <details class="action-menu"><summary>Действия с карточкой</summary><div class="action-menu-items"><a class="button secondary" href="<?= site_url('teacher/analytics/student/' . (int) $student['id']) ?>">Аналитика</a><a class="button secondary" href="<?= site_url('teacher/learning/plans') ?>?student=<?= (int) $student['id'] ?>">Учебные планы</a><a class="button secondary" href="<?= site_url('teacher/feedback') ?>?student=<?= (int) $student['id'] ?>">История обратной связи</a><a class="button secondary" href="<?= site_url('teacher/progress/student/' . (int) $student['id']) ?>">Успеваемость</a>

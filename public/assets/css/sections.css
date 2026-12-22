@@ -142,3 +142,11 @@
     .reference-shell .workspace .thread-tools,.reference-shell .workspace .feedback-tools { align-items:stretch; }
     .reference-shell .workspace .thread-tools > label select { max-width:100%; }
 }
+
+/* Keep room for the longest word next to the facet chevron. */
+.roster-filters select:has(option[value=""]:checked) + .object-picker-trigger {
+    gap:2px;
+    padding-inline:3px;
+    min-inline-size:min-content;
+    overflow-wrap:normal;
+}
