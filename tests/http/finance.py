@@ -30,9 +30,11 @@ print('OK: finance routes load and enforce teacher/student scope')
 
 form, _ = request(teacher, base+'/payments', contains='Robokassa')
 draft = next(f for f in re.findall(r'<form\b[^>]*>.*?</form>', form, flags=re.S)
-             if f'action="{root}{base}/action/draft"' in f)
+             if f'action="{root}{base}/action/receive"' in f)
 controls = re.findall(r'<(?:select|input|textarea)\b(?![^>]*type="hidden")[^>]*>', draft)
-assert [re.search(r'name="([^"]+)"', c)[1] for c in controls] == ['preparation_id', 'quantity', 'comment']
+assert [re.search(r'name="([^"]+)"', c)[1] for c in controls] == ['preparation_id', 'quantity', 'validity_days', 'comment']
+assert 'disabled' in controls[2] and 'required' not in controls[3]
+assert f'formaction="{root}{base}/action/draft"' in draft and 'Подтвердить получение' in draft
 assert all('required' in c for c in controls[:2]) and 'required' not in controls[2]
 assert 'name="reference"' not in draft and 'Номер платежа Robokassa' not in form
 fields = dict(student_id='12', amount='650.01', received_on=today.isoformat())

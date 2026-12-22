@@ -68,8 +68,8 @@ label>.object-picker-trigger {width:100%;}
 .feedback-history>summary {cursor:pointer;font-weight:600;}
 .feedback-history[open]>summary {margin-bottom:14px;}
 .report-preview {background:#f1f5f5;padding:16px;margin-top:16px;border-radius:12px;}
-.report-document {background:white;color:#243340;max-width:900px;margin:12px auto;padding:clamp(16px,4vw,48px);border:1px solid #dfe7ea;border-radius:9px;overflow-wrap:anywhere;line-height:1.55;}
-.report-document h1 {font-size:clamp(22px,3vw,30px);margin:0 0 16px;color:#245b51;}
+.report-document {font-size:16px;background:white;color:#243340;max-width:900px;margin:12px auto;padding:clamp(16px,4vw,48px);border:1px solid #dfe7ea;border-radius:9px;overflow-wrap:anywhere;line-height:1.55;}
+.report-document h1 {font-size:clamp(19px,2vw,23px);margin:0 0 16px;color:#245b51;}
 .report-document h2 {font-size:18px;margin:22px 0 8px;color:#245b51;}
 .report-document p {margin:8px 0;white-space:normal;}
 .report-document table {width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0;}
@@ -105,3 +105,18 @@ label>.object-picker-trigger {width:100%;}
 .lesson-status-confirmed,.object-picker-option[data-tone=confirmed] .object-picker-avatar{background:#e0f3e7;color:#235d40}
 .lesson-status-cancelled{background:#fbe5e8;color:#8c3040}
 .lesson-status-conflict,.lesson-status-superseded{background:#fff1d2;color:#82520c}
+
+.report-document :is(p,td,th,.summary-tile strong) {font-size:16px;line-height:1.55;}
+.report-document h2 {border-bottom:1px solid #dbe5e5;padding-bottom:6px;}
+.report-document :is(td,th) {vertical-align:top;white-space:normal;overflow-wrap:anywhere;}
+.report-document tbody tr:nth-child(even) {background:#f5f9f8;}
+.plan-slot-editor:popover-open {position:fixed;inset:auto;margin:0;padding:10px;display:grid;gap:6px;max-width:min(320px,95vw);max-height:50vh;overflow:auto;}
+.plan-slot-editor form {display:flex;flex-wrap:wrap;gap:8px;}
+.plan-slot-editor [role=alert] {color:#b54030;}
+@media(max-width:600px) {
+    .report-document table {display:block;overflow-x:auto;}
+    .report-document :is(td,th) {min-width:110px;font-size:14px;}
+}
+
+[data-receipt-term][hidden] {display:none!important;}
+[data-receipt-rates] output {display:block;line-height:1.55;font-weight:600;overflow-wrap:anywhere;}

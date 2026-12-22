@@ -82,6 +82,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
             <tbody>
             <?php foreach ($lessonRows as $entry): ?>
                 <?php
+                $movable = $editable && $entry['starts_at'] !== null && in_array($entry['status'], ['scheduled','conflict'], true);
                 $pending = $entry['starts_at'] === null;
                 $start = $pending ? null : Schedule::fromUtc($entry['starts_at'], $zone);
                 $end = $pending ? null : Schedule::fromUtc($entry['ends_at'], $zone);
@@ -96,10 +97,10 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                     <?php if ($pending): ?>
                         <td><?php if ($editable): ?><a data-drawer-link href="<?= site_url($path.'/lessons/'.$entry['id'].'/edit') ?>">Привязать</a><?php else: ?>—<?php endif; ?></td><td>—</td>
                     <?php else: ?>
-                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия">
+                    <td><a class="sheet-slot-link" <?php if ($movable): ?>data-slot="date" data-local="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?> data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="Открыть дату занятия">
                         <?= esc($start->format(\App\Libraries\System\TeacherDisplay::pattern('date'))) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'calendar']) : '' ?>
                     </a></td>
-                    <td><a class="sheet-slot-link" data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="<?= esc($start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) . '–' . $end->format(\App\Libraries\System\TeacherDisplay::pattern('time')),'attr') ?>">
+                    <td><a class="sheet-slot-link" <?php if ($movable): ?>data-slot="time" data-local="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?> data-drawer-link href="<?= site_url("$role/calendar/" . (int) $entry['id']) ?>" title="<?= esc($start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) . '–' . $end->format(\App\Libraries\System\TeacherDisplay::pattern('time')),'attr') ?>">
                         <?= esc($teacher ? $start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) : $start->format(\App\Libraries\System\TeacherDisplay::pattern('time')) . '–' . $end->format(\App\Libraries\System\TeacherDisplay::pattern('time'))) ?><?= $teacher ? view('layouts/icon', ['symbol'=>'clock']) : '' ?>
                     </a></td>
                     <?php endif; ?>
@@ -156,7 +157,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
                         <?php else: ?>—<?php endif; ?>
                     </td>
                     <td>
-                        <?php if ($editable): ?><a data-drawer-link href="<?= site_url($pending ? $path.'/lessons/'.$entry['id'].'/edit' : "$role/calendar/" . (int) $entry['id']) ?>" title="Открыть действия занятия"><?php endif; ?>
+                        <?php if ($editable): ?><a <?php if ($movable): ?>data-slot="status" data-conduct="<?= (int)($entry['status']==='scheduled' && $end->getTimestamp()<=time()) ?>"<?php endif; ?> data-drawer-link href="<?= site_url($pending ? $path.'/lessons/'.$entry['id'].'/edit' : "$role/calendar/" . (int) $entry['id']) ?>" title="Открыть действия занятия"><?php endif; ?>
                         <span class="status-pill status-<?= esc($entry['status'],'attr') ?>" title="<?= esc((CalendarService::STATUSES[$entry['status']] ?? 'Без даты'),'attr') ?>"><?= esc($teacher && $entry['status'] === 'confirmed' ? 'Проведено' : (CalendarService::STATUSES[$entry['status']] ?? 'Без даты')) ?></span>
                         <?php if ($editable): ?>
                                 <?= view('layouts/icon', ['symbol'=>'chevron']) ?>

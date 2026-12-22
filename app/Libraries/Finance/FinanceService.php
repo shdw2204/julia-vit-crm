@@ -25,6 +25,7 @@ final class FinanceService
             $reason = fn () => $this->store->text($input, 'reason');
             $amount = fn () => Money::cents($input['amount'] ?? '');
             return match ($action) {
+                'receive' => $this->receive($input, $actor),
                 'draft' => $this->payments->draft($input, $actor),
                 'confirm' => $this->payments->confirm($id(), $actor),
                 'delete_draft' => $this->payments->deleteDraft($id(), $actor, $reason()),
@@ -185,5 +186,34 @@ SQL, [$entry['id'], $participant])->getRowArray();
         ]);
         return $event;
     }
-}
 
+    private function receive(array $input, int $actor): int
+    {
+        $prep = $this->store->integer($input, 'preparation_id');
+        $count = $this->store->integer($input, 'quantity', 10000);
+        // draft locks the preparation and computes the net amount using transferable funds.
+        $id = $this->payments->draft($input, $actor);
+        $net = (int)$this->store->row('finance_payments', $id)['amount_cents'];
+        $reader = new FinanceRead($this->store, $actor);
+        $terms = $reader->receiptOptions([$prep])[0] ?? throw new DomainException('Проверьте условия подготовки.');
+        $price = Payments::receiptPrice($terms, $count);
+        if (($input['net'] ?? '') !== (string)$net || ($input['gross'] ?? '') !== (string)$price) {
+            throw new DomainException('Цена или остаток изменились. Обновите карточку и проверьте сумму.');
+        }
+        $matches = array_values(array_filter($terms['rates'],
+            static fn($rate) => $rate[1] === $count && $rate[2] === $price));
+        $tariff = count($matches) === 1 ? (string)$matches[0][0] : '';
+        if (($input['matched'] ?? '') !== $tariff) {
+            throw new DomainException('Тариф изменился. Обновите карточку.');
+        }
+        $reason = 'Получение оплаты и продажа пакета по подготовке.';
+        $this->payments->confirm($id, $actor, $reason);
+        $allocation = $this->payments->allocate($id, $prep, $net, $actor, $reason);
+        $this->packages->buy($prep, [
+            'tariff_id'=>$tariff, 'name'=>'Занятия по подготовке', 'lesson_count'=>(string)$count,
+            'validity_days'=>$input['validity_days'] ?? '', 'amount'=>\App\Libraries\Teaching::rubles($price),
+            'funding_ids'=>(string)$allocation, 'reason'=>$reason,
+        ], $actor);
+        return $id;
+    }
+}

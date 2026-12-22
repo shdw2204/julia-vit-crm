@@ -486,7 +486,8 @@ class Students extends BaseController
         $income = $reader->cardIncome($prep);
         $chart = (new \App\Libraries\Progress\CardProgress($db,$teacher,
             \App\Libraries\UserTimeZone::forUser($db,$teacher)))->series($prep,null);
-        $receiptOptions = $reader->receiptOptions([$prep]);
+        $receiptOptions = $reader->receiptOptions(array_column($db->table('preparations')
+            ->select('id')->where(['student_id'=>$student,'created_by'=>$teacher])->get()->getResultArray(), 'id') ?: [$prep]);
         $plan = null;
         if ($db->tableExists('learning_plan_lessons') && $db->tableExists('learning_assignments')
             && $db->tableExists('learning_programs')) {

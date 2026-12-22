@@ -370,7 +370,10 @@
         discard.addEventListener('click', () => {
             confirmation.close();
             // Dedicated routes discard edits by navigating back to the section.
-            if (!back && !remote && dirty()) restore();
+            if (!back && !remote && dirty()) {
+                restore();
+                content.querySelector('[data-receipt-rates]')?.dispatchEvent(new Event('change'));
+            }
             leave();
         });
 
@@ -425,6 +428,16 @@
             const state = rememberPage();
             const key = editorKey(trigger);
             let destination = origin;
+            const receipt = content.querySelector('[data-receipt-rates]');
+            if (receipt && /\/teacher\/students\/\d+$/.test(location.pathname)) {
+                const current = new URL(origin);
+                const prep = receipt.closest('form').elements.preparation_id.value;
+                if (prep !== workspace.querySelector('select[name=overview]')?.value) {
+                    current.searchParams.set('overview', prep);
+                    destination = current.href;
+                    state.filters = [];
+                }
+            }
             if (content.hasAttribute('data-open-report')) {
                 const reportId = new URL(resultUrl).searchParams.get('report');
                 const current = new URL(origin);
@@ -589,7 +602,42 @@
         return !event.defaultPrevented && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     }
 
+    function setupReceipt(grid) {
+        const form = grid.closest('form');
+        const fields = form.elements;
+        const rates = JSON.parse(grid.dataset.receiptRates);
+        const money = cents => (cents / 100).toLocaleString('ru-RU', {minimumFractionDigits:2}) + ' ₽';
+        function preview(event) {
+            if (event && event.target !== grid && !['quantity','preparation_id'].includes(event.target.name)) return;
+            const option = fields.preparation_id.selectedOptions[0]?.dataset || {};
+            const quantity = fields.quantity.valueAsNumber;
+            const gross = quantity === Number(option.count) && option.package !== ''
+                ? Number(option.package) : quantity * Number(option.unit);
+            const valid = fields.quantity.validity.valid && gross > 0;
+            const credit = Math.min(gross, Number(option.credit));
+            const matches = rates.filter(([, count, price]) => count === quantity && price === gross);
+            const rate = matches.length === 1 ? matches[0] : null;
+            fields.gross.value = valid ? gross : '';
+            fields.net.value = valid ? gross - credit : '';
+            fields.matched.value = rate?.[0] ?? '';
+            const days = fields.validity_days;
+            days.disabled = days.parentElement.hidden = !valid || !!rate || gross === credit;
+            days.required = !days.disabled;
+            grid.querySelector('output').textContent = !valid
+                ? 'Выберите подготовку и количество занятий с установленной ценой.'
+                : 'За занятие ' + money(gross / quantity) + ' · Пакет ' + money(gross)
+                    + (credit ? ' · Зачёт ' + money(credit) : '')
+                    + (gross === credit ? ' · Создайте пакет без нового платежа.' : ' · К оплате ' + money(gross-credit))
+                    + (rate ? ' · Срок ' + rate[3] + ' дн.' : '');
+        }
+        grid.addEventListener('input', preview);
+        grid.addEventListener('change', preview);
+        form.addEventListener('reset', () => queueMicrotask(preview));
+        preview();
+    }
+
     function enhanceEditors() {
+        workspace.querySelectorAll('[data-receipt-rates]').forEach(setupReceipt);
         for (const editor of workspace.querySelectorAll('[data-editor]:not(dialog *)')) {
             if (!editor.querySelector('form')) continue;
             const title = editor.dataset.editor;
@@ -627,6 +675,70 @@
         for (const link of workspace.querySelectorAll('[data-drawer-link]')) link.setAttribute('aria-haspopup', 'dialog');
     }
 
+    function openSlot(anchor) {
+        const kind = anchor.dataset.slot;
+        const panel = document.createElement('div');
+        panel.popover = 'auto';
+        panel.className = 'panel plan-slot-editor';
+        panel.setAttribute('role','group');
+        const row = anchor.closest('[data-lesson-row]');
+        if (kind === 'status') {
+            for (const [action, label] of [['complete','Проведено'],['cancel','Отменено'],['show','Карточка занятия']]) {
+                if (action === 'complete' && anchor.dataset.conduct !== '1') continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'button secondary';
+                button.textContent = label;
+                button.onclick = () => {
+                    panel.hidePopover();
+                    anchor.dataset.transition = action;
+                    anchor.click();
+                };
+                panel.append(button);
+            }
+        } else {
+            const form = document.createElement('form');
+            form.dataset.planInline = '';
+            form.action = anchor.href + '/move';
+            form.method = 'post';
+            const token = document.getElementById('plan-lesson-remove').elements.namedItem(document.querySelector('meta[name=crm-csrf]').dataset.field);
+            form.append(token.cloneNode(true));
+            const picker = document.createElement('input');
+            picker.type = kind;
+            picker.required = true;
+            picker.setAttribute('aria-label', kind === 'date' ? 'Новая дата' : 'Новое время');
+            const parts = anchor.dataset.local.split('T');
+            const index = kind === 'date' ? 0 : 1;
+            picker.value = parts[index];
+            const save = document.createElement('button');
+            save.type = 'submit';
+            save.className = 'button primary';
+            save.textContent = 'Перенести';
+            const error = document.createElement('div');
+            error.setAttribute('role','alert');
+            error.hidden = true;
+            form.append(picker, save, error);
+            form.addEventListener('formdata', event => {
+                parts[index] = picker.value;
+                event.formData.set('plan_start', parts.join('T'));
+                event.formData.set('original_start', row.dataset.date);
+                event.formData.set('reason', 'Изменение расписания из учебного плана');
+            });
+            panel.append(form);
+        }
+        workspace.append(panel);
+        panel.addEventListener('toggle', () => {
+            if (!panel.matches(':popover-open')) panel.remove();
+        });
+        panel.showPopover();
+        const rect = anchor.getBoundingClientRect();
+        panel.style.left = Math.max(4, Math.min(rect.left, innerWidth-panel.offsetWidth-8)) + 'px';
+        panel.style.top = Math.max(4, Math.min(rect.bottom, innerHeight-panel.offsetHeight-8)) + 'px';
+        const picker = panel.querySelector('input:not([type=hidden])');
+        picker?.focus();
+        try { picker?.showPicker(); } catch { /* Native input stays editable. */ }
+    }
+
     workspace.addEventListener('submit', async event => {
         const form = event.target;
         if (!form.matches('form[data-plan-inline]') || event.defaultPrevented) return;
@@ -645,6 +757,13 @@
         try {
             const result = await readPage(action, {method:'POST', body});
             updateCsrf(result);
+            const confirmation = result.main?.querySelector('[data-drawer-confirmation]');
+            if (confirmation) {
+                const cleanup = moveEditor(result, confirmation);
+                createDrawer(confirmation, confirmation.dataset.drawerPage, null,
+                    {remote:true, source:result.response.url, cleanup});
+                return;
+            }
             const serverError = result.page?.querySelector('meta[name=crm-error]')?.content;
             const success = result.page?.querySelector('meta[name=crm-success]')?.content;
             if (serverError || !result.main || !result.response.redirected || !success) {
@@ -671,6 +790,11 @@
     let opening = false;
     workspace.addEventListener('click', async event => {
         const anchor = event.target.closest('a[data-drawer-link]');
+        if (anchor?.dataset.slot && !anchor.dataset.transition) {
+            event.preventDefault();
+            openSlot(anchor);
+            return;
+        }
         if (!anchor || !plainClick(event) || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
         const url = sameOrigin(anchor.href);
         if (!url) return;
@@ -690,11 +814,18 @@
             updateCsrf(result);
             const editor = result.main?.querySelector('[data-drawer-page], [data-drawer-preview]');
             if (!result.response.ok || !editor) throw new Error('Editor unavailable');
+            if (anchor.dataset.transition === 'cancel') {
+                const cancel = editor.querySelector('form[action$="/cancel"]');
+                if (!cancel) throw new Error('Transition unavailable');
+                editor.replaceChildren(cancel);
+                editor.dataset.drawerPreview = 'Отменить занятие';
+            }
             const cleanup = moveEditor(result, editor);
             createDrawer(editor, editor.dataset.drawerPage || editor.dataset.drawerPreview, anchor, {remote: true, cleanup, source: result.response.url});
         } catch {
             feedback('Не удалось открыть форму. Проверьте соединение и права доступа или откройте форму по прямой ссылке.', true, url.href);
         } finally {
+            delete anchor.dataset.transition;
             opening = false;
             anchor.removeAttribute('aria-busy');
             status.remove();
