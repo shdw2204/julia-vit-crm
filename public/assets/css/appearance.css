@@ -60,3 +60,8 @@ html[data-palette] :is(input[type=checkbox],input[type=radio],progress) {accent-
 .palette-sample i:last-child {background:var(--mint);width:65%}
 .palette-choice:has(:checked) .palette-sample {border-color:var(--accent)}
 [data-appearance] output {display:block;margin-top:8px;color:var(--accent)}
+html[data-palette] :is(.roster-tabs,.directory-tabs) [aria-current=page] {background:var(--accent-soft);color:var(--text);border-color:var(--detail)}
+html[data-palette] .lesson-decision-table td small {color:var(--muted)}
+html[data-palette] .score-plot :is(polyline,circle) {color:var(--accent)}
+html[data-palette] .report-preview {background:var(--subtle)}
+html[data-palette] .workspace .finance-tile {color:var(--text)}

@@ -998,7 +998,7 @@ with sync_playwright() as pw:
             context.close()
     from reference_capture import capture_references
     capture_references(browser, out.parent / "controls")
-    persistence(browser,out)
+    persistence(pw.chromium,out)
     browser.close()
 (out / 'index.html').write_text('\n'.join(index))
 assert not issues, issues[:20]

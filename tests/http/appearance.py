@@ -2,8 +2,11 @@
 import json
 import re
 import time
-from urllib.request import HTTPCookieProcessor
-from homework import login, root
+from email import policy
+from email.parser import BytesParser
+from tempfile import TemporaryDirectory
+import shutil
+from homework import password, fixture, root
 
 
 def matrix(page, role, number, width, path, out):
@@ -66,20 +69,33 @@ def switch_preparation(page,out):
     rename(previous)
 
 
-def persistence(browser,out):
+def persistence(chromium,out):
     for role in ('teacher','student'):
-        def fresh():
-            client=login(role+'@example.test',role=='teacher')
-            jar=next(h.cookiejar for h in client.handlers if isinstance(h,HTTPCookieProcessor))
-            sid=next(c for c in jar if c.name=='ci_session')
-            assert 604680 < sid.expires-time.time() <=604810
-            assert any(k.lower()=='httponly' for k in sid._rest) and not sid.discard
-            ctx=browser.new_context()
-            ctx.add_cookies([dict(name=sid.name,value=sid.value,url=root,expires=sid.expires,httpOnly=True)])
+        def launch(profile):
+            return chromium.launch_persistent_context(profile,
+                executable_path=shutil.which('google-chrome') or shutil.which('chromium'),
+                locale='ru-RU', reduced_motion='reduce')
+        def fresh(profile):
+            ctx=launch(profile)
             page=ctx.new_page()
+            page.set_default_timeout(10000)
+            page.goto(root+'auth/login')
+            assert page.locator('html[data-palette=coffee]:not([data-theme])').count()
+            page.locator('[name=email]').fill(role+'@example.test')
+            page.locator('[name=password]').fill(password)
+            page.get_by_role('button',name='Войти',exact=True).click()
+            if role=='teacher':
+                page.wait_for_url(root+'auth/teacher-code')
+                mail=BytesParser(policy=policy.default).parsebytes((fixture/'mail.eml').read_bytes())
+                code=re.search(r'\b[0-9]{6}\b',mail.get_body().get_content())[0]
+                page.locator('[name=code]').fill(code)
+                page.get_by_role('button',name='Подтвердить',exact=True).click()
+            page.wait_for_url(root)
+            sid=next(c for c in ctx.cookies() if c['name']=='ci_session')
+            assert 604680 < sid['expires']-time.time() <=604810
+            assert sid['httpOnly'] and sid['sameSite']=='Lax'
             page.goto(root+'settings/appearance')
             return ctx,page
-        ctx,page=fresh()
         def choose(palette,mode):
             page.evaluate('window.previewAlive=true')
             form=page.locator('[data-appearance]')
@@ -93,17 +109,19 @@ def persistence(browser,out):
             page.reload()
             assert page.locator('html').get_attribute('data-palette')==palette
             assert (page.locator('html').get_attribute('data-theme') or 'light')==mode
-        assert page.locator('html').get_attribute('data-palette')=='coffee'
-        choose('green','dark')
-        state=ctx.storage_state()
-        ctx.close()
-        resumed=browser.new_context(storage_state=state)
-        restored=resumed.new_page()
-        restored.goto(root+'settings/appearance')
-        assert restored.locator('html[data-palette=green][data-theme=dark]').count()==1
-        resumed.close()
-        ctx,page=fresh()
-        assert page.locator('html[data-palette=green][data-theme=dark]').count()==1
-        page.screenshot(path=out/f'relogin-{role}.png')
-        choose('coffee','light')
-        ctx.close()
+        with TemporaryDirectory() as first, TemporaryDirectory() as second:
+            ctx,page=fresh(first)
+            assert page.locator('html').get_attribute('data-palette')=='coffee'
+            choose('green','dark')
+            ctx.close()
+            resumed=launch(first)
+            restored=resumed.new_page()
+            restored.goto(root+'settings/appearance')
+            assert restored.locator('html[data-palette=green][data-theme=dark]').count()==1
+            resumed.close()
+            ctx,page=fresh(second)
+            assert page.locator('html[data-palette=green][data-theme=dark]').count()==1
+            page.screenshot(path=out/f'relogin-{role}.png')
+            choose('coffee','light')
+            ctx.close()
+            print('OK: 7-day HttpOnly Lax cookie, Chromium restart and independent login',role)
