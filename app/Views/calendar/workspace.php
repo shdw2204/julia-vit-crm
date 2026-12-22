@@ -117,7 +117,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                 <input type="hidden" name="group" value="<?= $groupId ?>">
             <?php endif; ?>
             <?php if ($hidePersonal): ?><input type="hidden" name="hide_personal" value="1"><?php endif; ?>
-            <input type="hidden" name="target[]"  value="">
+            <input type="hidden" name="target[]" value="">
             <select name="target[]" multiple aria-label="Ученики, группы и личное" data-picker-placeholder="Все события">
                 <?php if ($studentId && $groupId): ?><option value="combined" selected>Ученик и группа</option><?php endif; ?>
                 <optgroup label="Ученики">
@@ -248,7 +248,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
                                 <?php endfor; ?>
                             </div>
                             <?php if ($day->format('Y-m-d') === $now->format('Y-m-d')): ?>
-                                <span class="schedule-now" style="<?= esc($style,'attr') ?>--event-top:<?= (int) $now->format('G') * 60 + (int) $now->format('i') ?>" aria-hidden="true"></span>
+                                <span class="schedule-now" style="--event-top:<?= (int) $now->format('G') * 60 + (int) $now->format('i') ?>" aria-hidden="true"></span>
                             <?php endif; ?>
                             <?php foreach ($data['timed'] as $item) { $event($item, true, $data['lanes']); } ?>
                             <?php if (!$data['timed']): ?><p class="schedule-empty muted">Свободно</p><?php endif; ?>

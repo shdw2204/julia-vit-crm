@@ -140,6 +140,33 @@ verify(count($calls) === 5 && $calls[4][0] === 'email' && $calls[4][1] === 'less
     && $db->table('notification_deliveries')->where('status', 'cancelled')->countAllResults() === 1,
     'unchanged reminder is delivered and the old reminder for a moved lesson is cancelled');
 
+// Revalidate personal reminders immediately before delivery, including quiet hours.
+$at=$reminderNow+10000;
+$local=(new DateTimeImmutable('@'.$at))->setTimezone(new DateTimeZone('Asia/Tokyo'));
+$store->savePreferences(1,['lesson'=>['email'=>'1','internal'=>'1']],
+    $local->modify('-1 minute')->format('H:i'),$local->modify('+2 minutes')->format('H:i'));
+$ids=[];
+foreach (['move','cancel','disable','keep'] as $kind) {
+    $db->table('calendar_entries')->insert([
+        'teacher_id'=>1,'type'=>'personal','title'=>'Private '.$kind,'status'=>'scheduled','informational'=>1,
+        'starts_at'=>NotificationStore::utc($at+900),'ends_at'=>NotificationStore::utc($at+1800),
+        'personal_options'=>json_encode(['alerts'=>[900]]),
+    ]);
+    $ids[$kind]=(int)$db->insertID();
+}
+$worker->run($at);
+verify(count($calls)===5,'personal reminders wait during Tokyo quiet hours');
+$db->table('calendar_entries')->where('id',$ids['move'])->update(['starts_at'=>NotificationStore::utc($at+1500)]);
+$db->table('calendar_entries')->where('id',$ids['cancel'])->update(['status'=>'cancelled']);
+$db->table('calendar_entries')->where('id',$ids['disable'])->update(['personal_options'=>'{"alerts":[]}']);
+$worker->run($at+180);
+$worker->run($at+180);
+verify(count($calls)===6 && $calls[5][0]==='email' && $db->table('notification_deliveries')
+    ->where('status','cancelled')->countAllResults()===4,'only unchanged teacher reminder is sent after quiet hours');
+$worker->run($at+600);
+$worker->run($at+601);
+verify(count($calls)===7,'moved personal reminder sent once at its updated time');
+
 // The runner invokes the real spark command and asserts the resulting local message.
 $store->transaction(static fn () => $store->publish(
     [2], 'smtp-fixture', 'security', 'A critical fixture', 'Delivery through the configured mail transport.', critical: true,

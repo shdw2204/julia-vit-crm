@@ -56,6 +56,7 @@ def personal_calendar(page, out, student):
     matrix('calendar',event)
     event_id=event.get_attribute('href').split('/')[-1]
     request(student,'teacher/calendar/'+event_id,302)
+    request(student,'student/calendar/'+event_id,404)
     assert name not in request(student,'student/calendar?week=2032-01-07')[0]
     assert name not in request(student,'notifications')[0]
     page.get_by_role('link',name='+ Занятие',exact=True).click()
@@ -72,17 +73,23 @@ def personal_calendar(page, out, student):
     field('blocking').uncheck()
     save()
     drawer.wait_for(state='hidden')
-    event.click()
+    transfer=page.evaluate_handle('new DataTransfer()')
+    target=page.locator('[data-calendar-start="2032-01-07T12:00"]')
+    event.dispatch_event('dragstart',{'dataTransfer':transfer})
+    target.dispatch_event('dragover',{'dataTransfer':transfer})
+    target.dispatch_event('drop',{'dataTransfer':transfer})
+    assert field('starts_at_time').input_value()=='12:00'
+    assert field('ends_at_time').input_value()=='13:17'
     assert field('comment').input_value()=='Синтетическое дело PR34'
     assert field('alert_900').is_checked() and field('alert_3600').is_checked()
-    field('ends_at_time').fill('11:25')
+    field('ends_at_time').fill('13:25')
     matrix('edit',field('ends_at_time'))
     save()
     drawer.wait_for(state='hidden')
     assert event.get_attribute('data-event-minutes')=='85' and page.evaluate('window.personalAlive')
     page.goto(url+'&hide_personal=1')
     assert page.locator('[data-personal-event]').count()==0
-    for view in ('week','month','day'):
+    for view in ('week','month','agenda','day'):
         page.goto(url.replace('view=day','view='+view))
         event.wait_for()
     event.click()
@@ -90,4 +97,16 @@ def personal_calendar(page, out, student):
     drawer.get_by_role('button',name='Удалить',exact=True).click()
     drawer.wait_for(state='hidden')
     assert event.count()==0
+    page.get_by_role('link',name='+ Занятие',exact=True).click()
+    choose()
+    field('personal_title').fill('Личные выходные')
+    field('all_day').check()
+    assert not field('starts_at_time').is_visible()
+    field('starts_at_date').fill('2032-01-08')
+    field('ends_at_date').fill('2032-01-09')
+    field('blocking').uncheck()
+    save()
+    drawer.wait_for(state='hidden')
+    page.goto(url.replace('view=day','view=week'))
+    assert page.locator('.schedule-head [data-personal-event]').filter(has_text='Личные выходные').count()==2
     print('OK: PR34 personal drawer, slot, recurrence, conflict, private visibility, filters, move and delete')
