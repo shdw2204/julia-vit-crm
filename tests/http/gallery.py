@@ -165,7 +165,7 @@ def verify_drawers(page, context):
 
     payments = root + 'teacher/finance/payments'
     page.goto(payments)
-    page.get_by_role('button', name='Добавить платёж', exact=False).click()
+    page.get_by_role('button', name='Добавить оплату', exact=False).click()
     panel.locator('select[name=preparation_id]').select_option('11')
     panel.locator('input[name=quantity]').fill('1')
     panel.locator('textarea[name=comment]').fill('Тестовый платёж')
@@ -748,6 +748,11 @@ with sync_playwright() as pw:
             assert '9 класс' in page.locator('.report-document').inner_text()
             assert page.locator('.report-document [data-goal=desired]').count()==1
             page.screenshot(path=out/'pr30-report-preview.png',animations='disabled')
+            for width in (390,768,1280,1920):
+                page.set_viewport_size(dict(width=width,height=920))
+                report=page.locator('.report-preview .report-document')
+                assert report.locator('p').first.evaluate('el=>getComputedStyle(el).fontSize')=='16px'
+                report.screenshot(path=out/f'pr32-report-{width}.png')
             pdf_link=page.locator('.report-preview').get_by_role('link',name='Скачать PDF')
             pdf_response=context.request.get(pdf_link.get_attribute('href'))
             assert pdf_response.status==200 and pdf_response.body().startswith(b'%PDF-1.7')
@@ -920,6 +925,21 @@ with sync_playwright() as pw:
                 teacher_avatar = daily(page,out,teacher_result_path,teacher)
                 from half_balance_browser import half_balance
                 half_balance(page,out)
+                page.goto(root+teacher_plan)
+                slot=page.locator('[data-lesson-row]').filter(has_text='45 мин').first
+                for width in (390,768,1280,1920):
+                    page.set_viewport_size(dict(width=width,height=920))
+                    for kind in ('date','time','status'):
+                        slot.locator(f'[data-slot={kind}]').click()
+                        editor=page.locator('.plan-slot-editor:visible')
+                        editor.wait_for()
+                        if kind=='status':
+                            assert editor.get_by_text('Отменено').count()==1
+                        else:
+                            assert editor.locator(f'input[type={kind}]').input_value()
+                        page.screenshot(path=out/f'pr32-{kind}-{width}.png')
+                        page.keyboard.press('Escape')
+                        page.evaluate("document.querySelector('.plan-slot-editor:popover-open')?.hidePopover()")
                 teacher_context = context
             except Exception:
                 print('Teacher scenario failed',page.url.split('?')[0],page.locator('.drawer-server-error:visible,.notice.error:visible').all_text_contents(),flush=True)

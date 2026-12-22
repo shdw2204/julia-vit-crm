@@ -24,7 +24,7 @@ def half_balance(page, out):
     prep = page.url.rsplit('/',1)[1]
 
     page.goto(root+'teacher/finance/payments')
-    page.get_by_role('button',name='Добавить платёж',exact=True).click()
+    page.get_by_role('button',name='Добавить оплату',exact=True).click()
     panel.locator('[name=preparation_id]').select_option(prep)
     panel.locator('[name=quantity]').fill('10')
     panel.locator('[name=comment]').fill('Проверка денежного остатка 50%')
@@ -103,3 +103,35 @@ def half_balance(page, out):
     assert '12 750,00 ₽' in page.locator('#workspace').inner_text()
     shot('09-analytics')
     print('OK: real Chromium 10 lessons / 15000, 50%, 100%, 50%, no charge, refund, reload, journal, analytics',flush=True)
+
+    card = root+'teacher/students/10?overview='+prep
+    for width in (390,768,1280,1920):
+        page.set_viewport_size(dict(width=width,height=920))
+        page.goto(card)
+        page.locator('.card-finance').get_by_role('button',name='Добавить оплату').click()
+        assert panel.locator('[name=preparation_id]').input_value()==prep
+        qty = panel.locator('[name=quantity]')
+        qty.fill('0')
+        assert not qty.evaluate('el=>el.checkValidity()')
+        qty.fill('2')
+        assert panel.locator('[name=net]').input_value()=='225000'
+        days=panel.locator('[name=validity_days]')
+        if days.is_enabled():
+            days.fill('90')
+        panel.locator('[name=comment]').fill('PR32 · Зачёт остатка')
+        shot('pr32-receipt-'+str(width))
+    panel.locator('[name=net]').evaluate("e => e.value='1'")
+    panel.locator('[data-receive]').click()
+    panel.get_by_text('Цена или остаток изменились',exact=False).wait_for()
+    assert qty.input_value()=='2' and panel.locator('[name=comment]').input_value()=='PR32 · Зачёт остатка'
+    qty.fill('2')
+    submit('Подтвердить получение и зачислить занятия')
+    assert page.url==card
+    metrics=page.locator('.card-finance-grid').first
+    assert '15 000,00 ₽' in metrics.inner_text(),metrics.inner_text()
+    assert metrics.get_by_text('10',exact=True).count()==1
+    metrics.scroll_into_view_if_needed()
+    shot('pr32-funded')
+    page.goto(root+'teacher/finance/payments')
+    assert '2 250,00 ₽' in page.locator('#workspace').inner_text()
+    print('OK: PR32 student receipt, rollback, retained funds, package and history')

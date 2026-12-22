@@ -43,16 +43,16 @@ final class ReportPdf
             if ($block['type']==='heading' && ($blocks[$index+1]['type']??null)==='metrics') {
                 $height=40;
                 foreach ($blocks[$index+1]['items'] as $label=>$value) {
-                    $height+=16+15*count($this->wrap($label.': '.$value,11,self::BODY-20));
+                    $height+=16+17*count($this->wrap($label.': '.$value,12,self::BODY-20));
                 }
                 if (($blocks[$index+2]['type']??null)==='paragraph') {
-                    $height+=17*count($this->wrap($blocks[$index+2]['text'],11,self::BODY))+4;
+                    $height+=18*count($this->wrap($blocks[$index+2]['text'],12,self::BODY))+4;
                 }
                 if ($height<=self::HEIGHT-92) $this->space($height);
             }
             switch ($block['type']) {
-                case 'title': $this->paragraph($block['text'],21,true);break;
-                case 'heading': $this->space(35);$this->y+=10;$this->paragraph($block['text'],15,true);break;
+                case 'title': $this->paragraph($block['text'],18,true);break;
+                case 'heading': $this->space(82);$this->y+=10;$this->paragraph($block['text'],15,true);break;
                 case 'paragraph': $this->paragraph($block['text']);break;
                 case 'progress':
                     $this->paragraph($block['text']);$this->space(14);
@@ -60,10 +60,10 @@ final class ReportPdf
                     $this->rect(self::MARGIN,$this->y,self::BODY*max(0,min(100,$block['value']))/100,7,'0.25 0.55 0.42');$this->y+=15;break;
                 case 'metrics':
                     foreach ($block['items'] as $label=>$value) {
-                        $lines=$this->wrap($label.': '.$value,11,self::BODY-20);
-                        $height=16+15*count($lines);$this->space($height);
+                        $lines=$this->wrap($label.': '.$value,12,self::BODY-20);
+                        $height=16+17*count($lines);$this->space($height);
                         $this->rect(self::MARGIN,$this->y,self::BODY,$height-4,'0.92 0.96 0.94');
-                        foreach ($lines as $i=>$line) $this->write($line,self::MARGIN+10,$this->y+13+15*$i,11);
+                        foreach ($lines as $i=>$line) $this->write($line,self::MARGIN+10,$this->y+15+17*$i,12);
                         $this->y+=$height;
                     }break;
                 case 'table':
@@ -105,6 +105,7 @@ final class ReportPdf
     }
     private function flush(): void
     {
+        $this->rect(self::MARGIN,self::HEIGHT-35,self::BODY,1,'0.81 0.89 0.86');
         $this->write((string)(count($this->pages)+1),self::WIDTH/2,self::HEIGHT-20,9);
         $this->pages[]=$this->current;$this->current='';$this->y=48;
     }
@@ -141,7 +142,7 @@ final class ReportPdf
         }
         return $lines;
     }
-    private function paragraph(string $text,float $size=11,bool $heading=false): void
+    private function paragraph(string $text,float $size=12,bool $heading=false): void
     {
         foreach ($this->wrap($text,$size,self::BODY) as $line) {
             $this->space($size+7);$this->y+=$size;$this->write($line,self::MARGIN,$this->y,$size,$heading);$this->y+=6;
@@ -156,14 +157,18 @@ final class ReportPdf
     {
         $columns=[105,105,145,152];
         $header=static fn($headers)=>array_map(fn($h)=>[$h],$headers);
-        $this->space(28);
+        $this->space(58);
         $this->tableRow($header($headers),$columns,true);
         foreach ($rows as $row) {
             $cells=[];
-            foreach ($row as $i=>$text) $cells[]=$this->wrap($text,10,$columns[$i]-14);
+            foreach ($row as $i=>$text) $cells[]=$this->wrap($text,11,$columns[$i]-14);
             $remaining=max(array_map('count',$cells));
+            if ($remaining <= 44 && $this->y+12+15*$remaining > self::HEIGHT-44) {
+                $this->flush();
+                $this->tableRow($header($headers),$columns,true);
+            }
             while ($remaining>0) {
-                $capacity=(int)floor((self::HEIGHT-44-$this->y-12)/13);
+                $capacity=(int)floor((self::HEIGHT-44-$this->y-12)/15);
                 if ($capacity<1) {$this->flush();$this->tableRow($header($headers),$columns,true);continue;}
                 $take=min($remaining,$capacity);
                 $part=array_map(fn($cell)=>array_slice($cell,0,$take),$cells);
@@ -176,10 +181,12 @@ final class ReportPdf
     }
     private function tableRow(array $cells,array $columns,bool $header): void
     {
-        $height=10+13*max(array_map('count',$cells));$x=self::MARGIN;
+        $height=12+15*max(array_map('count',$cells));$x=self::MARGIN;
         foreach ($cells as $i=>$lines) {
             $this->rect($x,$this->y,$columns[$i]-1,$height-1,$header?'0.86 0.93 0.89':'0.96 0.97 0.97');
-            foreach ($lines as $j=>$line) $this->write($line,$x+7,$this->y+12+$j*13,10,$header);
+            $this->current.=sprintf("0.77 0.84 0.82 RG 0.5 w %.2F %.2F %.2F %.2F re S\n",
+                $x,self::HEIGHT-$this->y-$height,$columns[$i],$height);
+            foreach ($lines as $j=>$line) $this->write($line,$x+7,$this->y+16+$j*15,11,$header);
             $x+=$columns[$i];
         }
         $this->y+=$height;
@@ -190,7 +197,7 @@ final class ReportPdf
         if (!empty($chart['limited'])) $this->paragraph('Последние полные дни с результатами (до 5000 записей).');
         foreach ($chart['series'] as $series) {
             $this->space(235);
-            $this->paragraph($series['scale'].' · максимум '.$series['maximum'],11,true);
+            $this->paragraph($series['scale'].' · максимум '.$series['maximum'],12,true);
             $top=$this->y;$bottom=$top+125;$left=self::MARGIN+40;$right=self::WIDTH-self::MARGIN;
             $points=$series['points'];$first=$points?strtotime($points[0]['date'].' UTC'):null;$last=$points?strtotime($points[count($points)-1]['date'].' UTC'):null;
             for ($i=0;$i<=4;$i++) {

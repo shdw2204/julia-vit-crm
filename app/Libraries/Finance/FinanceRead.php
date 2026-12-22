@@ -264,7 +264,12 @@ SQL, [$today,$today,$today,$today])->getResultArray();
             ->join('directions d','d.id=p.direction_id')->join('teaching_conditions c','c.preparation_id=p.id')
             ->where($scope,null,false)->groupStart()->where('c.unit_cents >',0)->orWhere('c.package_cents >',0)->groupEnd();
         if ($preparations) $query->whereIn('p.id',array_unique(array_map('intval',$preparations)));
-        return $query->orderBy('s.full_name')->orderBy('p.exam_year')->get()->getResultArray();
+        $options = $query->orderBy('s.full_name')->orderBy('p.exam_year')->get()->getResultArray();
+        if ($options) {
+            $options[0]['rates'] = array_map(static fn($t) => [(int)$t['id'], (int)$t['lesson_count'],
+                (int)$t['price_cents'], (int)$t['validity_days']], $this->tariffs(currentOnly:true));
+        }
+        return $options;
     }
 
     public function preparations(?int $student = null, ?ListPage $pager = null): array

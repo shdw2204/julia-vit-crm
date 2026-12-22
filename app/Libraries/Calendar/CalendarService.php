@@ -341,7 +341,15 @@ final class CalendarService
             $entry = $this->entry($id, $actor);
             $this->assertOpen($entry);
             $inputZone = self::editZone($entry, $this->zone);
-            [$start, $end] = $this->interval($input, (bool) $entry['all_day'], $inputZone);
+            if ($entry['type'] === 'lesson' && isset($input['plan_start'])) {
+                if ($entry['starts_at'] !== ($input['original_start'] ?? '')) {
+                    throw new DomainException('Занятие уже перенесено. Обновите план.');
+                }
+                $start = Schedule::localDateTime($input['plan_start'], $this->zone);
+                $end = $start->add(new \DateInterval('PT90M'));
+            } else {
+                [$start, $end] = $this->interval($input, (bool) $entry['all_day'], $inputZone);
+            }
             if ($entry['type'] === 'lesson' && ($start < $this->now || ! $this->targetAvailable($entry))) {
                 throw new DomainException('Выберите время в будущем для активной подготовки или группы.');
             }

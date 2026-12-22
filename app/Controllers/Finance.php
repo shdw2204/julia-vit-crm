@@ -161,11 +161,11 @@ class Finance extends BaseController
             }
             $result = (new FinanceService(FinanceStore::connect()))->execute($action, $input, (int) session('user_id'), $key);
             $destination = match ($action) {
-                'draft' => 'payment/' . $result,
+                'draft', 'receive' => 'payment/' . $result,
                 'delete_draft' => 'payments',
                 default => $back,
             };
-            return redirect()->to(site_url('teacher/finance/' . $destination))->with('success', 'Операция сохранена.');
+            return redirect()->to(site_url('teacher/finance/' . $destination))->with('success', $action === 'receive' ? 'Оплата подтверждена. Занятия зачислены.' : 'Операция сохранена.');
         } catch (DomainException $e) {
             $message = $e->getMessage();
         } catch (Throwable $e) {

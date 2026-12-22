@@ -12,6 +12,12 @@ final class Payments
     {
     }
 
+    public static function receiptPrice(array $terms, int $count): int
+    {
+        return $count === (int)$terms['package_count'] && $terms['package_cents'] !== null
+                ? (int)$terms['package_cents'] : $count*(int)$terms['unit_cents'];
+    }
+
     public function draft(array $input, int $actor, bool $robokassaTest = false): int
     {
         $access = new Ownership($this->store->db);
@@ -25,8 +31,7 @@ final class Payments
             $terms = $this->store->db->query('SELECT p.student_id,c.* FROM preparations p JOIN teaching_conditions c
                 ON c.preparation_id=p.id WHERE p.id=? AND p.created_by=? FOR UPDATE',[$pid,$actor])->getRowArray();
             if (!$terms) throw new DomainException('Заполните стоимость в подготовке.');
-            $sum = $count === (int)$terms['package_count'] && $terms['package_cents'] !== null
-                ? (int)$terms['package_cents'] : $count*(int)$terms['unit_cents'];
+            $sum = self::receiptPrice($terms, $count);
             if ($sum<=0) throw new DomainException('Для этого количества занятий нет цены. Проверьте подготовку.');
             $credit = array_sum(array_column((new PackageBalance($this->store))->transferable($pid,$actor),'cents'));
             $sum -= min($sum,$credit);

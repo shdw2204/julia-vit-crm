@@ -1,7 +1,7 @@
 <?php
 $openForm = static function (string $action, string $back, ?int $id = null): void {
     $labels = [
-        'draft' => 'Добавить платёж', 'buy' => 'Создать пакет', 'tariff' => 'Сохранить версию тарифа',
+        'receive' => 'Добавить оплату', 'draft' => 'Добавить платёж', 'buy' => 'Создать пакет', 'tariff' => 'Сохранить версию тарифа',
         'confirm' => 'Подтвердить поступление', 'delete_draft' => 'Удалить черновик',
         'allocate' => 'Распределить оплату', 'correct_receipt' => 'Скорректировать сумму',
         'reverse_allocation' => 'Отменить распределение', 'thaw' => 'Разморозить пакет',
