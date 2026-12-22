@@ -9,8 +9,8 @@ $counts=static fn()=>array_map(fn($t)=>$db->table($t)->countAllResults(),
 $beforePersonal=$counts();
 $personal=['type'=>'personal','personal_editor'=>'1','title'=>'Личный визит','color'=>'#187634','comment'=>'Запись',
     'starts_at'=>'2028-01-03T11:00','ends_at'=>'2028-01-03T11:23','alert_900'=>'1','alert_3600'=>'1'];
-foreach (['10:30','11:30'] as $clock) {
-    rejects(fn()=>$calendar->create(['starts_at'=>'2027-02-01T'.$clock,'ends_at'=>'2027-02-01T'.$clock[0].$clock[1].':55']+$personal,1),
+foreach (['10','11'] as $clock) {
+    rejects(fn()=>$calendar->create(['starts_at'=>'2027-02-01T'.$clock.':30','ends_at'=>'2027-02-01T'.$clock.':55']+$personal,1),
         'Пересечение','blocking personal event checks group and individual calendar');
 }
 $pc=new CalendarService($db,new DateTimeZone('UTC'),new DateTimeImmutable('2028-01-01T00:00Z'));
@@ -50,4 +50,22 @@ foreach (['monthly'=>['01-31','02-29','03-31'],'biweekly'=>['01-31','02-14','02-
     check(array_map(fn($e)=>substr($e['starts_at'],5,5),$days)===$expected && $days[0]['ends_at']==='2028-02-02 00:00:00',
         'multi-day inclusive personal recurrence '.$freq);
 }
+$weekly=['title'=>'Бессрочно','frequency'=>'weekly','finish'=>'forever','personal_request'=>str_repeat('a',32)]+$seriesInput;
+$pc->create($weekly,1);
+rejects(fn()=>$pc->create($weekly,1),'уже сохранено','replayed personal drawer cannot duplicate a series');
+$dates=static fn()=>array_column($db->table('calendar_entries')->where(['title'=>'Бессрочно','status'=>'scheduled'])
+    ->orderBy('starts_at')->get()->getResultArray(),'starts_at');
+$pc->extend();
+check(count($dates())===13,'weekly personal events use 90-day horizon');
+$next=new CalendarService($db,new DateTimeZone('Asia/Tokyo'),new DateTimeImmutable('2028-01-08T00:00Z'));
+$next->extend();
+$next->extend();
+check(count($dates())===14 && $dates()[13]==='2028-04-03 11:00:00','only next personal slot generated in original zone');
+$weeklyList=$db->table('calendar_entries')->where(['title'=>'Бессрочно','status'=>'scheduled'])
+    ->orderBy('starts_at')->get()->getResultArray();
+$pc->editPersonal((int)$weeklyList[1]['id'],['expected_series'=>(string)$weeklyList[1]['series_id'],
+    'scope'=>'unfinished','starts_at'=>'2028-01-10T12:00','ends_at'=>'2028-01-10T12:35',
+    'frequency'=>'weekly','finish'=>'date','until_date'=>'2028-01-17','title'=>'Бессрочно']+$seriesInput,1);
+check($dates()===['2028-01-03 12:00:00','2028-01-10 12:00:00','2028-01-17 12:00:00'],
+    'all future series edits retain earlier future slots with inclusive end date');
 check($counts()===$beforePersonal,'no financial, attendance or learning-plan records from personal operations');

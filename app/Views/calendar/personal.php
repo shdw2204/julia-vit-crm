@@ -18,6 +18,7 @@ $action=$edit ? $event['id'].'/move' : 'create';
 ?>
 <form method="post" class="panel student-form calendar-form personal-form" data-personal action="<?= site_url('teacher/calendar/'.$action) ?>" <?= !$edit && !$retry?'hidden':'' ?>>
     <?= csrf_field() ?>
+    <?php if (!$edit): ?><input type="hidden" name="personal_request" value="<?= esc($get('personal_request',bin2hex(random_bytes(16))),'attr') ?>"><?php endif; ?>
     <input type="hidden" name="personal_editor" value="1">
     <label>Название <input name="personal_title" required maxlength="150" value="<?= esc($get('personal_title',$event['title'] ?? ''),'attr') ?>"></label>
     <small><?= esc($tz->getName()) ?></small>

@@ -68,6 +68,16 @@ final class CalendarService
             }
 
             if ($type === 'personal') {
+                // Serialize replays of the same drawer submission under calendar_write_lock.
+                if (isset($input['personal_request'])) {
+                    $token=$input['personal_request'];
+                    if (!preg_match('/^[a-f0-9]{32}$/D',$token)) throw new DomainException('Откройте форму заново.');
+                    foreach (['calendar_entries','calendar_series'] as $table) {
+                        $existing=$this->db->query("SELECT id FROM $table WHERE teacher_id=?
+                            AND personal_options->>'$.request'=? LIMIT 1 FOR UPDATE",[$actor,$token])->getRowArray();
+                        if ($existing) throw new DomainException('Это дело уже сохранено. Обновите календарь.');
+                    }
+                }
                 $entry['personal_options'] = PersonalRule::options($input,$start,$end);
                 if ($frequency !== 'once' && $start < $this->now && (!$allDay || $end <= $this->now)) {
                     throw new DomainException('Начните серию с текущего или будущего события.');
@@ -265,7 +275,7 @@ final class CalendarService
 
             $query = $this->db->table('calendar_entries')->whereIn('series_id', array_column($versions, 'id'))->where('teacher_id', $actor)
                 ->whereIn('status', ['scheduled', 'conflict']);
-            if ($personal) $query->where('starts_at >=',Schedule::utc($this->now));
+            if ($personal && $scope==='unfinished') $query->where('starts_at >=',Schedule::utc($this->now));
             if ($cutoff !== null) {
                 $query->where('occurrence_local >=', $cutoff . ' 00:00:00');
             }
@@ -409,6 +419,7 @@ final class CalendarService
                 $update['informational'] = (int) ($input['personal_mode'] === 'informational');
             }
             if ($personal) {
+                $input['personal_request']=json_decode($entry['personal_options'] ?? '{}',true)['request'] ?? null;
                 $update['personal_options']=PersonalRule::options($input,$start,$end);
                 $update['all_day']=(int)$allDay;
                 if ($entry['series_id']===null && ($input['frequency'] ?? 'once')!=='once') {

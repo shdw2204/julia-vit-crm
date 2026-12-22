@@ -30,7 +30,8 @@ final class PersonalRule
         $all_day = ($input['all_day'] ?? '')==='1';
         $span = $start->diff($end)->days;
         $informational = ($input['personal_mode'] ?? '')==='informational';
-        return json_encode(compact('color','comment','alerts','days','all_day','span','informational'),JSON_THROW_ON_ERROR);
+        $request=$input['personal_request'] ?? null;
+        return json_encode(compact('request','color','comment','alerts','days','all_day','span','informational'),JSON_THROW_ON_ERROR);
     }
 
     public static function series(array $entry, array $input, DateTimeImmutable $start, DateTimeImmutable $end): array
@@ -71,6 +72,11 @@ final class PersonalRule
         }
         if ($until!==null && ($until<$start->format('Y-m-d') || (int)$last->format('Y')>9998)) {
             throw new DomainException('Проверьте дату окончания повторений.');
+        }
+        if ($frequency==='weekdays' && $until!==null) {
+            $first=$start;
+            while (!in_array((int)$first->format('N'),$days,true)) $first=$first->modify('+1 day');
+            if ($first->format('Y-m-d')>$until) throw new DomainException('В этом периоде нет выбранных дней недели.');
         }
         return [
             'teacher_id'=>$entry['teacher_id'], 'title'=>$entry['title'], 'personal_options'=>$entry['personal_options'],

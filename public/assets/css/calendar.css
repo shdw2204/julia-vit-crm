@@ -87,6 +87,12 @@
 .personal-form input[type=color] {width:100%;height:38px;padding:3px}
 .workspace .schedule-event.schedule-block[data-personal-event] {
     border-inline-start-color:var(--personal-color);
+    box-shadow:inset 3px 0 var(--personal-color);
     color:var(--text);
     background:color-mix(in srgb,var(--personal-color) 15%,var(--surface));
 }
+
+.personal-form.student-form label, .personal-choices label {color:var(--text)}
+.personal-form fieldset {border:1px solid var(--line);border-radius:10px}
+.personal-form fieldset:disabled {color:var(--muted)}
+.personal-form .personal-pair input {max-width:100%}

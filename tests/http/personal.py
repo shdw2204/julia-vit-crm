@@ -14,12 +14,24 @@ def personal_calendar(page, out, student):
         for width in (390,768,1280,1920):
             page.set_viewport_size(dict(width=width,height=960))
             focus.scroll_into_view_if_needed()
+            if stage=='create':
+                drawer.locator('.drawer-content').evaluate('el=>el.scrollTop=0')
             for palette in ('coffee','green'):
                 for mode in ('light','dark'):
                     assert page.evaluate("""([palette,mode])=>{
                         const d=document.documentElement;
                         d.dataset.palette=palette;
                         if(mode==='dark') d.dataset.theme=mode; else delete d.dataset.theme;
+                        const form=document.querySelector('dialog[open] [data-personal]');
+                        if (form) {
+                            const label=getComputedStyle(form.querySelector('label')).color;
+                            const probe=document.createElement('span');
+                            probe.style.color='var(--text)';
+                            form.append(probe);
+                            const expected=getComputedStyle(probe).color;
+                            probe.remove();
+                            if (label!==expected) return false;
+                        }
                         return d.scrollWidth<=innerWidth+1;
                     }""",[palette,mode]), (stage,width,palette,mode)
                     page.screenshot(path=out/f'personal-{stage}-{width}-{palette}-{mode}.jpg',quality=84,animations='disabled')
@@ -37,6 +49,7 @@ def personal_calendar(page, out, student):
     name='Встреча в студии'
     field('personal_title').fill(name)
     field('ends_at_time').fill('11:17')
+    field('color').fill('#296c96')
     field('alert_900').check()
     field('alert_3600').check()
     field('comment').fill('Синтетическое дело PR34')
@@ -81,6 +94,7 @@ def personal_calendar(page, out, student):
     target.dispatch_event('drop',{'dataTransfer':transfer})
     assert field('starts_at_time').input_value()=='12:00'
     assert field('ends_at_time').input_value()=='13:17'
+    assert field('color').input_value()=='#296c96'
     assert field('comment').input_value()=='Синтетическое дело PR34'
     assert field('alert_900').is_checked() and field('alert_3600').is_checked()
     field('ends_at_time').fill('13:25')
