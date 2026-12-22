@@ -2,7 +2,7 @@
 .reference-shell .workspace { font-size:14px; }
 .reference-shell .workspace :is(.button,input,select) { font-size:13px; min-height:40px; margin:0; border-radius:10px; }
 .reference-shell .workspace :is(.button.primary,.receipt-action .drawer-trigger,.finance-nav [aria-current]) {
-    background:#b3ffb9; border:1px solid #78d985; color:#152e1e;
+    background:var(--mint); border:1px solid var(--detail); color:var(--forest);
 }
 .reference-shell .workspace .button:hover { outline:1px solid var(--muted); }
 .reference-shell .workspace .button.secondary:not([aria-current]):not(.receipt-action *) { background:var(--surface); color:var(--text); }
@@ -28,7 +28,7 @@
 .record-head,.course-overview,.income,.thread-paper { background:var(--surface); border:1px solid var(--line); border-radius:16px; }
 .record-head { display:flex; gap:24px; padding:18px 20px; min-height:202px; overflow-wrap:anywhere; }
 .record-face { width:128px; height:128px; font-size:38px; font-weight:600; background:var(--subtle); }
-.record-face svg { color:#8976a7; width:95px; height:95px; }
+.record-face svg { color:var(--muted); width:95px; height:95px; }
 .record-data { flex:1; min-width:0; }
 .record-title { flex-wrap:wrap; margin-bottom:13px; gap:7px; }
 .reference-shell .record-title h2 { font-size:27px; margin:0 auto 0 0; }
@@ -49,7 +49,7 @@
 .course-grid h3 a:not(.button) { color:var(--text); }
 .summary-tile,.score-plot { border-radius:11px; background:var(--subtle); border:1px solid var(--line); padding:12px; font-size:12px; color:var(--muted); }
 .summary-tile strong { display:block; color:var(--text); font-size:21px; margin:6px 0; }
-.summary-tile progress { width:100%; height:9px; display:block; margin:7px 0; accent-color:#74da84; }
+.summary-tile progress { width:100%; height:9px; display:block; margin:7px 0; accent-color:var(--detail); }
 .score-plot { height:180px; display:grid; place-items:center; }
 .score-plot svg { width:100%; height:100%; border-left:1px solid var(--muted); border-bottom:1px solid var(--muted); }
 .lesson-dates { font-size:11px; margin-top:10px; }

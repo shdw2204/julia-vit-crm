@@ -1,0 +1,62 @@
+/* The document and the two previews share the same tokens. */
+:root[data-palette], .palette-sample {
+    --bg:#f8f4f0; --surface:#fffdfb; --subtle:#f4ebe3; --line:#ddcbbd;
+    --text:#38231b; --muted:#715849; --accent:#914a2a; --accent-soft:#f9e3d3;
+    --mint:#e8b88e; --forest:#4d2418; --detail:#c26c3f;
+    --shadow:0 2px 3px #4d241805,0 6px 20px #4d241805;
+}
+:root[data-palette=green], .palette-sample[data-palette=green] {
+    --bg:#f3f6f1; --surface:#fefffc; --subtle:#e9f0e5; --line:#c8d6c6;
+    --text:#1e3529; --muted:#506657; --accent:#286345; --accent-soft:#dceedc;
+    --mint:#afd6af; --forest:#143a23; --detail:#56845b;
+    --shadow:0 2px 3px #143a2305,0 6px 20px #143a2305;
+}
+:root[data-palette][data-theme=dark], [data-theme=dark] .palette-sample {
+    --bg:#1e1713; --surface:#30241d; --subtle:#3c2e25; --line:#624b3e;
+    --text:#fff3e7; --muted:#dac1af; --accent:#f4b588; --accent-soft:#523324;
+    --detail:#e8a579; --shadow:none;
+}
+:root[data-palette=green][data-theme=dark], [data-theme=dark] .palette-sample[data-palette=green] {
+    --bg:#121e18; --surface:#1c3025; --subtle:#283e31; --line:#45634e;
+    --text:#eff9ef; --muted:#bfd2bf; --accent:#a7dfaf; --accent-soft:#314f3d;
+    --detail:#90c796;
+}
+:root { --border:var(--line); }
+html[data-palette] .brand-mark {background:linear-gradient(132deg,var(--mint),var(--detail));color:var(--forest)}
+html[data-palette] .bell b {background:var(--accent);color:var(--surface)}
+html[data-palette] :is(.object-picker-popover,.object-picker-trigger,.plan-slot-editor) {
+    background:var(--surface);color:var(--text);border-color:var(--line)
+}
+html[data-palette] :is(.object-picker-option[aria-selected=true],.object-picker-tab[aria-pressed=true],
+    [data-object-row]:hover,[data-object-row][aria-current=page],.roster li[aria-current],.roster-tabs a:first-child,
+    .report-tone label:has(input:checked)) {background:var(--accent-soft);color:var(--text);border-color:var(--detail)}
+html[data-palette] :is(.object-picker-option[data-highlight],.object-picker-option:hover) {
+    border-color:var(--detail);box-shadow:inset 0 0 0 1px var(--detail)
+}
+html[data-palette] .object-picker-trigger:focus-visible {outline-color:var(--accent)}
+html[data-palette] .object-picker-avatar {background:var(--subtle);color:var(--accent)}
+html[data-palette] .object-picker-option[aria-selected=true] .object-picker-check {background:var(--accent);color:var(--surface)}
+html[data-palette] :is(.report-document,.report-document tbody tr:nth-child(even),.report-document th) {
+    background:var(--surface);color:var(--text);border-color:var(--line)
+}
+html[data-palette] .report-document :is(h1,h2) {color:var(--accent);border-color:var(--line)}
+html[data-palette] .report-document :is(th,td) {border-color:var(--line)}
+html[data-palette] .report-document th {background:var(--subtle)}
+html[data-palette] .auth-body {background:radial-gradient(ellipse at 18% 4%,var(--accent-soft),transparent 54%),var(--bg)}
+html[data-palette] .workspace :is(.button.primary,.receipt-action .drawer-trigger,.finance-nav [aria-current]),
+html[data-palette] .auth-card .primary-button {background:var(--mint);border-color:var(--detail);color:var(--forest)}
+html[data-palette] .workspace .button.primary:hover {background:color-mix(in srgb,var(--mint) 88%,white)}
+html[data-palette] .workspace .button.danger {background:#fff2f2;color:#932a3b;border-color:#f7d8db}
+html[data-palette] .workspace :is(input,textarea,select):focus {border-color:var(--detail);box-shadow:0 0 0 3px var(--accent-soft)}
+html[data-palette] :is(.workspace,.auth-card) :is(input,select,textarea):not([type=hidden],[type=checkbox],[type=radio],[type=submit]) {color:var(--text);background-color:var(--surface)}
+html[data-palette] :is(.workspace,.auth-card) :is(input,textarea)::placeholder {color:var(--muted)}
+html[data-palette] :is(input[type=checkbox],input[type=radio],progress) {accent-color:var(--accent)}
+[data-appearance] fieldset {display:flex;flex-wrap:wrap;gap:14px;margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:var(--control)}
+[data-appearance] label {cursor:pointer;color:var(--text)}
+.palette-choice {flex:1 1 155px;min-width:0}
+.palette-sample {display:grid;grid-template-columns:24% 1fr;gap:7px;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:9px;height:92px;margin-bottom:8px}
+.palette-sample i {background:var(--surface);border:1px solid var(--line);border-radius:5px}
+.palette-sample i:first-child {grid-row:span 2;background:linear-gradient(var(--surface) 25%,var(--mint) 25% 44%,var(--surface) 44%)}
+.palette-sample i:last-child {background:var(--mint);width:65%}
+.palette-choice:has(:checked) .palette-sample {border-color:var(--accent)}
+[data-appearance] output {display:block;margin-top:8px;color:var(--accent)}

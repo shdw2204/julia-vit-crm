@@ -1,5 +1,5 @@
 <?php
-$sections = ['profile'=>'Профиль','account'=>'Пароль и сеансы','audit'=>'Журнал действий','storage'=>'Мои файлы'];
+$sections = ['profile'=>'Профиль','appearance'=>'Внешний вид','account'=>'Пароль и сеансы','audit'=>'Журнал действий','storage'=>'Мои файлы'];
 if ((new \App\Libraries\System\Settings(db_connect()))->operator((int)session('user_id'))) {
     $sections += \App\Controllers\SystemSettings::SYSTEM_SECTIONS;
 }

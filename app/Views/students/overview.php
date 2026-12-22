@@ -10,7 +10,7 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
 <details open class="course-overview">
     <summary><?= esc($overview['subject_name']) ?> · <?= esc($overview['direction_name']) ?> · <?= (int)$overview['exam_year'] ?></summary>
     <?php if (count($preparations)>1): ?>
-        <form method="get" class="filter-bar">
+        <form method="get" class="filter-bar" data-overview action="<?= site_url('teacher/students/'.$id) ?>">
             <input type="hidden" name="preparations" value="<?= $prepPage->number ?>">
             <input type="hidden" name="notes" value="<?= $notePage->number ?>">
             <input type="hidden" name="history" value="<?= $historyPage->number ?>">

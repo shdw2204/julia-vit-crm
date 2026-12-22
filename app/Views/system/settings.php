@@ -12,7 +12,27 @@ $example = static fn($key,$value)=>in_array($key,['date_format','time_format'],t
     <?php foreach (['success','error'] as $kind): ?>
         <?php if ($message = session()->getFlashdata($kind)): ?><p class="notice <?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>"><?= esc($message) ?></p><?php endif; ?>
     <?php endforeach; ?>
-    <?php if ($fields !== []): ?>
+    <?php if ($section === 'appearance'): ?>
+        <form method="post" action="<?= site_url('settings/appearance') ?>" data-appearance>
+            <?= csrf_field() ?>
+            <input type="hidden" name="version" value="<?= (int)$version ?>">
+            <fieldset><legend>Цветовая тема</legend>
+                <?php foreach (['coffee'=>'Коричневая','green'=>'Зелёная'] as $key=>$label): ?>
+                    <label class="palette-choice">
+                        <span class="palette-sample" data-palette="<?= $key ?>" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <input type="radio" name="palette" required value="<?= $key ?>" <?= $values['palette']===$key?'checked':'' ?>> <?= $label ?>
+                    </label>
+                <?php endforeach; ?>
+            </fieldset>
+            <fieldset><legend>Режим</legend>
+                <?php foreach (['light'=>'Светлый','dark'=>'Тёмный'] as $key=>$label): ?>
+                    <label><input type="radio" name="mode" required value="<?= $key ?>" <?= $values['mode']===$key?'checked':'' ?>> <?= $label ?></label>
+                <?php endforeach; ?>
+            </fieldset>
+            <button type="submit" class="button primary">Сохранить оформление</button>
+            <output aria-live="polite"></output>
+        </form>
+    <?php elseif ($fields !== []): ?>
     <?php
     $labels = [
         'profile_name'=>'Имя','avatar'=>'Аватар','logo'=>'Логотип','icon'=>'Иконка сайта','display_name'=>'Отображаемое имя','contact_details'=>'Контактные данные','personal_timezone'=>'Личный часовой пояс',
