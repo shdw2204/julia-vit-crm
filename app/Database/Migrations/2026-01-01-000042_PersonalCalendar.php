@@ -1,6 +1,6 @@
 <?php
 
-namespace AppDatabaseMigrations;
+namespace App\Database\Migrations;
 
 use CodeIgniter\Database\Migration;
 use RuntimeException;
