@@ -152,3 +152,107 @@ def half_balance(page, out):
     page.goto(card)
     assert '16 500,00 ₽' in metrics.inner_text() and metrics.get_by_text('11',exact=True).count()==1
     print('OK: PR32 student receipt, rollback, retained funds, package and history')
+
+    # Ephemeral PR32 probe, exclusively inside the disposable CI schema.
+    import os, subprocess, json
+    assert re.fullmatch(r'http://127\.0\.0\.1:\d+/',root)
+    assert os.environ['DB_HOST']=='127.0.0.1' and re.fullmatch('crm_ci_[0-9a-f]{10}',os.environ['DB_USER'])
+    def sql(statement):
+        code="""$u=getenv('DB_USER');$db=new mysqli('127.0.0.1',$u,getenv('DB_PASS'),$u.'_final',(int)getenv('DB_PORT'));
+        $r=$db->query(stream_get_contents(STDIN));echo json_encode($r===true?[]:$r->fetch_all());"""
+        return json.loads(subprocess.check_output(['php','-r',code],input=statement.encode()))
+    plan,ind,practice,gid=page.probe_context
+    members=[r[0] for r in sql(f"SELECT preparation_id FROM group_memberships WHERE group_id={gid} AND left_at IS NULL ORDER BY preparation_id")]
+    assert len(members)==2
+    data=[]
+    def record(*args):
+        data.append(args)
+        (out/'probe32.json').write_text(json.dumps(data,ensure_ascii=False,indent=2))
+        print('PROBE32',*args,flush=True)
+    for pid in members:
+        sql(f"INSERT INTO teaching_conditions(preparation_id,unit_cents,minutes,revision) VALUES({pid},120000,90,1) ON DUPLICATE KEY UPDATE unit_cents=120000")
+    units={p:int(sql(f'SELECT unit_cents FROM teaching_conditions WHERE preparation_id={p}')[0][0]) for p in members+[ind]}
+    def readcard(pid):
+        sid=sql(f'SELECT student_id FROM preparations WHERE id={pid}')[0][0]
+        page.goto(root+f'teacher/students/{sid}?overview={pid}')
+        tiles=page.locator('.card-finance-grid').first.locator('strong').all_inner_texts()
+        return [int(re.sub(r'\D','',v)) for v in tiles[:3]]
+    before=readcard(prep)
+    page.locator('.card-finance .drawer-trigger').click()
+    choice=panel.locator('[name=preparation_id]')
+    assert choice.input_value()==prep
+    panel.locator('[name=quantity]').fill('3')
+    for p in [ind,prep,ind]:
+        choice.select_option(p)
+        assert int(panel.locator('[name=net]').input_value())==3*units.get(p,150000)
+    if days.is_enabled():days.fill('90')
+    shot('switch32')
+    submit('Подтвердить получение')
+    assert page.locator('select[name=overview]').input_value()==ind,page.url
+    assert readcard(prep)==before
+    record('switch',prep,ind,before,readcard(ind))
+    for p in members:
+        page.goto(root+'teacher/finance/payments')
+        page.get_by_role('button',name='Добавить оплату',exact=True).click()
+        choice.select_option(p)
+        panel.locator('[name=quantity]').fill('3')
+        if days.is_enabled(): days.fill('90')
+        submit('Подтвердить получение')
+    expected={p:[3*u,3,0] for p,u in units.items()}
+    for p in expected: assert readcard(p)==expected[p],(p,readcard(p),expected[p])
+    page.goto(plan)
+    individual=page.locator('tr[data-status=scheduled] [name="lessons[]"]').evaluate_all('xs=>xs.map(x=>x.value)')[:3]
+    assert len(individual)==3,individual
+    group=[]
+    for n in range(3):
+        page.goto(root+'teacher/calendar/create')
+        panel.locator('[name=target]').select_option('group:'+gid)
+        panel.locator('[name=title]').fill('PR32 group '+str(n))
+        panel.locator('[name=starts_at]').fill(f'2036-03-{17+n}T13:00')
+        panel.locator('[name=ends_at]').fill(f'2036-03-{17+n}T14:30')
+        panel.get_by_role('button',name='Сохранить',exact=True).click()
+        outside=page.get_by_role('button',name='Сохранить вне рабочих часов',exact=True)
+        try: outside.wait_for(timeout=1000)
+        except Exception: pass
+        if outside.count(): outside.click()
+        page.wait_for_url(re.compile('/teacher/calendar/[0-9]+$'))
+        group.append(page.url.split('/')[-1])
+    for n,e in enumerate(individual+group):
+        sql(f"UPDATE calendar_entries SET starts_at=UTC_TIMESTAMP()-INTERVAL 12 HOUR+INTERVAL {n*2} HOUR, ends_at=UTC_TIMESTAMP()-INTERVAL 12 HOUR+INTERVAL {n*2+1} HOUR WHERE id={e} AND status='scheduled'")
+    for url,entries,students in [(plan,individual,[ind]),(practice,group,members)]:
+        for i,e in enumerate(entries):
+            page.goto(url)
+            row=page.locator(f'tr[data-lesson-row]:has(input[name="lessons[]"][value="{e}"])')
+            row.locator('[data-slot=status]').click()
+            page.locator('.plan-slot-editor:visible').get_by_text('Проведено',exact=True).click()
+            form=panel.locator('form[action$="/complete"]')
+            form.wait_for()
+            checks={}
+            for j,p in enumerate(students):
+                k=(i+j)%3
+                a=['present','absent','excused'][k]
+                decision=['charge','half','no_charge'][k]
+                form.locator(f'[name="people[{p}][attendance]"]').select_option(a)
+                form.locator(f'[name="people[{p}][decision]"]').select_option(decision)
+                amount=[units[p],units[p]//2,0][k]
+                expected[p][0]-=amount
+                expected[p][1]-=int(k!=2)
+                expected[p][2]+=units[p]//2 if k==1 else 0
+                checks[p]=(a,decision,amount)
+            shot('conduct32-'+e)
+            payload=form.evaluate('f=>Object.fromEntries(new FormData(f))')
+            submit('Сохранить и закрыть')
+            assert page.url==url and row.get_attribute('data-status')=='confirmed'
+            def facts():
+                return sql(f"""SELECT c.preparation_id,c.attendance,c.charge_decision,COUNT(l.id),COALESCE(SUM(l.amount_cents),0)
+                    FROM calendar_participants c LEFT JOIN finance_ledger l ON l.participant_id=c.id AND l.kind='debit'
+                    WHERE c.entry_id={e} GROUP BY c.id ORDER BY c.preparation_id""")
+            saved=facts()
+            payload['crm_csrf']=page.locator('meta[name=crm-csrf]').get_attribute('content')
+            retry=page.context.request.post(root+'teacher/calendar/'+e+'/complete',form=payload)
+            assert retry.ok and saved==facts() and len(saved)==len(students)
+            for p,a,d,num,total in saved:
+                assert (a,d,int(total))==checks[p] and int(num)==int(d!='no_charge'),saved
+                balance_now=readcard(p)
+                assert balance_now==expected[p],(balance_now,expected[p])
+                record('group' if len(students)==2 else 'individual',e,p,a,d,num,total,balance_now)

@@ -658,5 +658,6 @@ def daily(page, out, teacher_result_path, teacher):
     assert panel.locator('option:not([hidden])').first.get_attribute('value')=='Europe/Volgograd'
     shot('29-zone-search')
     print('OK: teacher audit, file history, current session, timezone navigation and search',flush=True)
+    page.probe_context=(plan,prep,practice,group_id)
     return avatar
 
