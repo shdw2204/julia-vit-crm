@@ -10,7 +10,7 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
 <details open class="course-overview">
     <summary><?= esc($overview['subject_name']) ?> · <?= esc($overview['direction_name']) ?> · <?= (int)$overview['exam_year'] ?></summary>
     <?php if (count($preparations)>1): ?>
-        <form method="get" class="filter-bar">
+        <form method="get" class="filter-bar" data-overview action="<?= site_url('teacher/students/'.$id) ?>">
             <input type="hidden" name="preparations" value="<?= $prepPage->number ?>">
             <input type="hidden" name="notes" value="<?= $notePage->number ?>">
             <input type="hidden" name="history" value="<?= $historyPage->number ?>">
@@ -26,7 +26,7 @@ $percent = empty($plan['total']) ? 0 : (int)round(100*$plan['done']/$plan['total
                 <a class="button secondary" href="<?= site_url('teacher/preparations/'.$overview['id']) ?>#progress-goals">Цели</a>
                 <a class="button secondary" href="<?= site_url('teacher/progress/student/'.$id) ?>?preparation=<?= (int)$overview['id'] ?>">Результаты</a>
                 <a class="button secondary" href="<?= site_url('teacher/analytics/progress/export') ?>?preparation=<?= (int)$overview['id'] ?>">Экспорт CSV</a>
-                <a data-drawer-link class="button primary" href="<?= site_url('teacher/progress/create') ?>?preparation=<?= (int)$overview['id'] ?>">＋ Результат</a>
+                <a data-drawer-link class="button primary" href="<?= site_url('teacher/progress/create') ?>?preparation=<?= (int)$overview['id'] ?>">+ Результат</a>
             </div>
             <?= view('progress/card_chart',['chart'=>$summary['chart']]) ?>
         </section>

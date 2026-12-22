@@ -9,6 +9,7 @@ import sys
 from urllib.request import HTTPCookieProcessor
 from urllib.parse import quote
 from playwright.sync_api import sync_playwright
+from appearance import matrix, switch_preparation, persistence
 from homework import browser as anonymous, login, post, request, root
 
 assert re.fullmatch(r'http://127\.0\.0\.1:\d+/', root)
@@ -83,6 +84,8 @@ for source, pattern in [
         for child in re.findall(pattern + r'/(?:edit|assign|work/\d+)', request(teacher, match[0])[0]):
             if child not in extra:
                 extra.append(child)
+routes[1][2].append("settings/appearance")
+routes[3][2].append("settings/appearance")
 sizes = [(360,800), (390,844), (768,1024), (1280,800), (1920,1080)]
 index = ['<!doctype html><meta charset="utf-8"><title>Julia Vit · CRM</title>',
          '<style>body{background:#f9f8ff;color:#27232f;font:16px system-ui;margin:3%}'
@@ -349,6 +352,7 @@ with sync_playwright() as pw:
                 page.mouse.move(0, 0)
                 page.evaluate('scrollTo(0,0)')
                 capture('page')
+                matrix(page, role, number, width, path, out)
                 modular = page.locator('link[href*="/modules.css?v="]').count()
                 protected = re.match(r'^(teacher|student)/(calendar|students|groups|finance|feedback|learning/plans?)(/|[?]|$)', path)
                 if protected or path == 'student/learning':
@@ -376,6 +380,7 @@ with sync_playwright() as pw:
                             'teacher/groups', 'teacher/finance', 'student/finance', 'teacher/feedback', 'student/feedback'):
                     theme = page.get_by_role('button', name='Тёмная тема')
                     theme.click()
+                    page.locator('[data-theme-toggle]:not([data-saving])').wait_for()
                     assert page.locator('html[data-theme=dark]').count() == 1
                     if path == 'teacher/calendar':
                         assert page.locator('[data-month-date]').count() in (28, 35, 42)
@@ -393,6 +398,7 @@ with sync_playwright() as pw:
                     }""")
                     capture('dark')
                     theme.click()
+                    page.locator('[data-theme-toggle]:not([data-saving])').wait_for()
                     assert page.locator('html[data-theme=dark]').count() == 0
                 if path == 'student/calendar':
                     page.locator('[data-mode=agenda]').click()
@@ -927,6 +933,7 @@ with sync_playwright() as pw:
                 teacher_avatar = daily(page,out,teacher_result_path,teacher)
                 from half_balance_browser import half_balance
                 half_balance(page,out)
+                switch_preparation(page,out)
                 page.goto(root+teacher_plan)
                 slot=page.locator('[data-lesson-row]').filter(has_text='45 мин').first
                 for width in (390,768,1280,1920):
@@ -991,6 +998,7 @@ with sync_playwright() as pw:
             context.close()
     from reference_capture import capture_references
     capture_references(browser, out.parent / "controls")
+    persistence(pw.chromium,out)
     browser.close()
 (out / 'index.html').write_text('\n'.join(index))
 assert not issues, issues[:20]

@@ -2,7 +2,7 @@
 <nav aria-label="<?= esc($label,'attr') ?>" class="roster">
     <form method="get" action="<?= site_url($path) ?>">
         <input type="search" name="q" aria-label="Поиск по списку" placeholder="<?= $people ? 'Поиск по ученикам' : 'Поиск по группам' ?>">
-        <a data-drawer-link class="button primary" href="<?= site_url($path.'/create') ?>">＋ Добавить</a>
+        <a data-drawer-link class="button primary" href="<?= site_url($path.'/create') ?>">+ Добавить</a>
         <div class="roster-filters">
             <?php foreach (['subject'=>'Все предметы','direction'=>'Все направления'] as $key=>$caption): ?>
                 <select data-facet="<?= $key ?>" aria-label="<?= $caption ?>"><option value=""><?= $caption ?></option></select>

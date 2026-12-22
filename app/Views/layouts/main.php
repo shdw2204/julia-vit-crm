@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
 <?php
 $settings = new \App\Libraries\System\Settings(db_connect());
 $branding = $settings->global();
 $user = (int) session('user_id');
-$personal = $settings->scope($user)['values'];
+$preferences = $settings->scope($user);
+$personal = $preferences['values'];
 $teacher = session('user_role') === 'teacher';
 $role = $teacher ? 'teacher' : 'student';
 $name = ($personal['display_name'] ?? '') ?: (($personal['profile_name'] ?? '') ?: ($teacher ? 'Преподаватель' : 'Ученик'));
@@ -36,6 +36,7 @@ $allLinks = $workspace + $study + $manage;
 $referenceOrder = ['home','calendar','students','groups','learning','finance','feedback'];
 $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_intersect_key(['home'=>'Главная'] + $allLinks, array_flip($referenceOrder)));
 ?>
+<html lang="ru" data-palette="<?= ($personal['palette'] ?? '') === 'green' ? 'green' : 'coffee' ?>"<?= ($personal['mode'] ?? '') === 'dark' ? ' data-theme="dark"' : '' ?>>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -67,6 +68,7 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
         <link rel="stylesheet" href="<?= base_url('assets/css/sections.css') ?>">
         <script defer src="<?= base_url('assets/js/sections.js') ?>"></script>
     <?php endif; ?>
+    <link rel="stylesheet" href="<?= base_url('assets/css/appearance.css') ?>">
 </head>
 <body<?= $referenceShell ? ' class="reference-shell"' : '' ?> data-crm-user="<?= $user ?>" data-section="<?= esc($current,'attr') ?>">
 <a class="skip" href="#workspace">К содержанию</a>
@@ -113,7 +115,7 @@ $referenceLinks = array_replace(array_fill_keys($referenceOrder,''), array_inter
             <h1><?= esc($pageTitle ?? $branding['crm_name']) ?></h1>
             <button type="button" class="search-open" aria-label="Поиск по разделам"><?= $icon('search') ?><span>Поиск по разделам</span><kbd>Ctrl K</kbd></button>
             <a class="icon-btn bell" href="<?= site_url('notifications') ?>" aria-label="Уведомления, непрочитанных <?= $unread ?>"><?= $icon('notifications') ?><?php if ($unread): ?><b><?= $unread ?></b><?php endif; ?></a>
-            <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Тёмная тема" aria-pressed="false" hidden>◐</button>
+            <button type="button" class="icon-btn theme-toggle" data-theme-toggle data-save="<?= site_url('settings/appearance') ?>" data-version="<?= (int)$preferences['version'] ?>" aria-label="Тёмная тема" aria-pressed="false" hidden>◐</button>
             <a class="profile-link" href="<?= site_url('settings/profile') ?>" aria-label="Профиль">
                 <?php if (! empty($personal['avatar'])): ?><img class="avatar" src="<?= site_url('settings/avatar') ?>" alt="">
                 <?php else: ?><span class="avatar"><?= esc(mb_strtoupper(mb_substr($name,0,1))) ?></span><?php endif; ?>

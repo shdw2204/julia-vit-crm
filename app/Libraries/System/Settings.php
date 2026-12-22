@@ -22,6 +22,7 @@ final class Settings
     ];
     public const PERSONAL = ['profile_name','avatar','display_name','contact_details','personal_timezone','date_format','time_format'];
     public const DEFAULTS = [
+        'palette'=>'coffee','mode'=>'light',
         'crm_name'=>'CRM преподавателя','project_name'=>'Julia Vit','contact_email'=>'','contact_details'=>'',
         'system_timezone'=>'','date_format'=>'d.m.Y','time_format'=>'H:i','registration_enabled'=>true,
         'registration_recipient'=>0,'upload_mib'=>20,'mail_enabled'=>true,'mail_host'=>'','mail_port'=>587,
@@ -82,9 +83,13 @@ final class Settings
 
     public function save(int $actor, string $section, int $version, array $input, array $images = []): void
     {
-        $personal = $section === 'profile';
+        $personal = in_array($section, ['profile','appearance'], true);
         $scope = $personal ? $actor : 0;
-        $fields = $personal ? self::PERSONAL : (self::GLOBAL[$section] ?? []);
+        $fields = match ($section) {
+            'profile' => self::PERSONAL,
+            'appearance' => ['palette','mode'],
+            default => self::GLOBAL[$section] ?? [],
+        };
         if ($actor < 1 || $fields === [] || (! $personal && ! $this->operator($actor))) {
             throw new DomainException('Настройка недоступна.');
         }
@@ -144,6 +149,8 @@ final class Settings
         $v = trim($raw);
         $limits = ['upload_mib'=>[1,20],'mail_port'=>[1,65535],'registration_recipient'=>[0,PHP_INT_MAX],'recovery_limit'=>[1,10]];
         $allowed = match ($key) {
+            'palette' => in_array($v,['coffee','green'],true),
+            'mode' => in_array($v,['light','dark'],true),
             'system_timezone','personal_timezone' => UserTimeZone::valid($v),
             'date_format' => in_array($v,['d.m.Y','Y-m-d','d/m/Y'],true),
             'time_format' => in_array($v,['H:i','g:i A'],true),

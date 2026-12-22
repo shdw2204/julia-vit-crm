@@ -27,7 +27,7 @@ final class SystemSettings extends BaseController
 
     private function authorize(Settings $settings, string $section): void
     {
-        if (! in_array($section,['profile','account','audit','storage'],true)
+        if (! in_array($section,['profile','appearance','account','audit','storage'],true)
             && (! isset(self::SYSTEM_SECTIONS[$section]) || ! $settings->operator($this->actor()))) {
             throw PageNotFoundException::forPageNotFound();
         }
@@ -40,12 +40,12 @@ final class SystemSettings extends BaseController
         $actor = $this->actor();
         $this->authorize($settings,$section);
         $operator = $settings->operator($actor);
-        $scope = $settings->scope($section === 'profile' ? $actor : 0);
+        $scope = $settings->scope(in_array($section,['profile','appearance'],true) ? $actor : 0);
         $values = $scope['values'] + Settings::DEFAULTS;
         if ($section === 'profile') {
             $values['personal_timezone'] = UserTimeZone::forUser($db,$actor)->getName();
         }
-        $sections = ['profile'=>'Профиль','account'=>'Пароль и сеансы','audit'=>'Журнал действий','storage'=>'Мои файлы'];
+        $sections = ['profile'=>'Профиль','appearance'=>'Внешний вид','account'=>'Пароль и сеансы','audit'=>'Журнал действий','storage'=>'Мои файлы'];
         if ($operator) {
             $sections += self::SYSTEM_SECTIONS;
         }

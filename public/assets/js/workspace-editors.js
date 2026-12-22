@@ -106,7 +106,7 @@
     }
 
     const sheetFilters = '[data-lesson-search], [data-lesson-filter], [data-lesson-sort], [data-sheet-column]';
-    const scrollAreas = '.table-card, .settings-nav, .calendar-scroll, .calendar-week, .month-viewport, .plan-table-scroll';
+    const scrollAreas = '.table-card, .settings-nav, .calendar-scroll, .calendar-week, .month-viewport, .plan-table-scroll, .reference-directory-nav, .roster ul';
 
     function rememberPage() {
         const forms = [...workspace.querySelectorAll('form[method=get]:not(dialog form)')];
@@ -429,10 +429,11 @@
             const key = editorKey(trigger);
             let destination = origin;
             const receipt = content.querySelector('[data-receipt-rates]');
-            if (receipt && /\/teacher\/students\/\d+$/.test(location.pathname)) {
-                const current = new URL(origin);
+            if (receipt && workspace.querySelector('form[data-overview]')) {
+                const current = new URL(workspace.querySelector('form[data-overview]').action);
+                current.search = location.search;
                 const prep = receipt.closest('form').elements.preparation_id.value;
-                if (prep !== workspace.querySelector('select[name=overview]')?.value) {
+                if (prep !== workspace.querySelector('select[name=overview]')?.value || current.pathname !== location.pathname) {
                     current.searchParams.set('overview', prep);
                     destination = current.href;
                     state.filters = [];
@@ -741,6 +742,25 @@
 
     workspace.addEventListener('submit', async event => {
         const form = event.target;
+        if (form.matches('form[data-overview]')) {
+            event.preventDefault();
+            if (form.dataset.pending) return;
+            const url = sameOrigin(form.action);
+            url.search = new URLSearchParams(new FormData(form));
+            const state = rememberPage();
+            form.dataset.pending = 'true';
+            form.querySelector('button[type=submit]').disabled = true;
+            try {
+                await refreshWorkspace(url.href, state, null, () => {});
+                history.replaceState(history.state, '', url);
+            } catch {
+                feedback('Не удалось обновить подготовку. Повторите попытку.', true);
+            } finally {
+                delete form.dataset.pending;
+                form.querySelector('button[type=submit]').disabled = false;
+            }
+            return;
+        }
         if (!form.matches('form[data-plan-inline]') || event.defaultPrevented) return;
         event.preventDefault();
         if (form.dataset.pending) return;

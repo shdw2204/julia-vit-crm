@@ -322,7 +322,7 @@ class Auth extends BaseController
                 'session_token_hash' => hash('sha256', $sid),
                 'ip_address' => $this->request->getIPAddress(),
                 'user_agent' => substr((string) $this->request->getUserAgent(), 0, 500),
-                'expires_at' => gmdate('Y-m-d H:i:s', time() + 604800),
+                'expires_at' => gmdate('Y-m-d H:i:s', time() + \Config\Session::LIFETIME),
             ]);
             $db->table('users')->where('id', $user['id'])->update(['last_login_at' => gmdate('Y-m-d H:i:s')]);
             if ($db->tableExists('system_events')) {
