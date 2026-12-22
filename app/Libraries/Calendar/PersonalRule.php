@@ -34,6 +34,24 @@ final class PersonalRule
         return json_encode(compact('request','color','comment','alerts','days','all_day','span','informational'),JSON_THROW_ON_ERROR);
     }
 
+    /** Count the start date only when its weekday is selected. */
+    public static function weekdayEnd(DateTimeImmutable $start, array $days, int $count): DateTimeImmutable
+    {
+        $offsets = [];
+        $weekday = (int) $start->format('N');
+        for ($offset = 0; $offset < 7; ++$offset) {
+            if (in_array(($weekday - 1 + $offset) % 7 + 1, $days, true)) {
+                $offsets[] = $offset;
+            }
+        }
+        if (!$offsets || $count < 1) {
+            throw new DomainException('Укажите дни недели и количество событий.');
+        }
+        $index = $count - 1;
+        $distance = intdiv($index, count($offsets)) * 7 + $offsets[$index % count($offsets)];
+        return $start->modify("+{$distance} days");
+    }
+
     public static function series(array $entry, array $input, DateTimeImmutable $start, DateTimeImmutable $end): array
     {
         $frequency = $input['frequency'] ?? '';
@@ -54,9 +72,10 @@ final class PersonalRule
                     $month = $start->modify('first day of this month')->modify("+$n months");
                     $last = $month->modify('+'.(min((int)$start->format('j'),(int)$month->format('t'))-1).' days');
                 } elseif ($frequency==='weekdays') {
-                    $last = $start->modify('+'.intdiv($n,count($days)).' weeks');
-                    $left = $n%count($days);
-                    while (!in_array((int)$last->format('N'),$days,true) || $left-- > 0) $last=$last->modify('+1 day');
+                    $last = self::weekdayEnd($start, $days, $count);
+                    // Preserve the distinction from a manually chosen end date.
+                    $options['weekday_count'] = $count;
+                    $entry['personal_options'] = json_encode($options, JSON_THROW_ON_ERROR);
                 } else {
                     $last=$start->modify('+'.($n*$step).($frequency==='weekly'?' weeks':' days'));
                 }

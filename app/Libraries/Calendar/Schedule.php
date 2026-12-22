@@ -123,13 +123,18 @@ final class Schedule
         // A series explicitly scheduled beyond today's horizon must be visible at its anchor.
         $origin = isset($series['personal_options']) ? max($today,$first) : $today;
         $lastDate = $origin->modify('+' . self::HORIZON_DAYS . ' days');
+        $personal = json_decode($series['personal_options'] ?? 'null', true);
+        if ($series['frequency'] === 'weekdays' && isset($personal['weekday_count'])) {
+            // Bound work by the same number of slots as a daily series (today + 90),
+            // not by elapsed days. Sparse counted series can span many more weeks.
+            $lastDate = PersonalRule::weekdayEnd($origin, $personal['days'], self::HORIZON_DAYS + 1);
+        }
         if ($series['until_date'] !== null) {
             $lastDate = min($lastDate, self::date($series['until_date'], $zone));
         }
         if (($series['generate_before_date'] ?? null) !== null) {
             $lastDate = min($lastDate, self::date($series['generate_before_date'], $zone)->modify('-1 day'));
         }
-        $personal = json_decode($series['personal_options'] ?? 'null', true);
         $step = (int) $series['repeat_every'] * ($series['frequency'] === 'weekly' ? 7 : 1);
         $startDay = max($first, $today);
         $offset = (int) $first->diff($startDay)->days;

@@ -69,3 +69,5 @@ $pc->editPersonal((int)$weeklyList[1]['id'],['expected_series'=>(string)$weeklyL
 check($dates()===['2028-01-03 12:00:00','2028-01-10 12:00:00','2028-01-17 12:00:00'],
     'all future series edits retain earlier future slots with inclusive end date');
 check($counts()===$beforePersonal,'no financial, attendance or learning-plan records from personal operations');
+
+require __DIR__.'/personal_weekdays.php';
