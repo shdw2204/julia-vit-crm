@@ -96,7 +96,7 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
     <?php if (! $open || $full): ?>
         <p><?= $full ? 'Свободных мест нет.' : 'Чтобы добавить ученика, откройте набор или возобновите занятия.' ?></p>
     <?php else: ?>
-        <p class="muted">Подходят активные групповые подготовки по тому же предмету, направлению и году.</p>
+        <p class="muted">Выберите ученика. Подготовка оформится автоматически по параметрам группы.</p>
         <form class="inline-actions" method="get">
             <input type="search" name="q" value="<?= esc($q,'attr') ?>" aria-label="Найти ученика" placeholder="Имя ученика">
             <button class="button secondary">Найти</button>
@@ -104,13 +104,12 @@ $full = $group['max_members'] !== null && $group['enrolled'] >= $group['max_memb
         <?php foreach ($candidates as $candidate): ?>
             <form data-drawer-form="Добавить в группу" data-drawer-trigger="Добавить <?= esc($candidate['full_name'], 'attr') ?>" class="candidate" method="post" action="<?= site_url($path . '/members') ?>">
                 <?= csrf_field() ?>
-                <input type="hidden" name="preparation_id" value="<?= (int) $candidate['id'] ?>">
+                <input type="hidden" name="student_id" value="<?= (int) $candidate['id'] ?>">
                 <span><?= esc($candidate['full_name']) ?></span><button class="button primary">Добавить</button>
             </form>
         <?php endforeach; ?>
-        <?php if (! $candidates): ?><p>Подходящих подготовок не найдено.</p><?php endif; ?>
+        <?php if (! $candidates): ?><p>Ученики для добавления не найдены.</p><?php endif; ?>
         <?= view('layouts/list_page', ['pager'=>$pick,'path'=>$path,'pageKey'=>'pick','filters'=>['q'=>$q]]) ?>
-        <a data-drawer-link class="small-link" href="<?= site_url('teacher/preparations/create') ?>">+ Новая подготовка</a>
     <?php endif; ?>
 </details>
 </div>

@@ -42,9 +42,11 @@ ledger = "SELECT CONCAT(COUNT(*),':',SUM(amount_cents)) FROM finance_ledger"
 before = sql(ledger)
 
 
-def submit(path, name, limit, state='active', repeat=False):
+def submit(path, name, limit, state='active', repeat=False, roster=()):
     data = dict(name=name, subject_id=1, direction_id=1, exam_year=2027, status=state,
                 color='#7456bb', max_members=limit)
+    for index, sid in enumerate(roster):
+        data[f'students[{index}]'] = sid
     form = request(teacher, path)[0]
     data['form_id'] = re.search(r'name="form_id" value="([^"]+)"', form)[1]
     result = post(teacher, path, form, data)[1]['Location']
@@ -204,3 +206,21 @@ assert 'Ссылка недействительна' in result
 assert sql('SELECT consumed_at IS NULL FROM auth_tokens WHERE user_id=2100') == '1'
 assert sql('SELECT a.password_hash=b.password_hash FROM users a JOIN users b ON b.id=2 WHERE a.id=2100') == '1'
 print('OK: recovery verifies account eligibility at redemption')
+
+# Group-first enrollment, including a student with no preparation.
+sql("""INSERT INTO students (id,full_name,created_by) VALUES
+ (2201,'Первый участник',1),(2202,'Второй участник',1),(2203,'Третий участник',1);
+ INSERT INTO preparations (id,student_id,subject_id,direction_id,exam_year,format,created_by)
+ VALUES (2202,2202,1,1,2027,'group',1);""")
+assert submit(create, 'Over capacity', 1, roster=(2201,2202)) == create
+assert submit(create, 'Wrong owner', 3, roster=(2201,2003)) == create
+assert sql("SELECT COUNT(*) FROM student_groups WHERE name IN ('Over capacity','Wrong owner')") == '0'
+assert sql("SELECT COUNT(*) FROM preparations WHERE student_id=2201") == '0'
+path = submit(create, 'Общая подготовка', 4, roster=(2201,2202))
+gid = int(path.split('/')[-1])
+for _ in range(2):
+    post(teacher, path+'/members', request(teacher,path)[0], {'student_id':2203})
+assert sql(f"SELECT COUNT(*) FROM group_memberships WHERE group_id={gid} AND status='active'") == '3'
+assert sql(f"SELECT preparation_id FROM group_memberships WHERE group_id={gid} AND student_id=2202") == '2202'
+assert sql("SELECT COUNT(*) FROM preparations WHERE student_id BETWEEN 2201 AND 2203") == '3'
+assert sql(ledger) == before
