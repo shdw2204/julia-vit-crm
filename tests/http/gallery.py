@@ -589,6 +589,30 @@ with sync_playwright() as pw:
             page.goto(root + teacher_plan)
             page.set_viewport_size(dict(width=1920, height=1080))
             print('OK: PR31 plan layout at 390 / 768 / 1280 / 1920 px, all three pickers and four header controls')
+            grips = page.locator('table[data-resize-plan] .column-grip')
+            assert grips.count() == 8
+            def column_widths():
+                return page.locator('table[data-resize-plan] thead th').evaluate_all('(cells) => cells.map(c => c.offsetWidth)')
+            initial_widths = column_widths()
+            for index in range(8):
+                grips.nth(index).press('ArrowRight')
+            assert all(a > b for a,b in zip(column_widths(),initial_widths))
+            grip = grips.nth(5)
+            grip.scroll_into_view_if_needed()
+            point = grip.bounding_box()
+            x, y = point['x'] + 4, point['y'] + point['height']/2
+            old_topic = column_widths()[5]
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + 32, y, steps=4)
+            page.mouse.up()
+            resized = column_widths()
+            assert resized[5] >= old_topic + 30, (resized, old_topic)
+            page.reload()
+            assert column_widths() == resized
+            page.get_by_role('button',name='Сбросить ширину столбцов').click()
+            assert column_widths() == initial_widths
+            print('OK: all 8 columns, pointer resize, reload and reset')
             page.evaluate('window.sheetPageIdentity = true')
             sheet = page.locator('[data-lesson-sheet]')
             sheet.locator('[data-lesson-search]').fill('NoSuchLessonFixture')
