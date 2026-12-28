@@ -300,6 +300,11 @@ def daily(page, out, teacher_result_path, teacher):
     result.locator('[name="people[12][attendance]"]').select_option('excused')
     for select in result.locator('select[data-charge]').all():
         select.select_option('no_charge')
+    assert result.locator('[name="group_topic"]').count() == 1
+    assert not result.locator('[name$="[topic]"]').count()
+    result.locator('[name="group_topic"]').fill('Общая тема группы')
+    options = result.locator('details[data-person-options="11"]')
+    options.locator('summary').click()
     result.locator('[name="people[11][price]"]').fill('не цена')
     result.locator('[name="people[11][private_note]"]').fill('Не потерять этот комментарий')
     with page.expect_navigation():
@@ -308,6 +313,7 @@ def daily(page, out, teacher_result_path, teacher):
     assert result.locator('[name="people[11][price]"]').input_value() == 'не цена'
     assert result.locator('[name="people[11][private_note]"]').input_value() == 'Не потерять этот комментарий'
     assert result.locator('[name="people[12][attendance]"]').input_value() == 'excused'
+    assert result.locator('[name="group_topic"]').input_value() == 'Общая тема группы'
     result.locator('[name="people[11][price]"]').fill('3.34')
     print('OK: group lesson uses shared duration; per-participant inputs survive rejection', flush=True)
     for decision in ['charge','half','half','unpaid','no_charge']:
@@ -316,13 +322,16 @@ def daily(page, out, teacher_result_path, teacher):
         for select in result.locator('select[data-charge]').all():
             select.select_option(decision if select.get_attribute('name')=='people[11][decision]' else 'no_charge')
         result.locator('[name=reason]').fill('Уточнение результатов занятия')
-        result.locator('textarea').first.fill('Практика по теме')
+        if options.get_attribute('open') is None:
+            options.locator('summary').click()
+        options.locator('textarea').fill('Практика по теме')
         if decision=='half':
             assert '1.67' in result.inner_text()
         shot('08-'+decision)
         with page.expect_navigation():
             result.locator('button[type=submit]').click()
         assert_ok()
+        assert result.locator('[name="group_topic"]').input_value() == 'Общая тема группы'
         assert result.locator('[name="people[11][decision]"]').input_value()==decision
     page.goto(root+'teacher/finance/journal')
     assert '50% от' in page.locator('#workspace').inner_text()

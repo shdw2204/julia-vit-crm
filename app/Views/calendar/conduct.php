@@ -44,7 +44,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     </div>
     <?php endif; ?>
     <?php foreach ($cards as $pid=>$card): $prefix = 'people['.(int)$pid.']'; ?>
-    <?php if ($groupMode): ?><details><summary><?= esc($card['full_name']) ?> · стоимость и комментарий</summary><?php endif; ?>
+    <?php if ($groupMode): ?><details data-person-options="<?= (int)$pid ?>" <?= isset($previous[$pid]) ? 'open' : '' ?>><summary><?= esc($card['full_name']) ?> · стоимость и комментарий</summary><?php endif; ?>
     <fieldset>
         <legend><?= esc($card['full_name']) ?></legend>
         <p class="muted"><?= (int)($balances[$pid]['lessons']??0) ?> доступных занятий · Баланс <?= esc(\App\Libraries\Finance\Money::label($balances[$pid]['cents']??0)) ?></p>
