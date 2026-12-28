@@ -594,8 +594,8 @@ with sync_playwright() as pw:
             def column_widths():
                 return page.locator('table[data-resize-plan] thead th').evaluate_all('(cells) => cells.map(c => c.offsetWidth)')
             initial_widths = column_widths()
-            for index in range(8):
-                grips.nth(index).press('ArrowRight')
+            for column_index in range(8):
+                grips.nth(column_index).press('ArrowRight')
             assert all(a > b for a,b in zip(column_widths(),initial_widths))
             grip = grips.nth(5)
             grip.scroll_into_view_if_needed()
