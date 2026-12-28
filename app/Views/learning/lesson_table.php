@@ -54,7 +54,7 @@ $sheetSelect = static function (string $facet, bool $inHeader): void {
         <?php endif; ?>
     </div>
     <div class="plan-table-scroll lesson-sheet-scroll" tabindex="0" aria-label="Прокрутка таблицы занятий">
-        <table aria-label="Занятия учебного плана">
+        <table <?php if ($teacher): ?>data-resize-plan="<?= (int)session('user_id') ?>-<?= (int)$plan['id'] ?>"<?php endif; ?> aria-label="Занятия учебного плана">
             <colgroup><col class="sheet-col-number"><col class="sheet-col-date"><col class="sheet-col-time"><col class="sheet-col-type"><col class="sheet-col-section"><col class="sheet-col-topic"><col class="sheet-col-comment"><col class="sheet-col-status"></colgroup>
             <thead><tr>
                 <th scope="col" aria-label="№ занятия">

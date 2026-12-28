@@ -18,6 +18,19 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
         <option value="1" data-icon="✓" data-tone="confirmed" <?= $selectedConduct?'selected':'' ?>>Проведено</option>
     </select></label>
     <?php else: ?><input type="hidden" name="conduct" value="<?= (int)$conduct ?>"><?php endif; ?>
+    <?php if ($groupMode):
+        $topics = array_unique(array_map(static fn ($row) => (string)$row['note']['topic'], $cards));
+        $mixed = count($topics) > 1;
+        $common = old('group_topic', $mixed ? '' : reset($topics), false);
+    ?>
+        <label>Тема занятия для всей группы
+            <input name="group_topic" maxlength="150" value="<?= esc(is_string($common) ? $common : '', 'attr') ?>" placeholder="Введите тему один раз">
+        </label>
+        <?php if ($mixed): ?>
+            <input type="hidden" name="keep_topics" value="1">
+            <p class="muted">У учеников разные темы. Оставьте поле пустым, чтобы сохранить их. Новая тема заменит все прежние.</p>
+        <?php endif; ?>
+    <?php endif; ?>
     <?php if ($conduct && $groupMode): ?>
     <div data-conduct-fields class="lesson-decision-table" <?= !$selectedConduct?'hidden style="display:none"':'' ?>>
         <table aria-label="Посещаемость и списание участников"><thead><tr><th>Ученик</th><th>Посещение</th><th>Списание</th><th>Сумма</th></tr></thead><tbody>
@@ -31,6 +44,7 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
     </div>
     <?php endif; ?>
     <?php foreach ($cards as $pid=>$card): $prefix = 'people['.(int)$pid.']'; ?>
+    <?php if ($groupMode): ?><details data-person-options="<?= (int)$pid ?>" <?= isset($previous[$pid]) ? 'open' : '' ?>><summary><?= esc($card['full_name']) ?> · стоимость и комментарий</summary><?php endif; ?>
     <fieldset>
         <legend><?= esc($card['full_name']) ?></legend>
         <p class="muted"><?= (int)($balances[$pid]['lessons']??0) ?> доступных занятий · Баланс <?= esc(\App\Libraries\Finance\Money::label($balances[$pid]['cents']??0)) ?></p>
@@ -51,9 +65,12 @@ $inputFor = static function (int $id, string $key, string $default) use ($previo
             <p class="muted"><?= $card['amount']===null?'Нет доступных занятий':'Одно занятие при 50% или 100%' ?></p>
         </div>
         <?php endif; ?>
-        <label>Тема<input name="<?= $prefix ?>[topic]" maxlength="150" placeholder="<?= esc($entry['title'],'attr') ?>" value="<?= esc($inputFor($pid, 'topic', $card['note']['topic']), 'attr') ?>"></label>
+        <?php if ($groupMode && $mixed): ?><p>Тема: <?= esc($card['note']['topic'] ?: '—') ?></p><?php endif; ?>
+        <?php if (!$groupMode): ?><label>Тема<input name="<?= $prefix ?>[topic]" maxlength="150" placeholder="<?= esc($entry['title'],'attr') ?>" value="<?= esc($inputFor($pid, 'topic', $card['note']['topic']), 'attr') ?>"></label>
+        <?php endif; ?>
         <label>Комментарий преподавателя<textarea name="<?= $prefix ?>[private_note]" rows="2" maxlength="500"><?= esc($inputFor($pid, 'private_note', $card['note']['private_note'])) ?></textarea></label>
     </fieldset>
+    <?php if ($groupMode): ?></details><?php endif; ?>
     <?php endforeach; ?>
     <?php if ($entry['status']==='confirmed'): ?><label>Причина исправления посещаемости или оплаты<input name="reason" maxlength="255" value="<?= esc((string) old('reason', '', false), 'attr') ?>"></label><?php endif; ?>
     <button class="button primary" type="submit" data-drawer-primary-label="Сохранить и закрыть"><?= $canConfirm?'Провести занятие':'Сохранить результат' ?></button>

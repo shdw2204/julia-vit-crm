@@ -72,6 +72,13 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
     $personal=$entry['type']==='personal';
     $color=json_decode($entry['personal_options'] ?? '{}',true)['color'] ?? '#976141';
     $style=$personal && preg_match('/^#[a-f0-9]{6}$/iD',$color) ? '--personal-color:'.$color.';' : '';
+    if ($kind !== 'block') {
+        $palette = ['#19786c','#8b50bf','#cf6517','#2563bb','#bc416a','#577b20','#087eab','#ad4a32','#7058cc','#9a7415','#ad368e'];
+        $id = (int)($entry['group_id'] ?? $entry['color_student_id'] ?? 0);
+        $accent = $entry['group_color'] ?? '';
+        if (!preg_match('/^#[a-f0-9]{6}$/iD',$accent)) $accent = $palette[$id % count($palette)];
+        $style = 'border-inline-start:5px solid '.$accent.'!important;';
+    }
     $editable = ($timed || $monthDrag) && (($personal && !$entry['all_day']) || ($entry['type'] === 'lesson' && $entry['series_id'] === null))
         && $entry['status'] === 'scheduled';
     $caption = $timed && isset($entry['caption']) ? $entry['caption'] : $entry['title'];
@@ -87,7 +94,7 @@ $event = static function (array $item, bool $timed, int $lanes = 1, bool $monthD
         href="<?= site_url($path . '/' . (int) $entry['id']) ?>"
         <?php if ($timed): ?>
         style="<?= esc($style,'attr') ?>--event-top:<?= $top ?>;--event-length:<?= $bottom - $top ?>;--event-lane:<?= (int) ($item['lane'] ?? 0) ?>;--event-lanes:<?= $lanes ?>"
-        <?php elseif ($personal): ?>style="<?= esc($style,'attr') ?>"<?php endif; ?>
+        <?php elseif ($style !== ''): ?>style="<?= esc($style,'attr') ?>"<?php endif; ?>
         <?php if ($editable): ?>draggable="true" data-event-minutes="<?= max(1, (int) (($end->getTimestamp() - $start->getTimestamp()) / 60)) ?>" data-event-start="<?= $start->format('Y-m-d\TH:i') ?>"<?php endif; ?>
     >
         <?php if ($timed && ($entry['student_name'] || $entry['group_name'])): ?><span class="schedule-recipient"><?= esc($entry['student_name'] ?? $entry['group_name']) ?></span><?php endif; ?>
