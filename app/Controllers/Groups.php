@@ -92,19 +92,17 @@ final class Groups extends BaseController
             ->get($pager->limit(), $pager->offset())->getResultArray());
         $pick = new ListPage($this->request->getGet('pick'), 12);
         $q = $this->search('q');
-        $eligible = $db->table('preparations p')->select('p.id,s.full_name')
-            ->join('students s', 's.id=p.student_id')->where(Ownership::preparation('p', (int) session('user_id')), null, false)
-            ->where(['p.format'=>'group', 'p.status'=>'active', 's.status'=>'active'])
-            ->where("NOT EXISTS (SELECT 1 FROM group_memberships m WHERE m.preparation_id=p.id AND m.status='active')", null, false);
+        $eligible = $db->table('students s')->select('s.id,s.full_name')
+            ->where(['s.created_by'=>(int) session('user_id'), 's.status'=>'active'])
+            ->where("NOT EXISTS (SELECT 1 FROM group_memberships m WHERE m.student_id=s.id AND m.group_id=$id AND m.status='active')", null, false);
         if ($q !== '') {
             $eligible->like('s.full_name', $q);
         }
         $targets = $this->groups()->where('g.id !=', $id)->whereIn('g.status', ['forming','active']);
         foreach (['subject_id', 'direction_id', 'exam_year'] as $field) {
-            $eligible->where('p.' . $field, $group[$field]);
             $targets->where('g.' . $field, $group[$field]);
         }
-        $candidates = $pick->take($eligible->orderBy('s.full_name')->orderBy('p.id')
+        $candidates = $pick->take($eligible->orderBy('s.full_name')->orderBy('s.id')
             ->get($pick->limit(), $pick->offset())->getResultArray());
         $targetPage = new ListPage($this->request->getGet('dest'), 20);
         $destinations = $targetPage->take($targets->orderBy('g.name')->orderBy('g.id')
@@ -142,6 +140,9 @@ final class Groups extends BaseController
             session()->set('group_forms', array_slice($forms, -24, null, true));
             return view('groups/form', compact('group','token') + [
                 'pageTitle'=>$group ? 'Редактирование группы' : 'Новая группа', 'states'=>self::STATES,
+                'roster'=>$group ? [] : $db->table('students')->select('id,full_name')
+                    ->where(['created_by'=>(int) session('user_id'),'status'=>'active'])
+                    ->orderBy('full_name')->orderBy('id')->get()->getResultArray(),
                 'subjects'=>$db->table('subjects')->where('status','active')->orderBy('sort_order')->get()->getResultArray(),
                 'directions'=>$db->table('directions')->where('status','active')->orderBy('sort_order')->get()->getResultArray(),
             ]);
@@ -207,6 +208,9 @@ final class Groups extends BaseController
                 }
                 (new Events($db))->record($teacher,$teacher,'groups',$id === null ? 'group_created' : 'group_updated',
                     $saved, $before, $data);
+                if ($id === null && isset($input['students'])) {
+                    (new \App\Libraries\GroupRoster($db,$teacher))->add($saved,$input['students']);
+                }
                 return $saved;
             });
         } catch (DomainException $error) {

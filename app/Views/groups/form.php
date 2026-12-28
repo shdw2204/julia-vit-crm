@@ -12,6 +12,20 @@
         <div class="form-grid">
             <label class="span-2">Название<input name="name" required maxlength="150" placeholder="Например, Математика · 11 класс" value="<?= esc(old('name',$group['name'] ?? '',false),'attr') ?>"></label>
             <?php if (! $group): ?>
+                <fieldset class="span-2">
+                    <legend>Ученики</legend>
+                    <p class="muted">Отметьте участников сейчас или добавьте их позже. Подготовка оформится автоматически.</p>
+                    <div style="max-height:14rem;overflow:auto">
+                    <?php $checked = (array) old('students',[],false); foreach ($roster as $student): ?>
+                        <label style="display:flex;flex-direction:row;align-items:center">
+                            <input style="width:auto" type="checkbox" name="students[]" value="<?= (int)$student['id'] ?>"
+                                <?= in_array((string)$student['id'],$checked,true) ? 'checked' : '' ?>>
+                            <?= esc($student['full_name']) ?>
+                        </label>
+                    <?php endforeach; ?>
+                    </div>
+                </fieldset>
+                <h3 class="span-2">Подготовка для всей группы</h3>
                 <?php foreach (['subject_id'=>['Предмет',$subjects],'direction_id'=>['Направление',$directions]] as $key => [$title,$options]): ?>
                     <label><?= $title ?><select required name="<?= $key ?>">
                         <option value="">Выберите</option>

@@ -203,6 +203,13 @@ class Preparations extends BaseController
 
     public function enroll(int $groupId)
     {
+        $student = $this->request->getPost('student_id');
+        if ($student !== null) {
+            return $this->groupChange($groupId, function () use ($groupId,$student) {
+                (new \App\Libraries\GroupRoster(db_connect(),$this->teacher()))->add($groupId,[$student]);
+                return redirect()->to(site_url('teacher/groups/'.$groupId))->with('success','Ученик добавлен в группу.');
+            });
+        }
         return $this->groupChange($groupId, fn () => $this->addMemberLocked(null, $groupId));
     }
 
@@ -219,6 +226,8 @@ class Preparations extends BaseController
             return FinanceStore::connect()->transaction($change);
         } catch (PageNotFoundException $error) {
             throw $error;
+        } catch (\DomainException $error) {
+            return redirect()->to(site_url('teacher/groups/' . $groupId))->with('error',$error->getMessage());
         } catch (\Throwable) {
             return redirect()->to(site_url('teacher/groups/' . $groupId))
                 ->with('error', 'Состав группы не изменён. Повторите попытку.');
