@@ -3,6 +3,12 @@
 <link rel="stylesheet" href="<?= base_url('assets/css/progress.css') ?>">
 <?php if ($teacher): ?>
 <link rel="stylesheet" href="<?= base_url('assets/css/teacher-plan.css') ?>">
+<script defer src="<?= base_url('assets/js/plan-columns.js') ?>"></script>
+<style>
+[data-resize-plan] .column-grip {position:absolute;inset:0 0 0 auto;width:9px;cursor:col-resize;touch-action:none;user-select:none;z-index:3;display:grid;place-items:center}
+[data-resize-plan] .column-grip::after {content:"";width:2px;height:55%;background:currentColor;opacity:.32;border-radius:4px}
+[data-resize-plan] .column-grip:is(:focus-visible,:hover)::after {opacity:1}
+</style>
 <?php endif; ?>
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>

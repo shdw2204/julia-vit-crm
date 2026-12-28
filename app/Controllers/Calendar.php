@@ -63,7 +63,7 @@ class Calendar extends BaseController
         $status = is_string($status) && isset(CalendarService::STATUSES[$status]) ? $status : '';
 
         $query = $this->db->table('calendar_entries e')
-            ->select('e.*, g.name AS group_name, s.full_name AS student_name')
+            ->select('e.*, g.name AS group_name, g.color AS group_color, s.id AS color_student_id, s.full_name AS student_name')
             ->join('student_groups g', 'g.id = e.group_id', 'left')
             ->join('preparations p', 'p.id = e.preparation_id', 'left')
             ->join('students s', 's.id = p.student_id', 'left')
@@ -146,6 +146,10 @@ class Calendar extends BaseController
             if ($event['type'] !== 'lesson') continue;
             $name = $event['group_name'] ?? $event['student_name'] ?? '';
             $topic = $titles['lesson:'.$event['id']][$event['preparation_id']] ?? '';
+            if ($event['group_id'] !== null) {
+                $topics = array_unique($titles['lesson:'.$event['id']] ?? []);
+                if (count($topics) === 1) $topic = reset($topics);
+            }
             $custom = trim($event['title']);
             $event['caption'] = implode(' · ',array_unique(array_filter([$custom==='Занятие' || $custom===$name ? '' : $custom,$topic], 'strlen')));
             $parts = array_filter([$name, $custom === 'Занятие' ? '' : $custom, $topic], 'strlen');
@@ -501,11 +505,19 @@ class Calendar extends BaseController
                 foreach ($cards as $pid=>$card) {
                     if (($values[$pid]['check'] ?? null) !== $card['check']) throw new DomainException('Условия изменились. Обновите карточку.');
                 }
+                $shared = $entry['group_id'] !== null && array_key_exists('group_topic',$input);
+                if ($shared && !is_string($input['group_topic'])) {
+                    throw new DomainException('Проверьте тему группы.');
+                }
                 $conduct = ($input['conduct'] ?? '') === '1';
                 if ($conduct && $entry['status']==='scheduled') $this->calendar->confirm($id,$teacher);
                 $service = new Teaching($this->db,$teacher);
                 foreach ($cards as $pid=>$card) {
                     $v = $values[$pid];
+                    if ($shared) {
+                        $topic = trim($input['group_topic']);
+                        $v['topic'] = $topic === '' && isset($input['keep_topics']) ? $card['note']['topic'] : $topic;
+                    }
                     $service->annotate($pid,'lesson:'.$id,['topic'=>$v['topic'] ?? '', 'private_note'=>$v['private_note'] ?? '',
                         'unit_cents'=>Teaching::cents($v['price'] ?? '')],(int)$card['note']['revision']);
                     if (!$conduct) continue;
